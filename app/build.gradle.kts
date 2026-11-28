@@ -9,7 +9,7 @@ android {
 
     defaultConfig {
         applicationId = "com.primebox.app"
-        minSdk = 23
+        minSdk = 24
         targetSdk = 36
         versionCode = 31
         versionName = "4.9.0"
