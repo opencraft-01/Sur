@@ -2,6 +2,12 @@
 
 package com.primebox.compose
 
+import androidx.compose.foundation.background
+import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material.icons.filled.BlurOn
+import androidx.compose.material.icons.filled.Brightness6
+import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material.icons.filled.SwapHoriz
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
@@ -106,13 +112,11 @@ sealed interface Route {
 
 private data class Tab(val route: Route, val label: String, val icon: ImageVector, val selectedIcon: ImageVector)
 
-/** Bottom navigation: Home · Search · Downloads · Extensions · My Space (settings). */
+/** Bottom navigation: Home · Search · Downloads. Sources and Settings are pushed pages. */
 private val tabs = listOf(
     Tab(Route.Home, "Home", Icons.Outlined.Home, Icons.Filled.Home),
     Tab(Route.Search, "Search", Icons.Outlined.Search, Icons.Filled.Search),
-    Tab(Route.Library, "Downloads", Icons.Outlined.Download, Icons.Filled.Download),
-    Tab(Route.Extensions, "Sources", Icons.Outlined.Extension, Icons.Filled.Extension),
-    Tab(Route.Settings, "My Space", Icons.Outlined.Person, Icons.Filled.Person)
+    Tab(Route.Library, "Downloads", Icons.Outlined.Download, Icons.Filled.Download)
 )
 
 @Composable
@@ -168,25 +172,19 @@ fun PrimeBoxRoot(
     val glass = LocalGlassMode.current != GlassMode.Off
     val glassState = rememberGlassState()
     val navInset = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
-    val barInset = if (glass && topLevel) 88.dp + navInset else 0.dp
+    val navStyle = NavPrefs.style
+    val barInset = when {
+        !topLevel -> 0.dp
+        navStyle == NavStyle.Docked -> DockedBarHeight + navInset
+        else -> 88.dp + navInset
+    }
+    var navMenuOpen by remember { mutableStateOf(false) }
+    LaunchedEffect(current) { navMenuOpen = false }
 
     Scaffold(
         // the screens handle their own system-bar insets; the scaffold only reserves the nav bar
         contentWindowInsets = WindowInsets(0, 0, 0, 0),
-        snackbarHost = { SnackbarHost(snackbar) },
-        bottomBar = {
-            if (!glass) AnimatedVisibility(
-                visible = topLevel,
-                enter = slideInVertically { it },
-                exit = slideOutVertically { it }
-            ) {
-                PrimeNavBar(
-                    items = tabs.map { NavBarItem(it.label, it.icon, it.selectedIcon) },
-                    selectedIndex = tabs.indexOfFirst { it.route == current }.coerceAtLeast(0),
-                    onSelect = { selectTab(it) }
-                )
-            }
-        }
+        snackbarHost = { Box(Modifier.padding(bottom = barInset)) { SnackbarHost(snackbar) } }
     ) { inner ->
         androidx.compose.runtime.CompositionLocalProvider(LocalBarInset provides barInset) {
         Box(Modifier.fillMaxSize()) {
@@ -217,8 +215,9 @@ fun PrimeBoxRoot(
                                 onOpenDetail = { card, key ->
                                     push(Route.Detail(card.url, card.name, card.poster, card.api, key))
                                 },
-                                onOpenExtensions = { selectTab(3) },
-                                onOpenSwitcher = { showSwitcher = true }
+                                onOpenExtensions = { push(Route.Extensions) },
+                                onOpenSwitcher = { showSwitcher = true },
+                                onOpenSettings = { push(Route.Settings) }
                             )
 
                             is Route.Library -> LibraryScreen(
@@ -235,13 +234,13 @@ fun PrimeBoxRoot(
                                 onOpenDetail = { card, key ->
                                     push(Route.Detail(card.url, card.name, card.poster, card.api, key))
                                 },
-                                onOpenExtensions = { selectTab(3) },
+                                onOpenExtensions = { push(Route.Extensions) },
                                 onBack = { selectTab(0) }
                             )
 
                             is Route.Extensions -> ExtensionsScreen(onBack = {
                                 refreshKey++
-                                selectTab(0)
+                                pop()
                             })
 
                             is Route.Settings -> SettingsScreen(
@@ -250,7 +249,8 @@ fun PrimeBoxRoot(
                                 dynamicColor = dynamicColor,
                                 onDynamicColorChange = onDynamicColorChange,
                                 onShowUpdate = { updateInfo = it },
-                                onBack = { selectTab(0) }
+                                onOpenExtensions = { push(Route.Extensions) },
+                                onBack = { pop() }
                             )
 
                             is Route.Detail -> DetailScreen(
@@ -287,17 +287,60 @@ fun PrimeBoxRoot(
                 }
             }
         }
-        if (glass) {
-            AnimatedVisibility(
-                visible = topLevel,
-                modifier = Modifier.align(androidx.compose.ui.Alignment.BottomCenter),
-                enter = slideInVertically { it },
-                exit = slideOutVertically { it }
-            ) {
-                PrimeNavBar(
-                    items = tabs.map { NavBarItem(it.label, it.icon, it.selectedIcon) },
-                    selectedIndex = tabs.indexOfFirst { it.route == current }.coerceAtLeast(0),
+        AnimatedVisibility(
+            visible = topLevel && navMenuOpen && navStyle == NavStyle.Liquid,
+            enter = androidx.compose.animation.fadeIn(),
+            exit = androidx.compose.animation.fadeOut()
+        ) {
+            Box(
+                Modifier
+                    .fillMaxSize()
+                    .background(MaterialTheme.colorScheme.scrim.copy(alpha = 0.22f))
+                    .clickable(
+                        interactionSource = remember { androidx.compose.foundation.interaction.MutableInteractionSource() },
+                        indication = null
+                    ) { navMenuOpen = false }
+            )
+        }
+        AnimatedVisibility(
+            visible = topLevel,
+            modifier = Modifier.align(androidx.compose.ui.Alignment.BottomCenter),
+            enter = slideInVertically { it },
+            exit = slideOutVertically { it }
+        ) {
+            val navItems = tabs.map { NavBarItem(it.label, it.icon, it.selectedIcon) }
+            val navSelected = tabs.indexOfFirst { it.route == current }.coerceAtLeast(0)
+            when (navStyle) {
+                NavStyle.Docked -> DockedNavBar(
+                    items = navItems,
+                    selectedIndex = navSelected,
                     onSelect = { selectTab(it) },
+                    glassState = glassState
+                )
+
+                NavStyle.Floating -> FloatingNavBar(
+                    items = navItems,
+                    selectedIndex = navSelected,
+                    onSelect = { selectTab(it) },
+                    glassState = glassState
+                )
+
+                NavStyle.Liquid -> PrimeNavBar(
+                    items = navItems,
+                    selectedIndex = navSelected,
+                    onSelect = { selectTab(it) },
+                    actions = listOf(
+                        QuickAction(Icons.Filled.SwapHoriz, "Source") { showSwitcher = true },
+                        QuickAction(Icons.Filled.Refresh, "Refresh") { refreshKey++; selectTab(0) },
+                        QuickAction(Icons.Filled.Extension, "Sources") { push(Route.Extensions) },
+                        QuickAction(Icons.Filled.Brightness6, "Theme") { onThemeChange((themeMode + 1) % 3) },
+                        QuickAction(Icons.Filled.BlurOn, "Glass") {
+                            GlassPrefs.set(GlassMode.entries[(GlassPrefs.mode.ordinal + 1) % GlassMode.entries.size])
+                        },
+                        QuickAction(Icons.Filled.Settings, "Settings") { push(Route.Settings) }
+                    ),
+                    open = navMenuOpen,
+                    onOpenChange = { navMenuOpen = it },
                     glassState = glassState
                 )
             }
@@ -319,7 +362,7 @@ fun PrimeBoxRoot(
                 },
                 onManage = {
                     showSwitcher = false
-                    selectTab(3)
+                    push(Route.Extensions)
                 }
             )
         }

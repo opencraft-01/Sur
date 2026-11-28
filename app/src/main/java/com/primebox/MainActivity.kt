@@ -49,7 +49,9 @@ class MainActivity : ComponentActivity() {
 
             PrimeBoxTheme(darkTheme = dark, dynamicColor = dynamicColor) {
                 androidx.compose.runtime.CompositionLocalProvider(
-                    com.primebox.compose.LocalGlassMode provides com.primebox.compose.GlassPrefs.mode
+                    com.primebox.compose.LocalGlassMode provides
+                        com.primebox.compose.rememberAccessibleGlassMode(com.primebox.compose.GlassPrefs.mode),
+                    com.primebox.compose.LocalReduceMotion provides com.primebox.compose.rememberReduceMotion()
                 ) {
                 Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
                     PrimeBoxRoot(

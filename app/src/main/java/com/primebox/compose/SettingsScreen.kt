@@ -2,6 +2,8 @@
 
 package com.primebox.compose
 
+import androidx.compose.material.icons.filled.ChevronRight
+import androidx.compose.material.icons.filled.Extension
 import androidx.compose.foundation.layout.Box
 import android.os.Build
 import androidx.compose.foundation.clickable
@@ -66,6 +68,7 @@ fun SettingsScreen(
     dynamicColor: Boolean,
     onDynamicColorChange: (Boolean) -> Unit,
     onShowUpdate: (Updater.Info) -> Unit,
+    onOpenExtensions: () -> Unit,
     onBack: () -> Unit
 ) {
     // Settings deliberately uses a compact type scale so the whole list fits
@@ -94,6 +97,7 @@ fun SettingsScreen(
             dynamicColor = dynamicColor,
             onDynamicColorChange = onDynamicColorChange,
             onShowUpdate = onShowUpdate,
+            onOpenExtensions = onOpenExtensions,
             onBack = onBack
         )
     }
@@ -106,6 +110,7 @@ private fun SettingsScreenContent(
     dynamicColor: Boolean,
     onDynamicColorChange: (Boolean) -> Unit,
     onShowUpdate: (Updater.Info) -> Unit,
+    onOpenExtensions: () -> Unit,
     onBack: () -> Unit
 ) {
     val context = LocalContext.current
@@ -147,6 +152,20 @@ private fun SettingsScreenContent(
             ),
             verticalArrangement = Arrangement.spacedBy(4.dp)
         ) {
+            item { Header("Sources") }
+            item {
+                SettingsGroup {
+                    ListItem(
+                        headlineContent = { Text("Sources") },
+                        supportingContent = { Text("Add repositories and install or remove extensions") },
+                        leadingContent = { Icon(Icons.Filled.Extension, contentDescription = null) },
+                        trailingContent = { Icon(Icons.Filled.ChevronRight, contentDescription = null) },
+                        colors = transparent,
+                        modifier = Modifier.clickable(onClick = onOpenExtensions)
+                    )
+                }
+            }
+
             item { Header("Appearance") }
             item {
                 SettingsGroup {
@@ -156,6 +175,26 @@ private fun SettingsScreenContent(
                         selected = themeMode,
                         onSelected = onThemeChange,
                         modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp)
+                    )
+                    Text(
+                        "Navigation bar",
+                        style = MaterialTheme.typography.labelLarge,
+                        modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 12.dp)
+                    )
+                    FlowConnectedToggleGroup(
+                        options = listOf(
+                            FlowToggleOption(NavStyle.Docked, "Docked"),
+                            FlowToggleOption(NavStyle.Floating, "Floating"),
+                            FlowToggleOption(NavStyle.Liquid, "Liquid")
+                        ),
+                        selected = NavPrefs.style,
+                        onSelected = { NavPrefs.set(it) },
+                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)
+                    )
+                    Text(
+                        "Glass",
+                        style = MaterialTheme.typography.labelLarge,
+                        modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 8.dp)
                     )
                     FlowConnectedToggleGroup(
                         options = listOf(

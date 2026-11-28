@@ -22,6 +22,11 @@ object Store {
         get() = sp.getInt("theme_mode", 2)
         set(value) = sp.edit().putInt("theme_mode", value).apply()
 
+    /** 0 = docked bar (default), 1 = floating pill, 2 = liquid dock */
+    var navStyle: Int
+        get() = sp.getInt("nav_style", 0)
+        set(value) = sp.edit().putInt("nav_style", value).apply()
+
     /** 0 = off, 1 = frosted glass, 2 = liquid glass */
     var glassMode: Int
         get() = sp.getInt("glass_mode", 0)

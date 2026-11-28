@@ -128,7 +128,6 @@ fun WavyProgress(progress: Float?, modifier: Modifier = Modifier) {
         animationSpec = infiniteRepeatable(tween(1700, easing = LinearEasing), RepeatMode.Restart),
         label = "waveSweep"
     )
-
     androidx.compose.foundation.Canvas(modifier = modifier.fillMaxWidth().height(20.dp)) {
         val band = 5.dp.toPx()
         val cy = size.height / 2f
@@ -136,7 +135,6 @@ fun WavyProgress(progress: Float?, modifier: Modifier = Modifier) {
         val endX = size.width - band / 2f - 1f
         if (endX <= startX) return@Canvas
         val width = endX - startX
-
         drawLine(
             color = track,
             start = androidx.compose.ui.geometry.Offset(startX, cy),
@@ -144,7 +142,6 @@ fun WavyProgress(progress: Float?, modifier: Modifier = Modifier) {
             strokeWidth = band,
             cap = androidx.compose.ui.graphics.StrokeCap.Round
         )
-
         val from: Float
         val to: Float
         if (progress == null) {
@@ -156,13 +153,11 @@ fun WavyProgress(progress: Float?, modifier: Modifier = Modifier) {
             to = startX + width * animated
         }
         if (to - from < 2f) return@Canvas
-
         val amplitude = 2.2.dp.toPx()
         val wavelength = 64.dp.toPx()
         fun waveAt(px: Float): Float = (
             amplitude * kotlin.math.sin((px / wavelength) * 2.0 * kotlin.math.PI + phase)
             ).toFloat()
-
         val path = androidx.compose.ui.graphics.Path()
         var x = from
         path.moveTo(x, cy + waveAt(x))
@@ -176,7 +171,6 @@ fun WavyProgress(progress: Float?, modifier: Modifier = Modifier) {
             x -= 2f
         }
         path.close()
-
         drawPath(
             path = path,
             brush = androidx.compose.ui.graphics.Brush.horizontalGradient(
@@ -186,16 +180,8 @@ fun WavyProgress(progress: Float?, modifier: Modifier = Modifier) {
             )
         )
         val headY = cy + waveAt(to)
-        drawCircle(
-            color = accent.copy(alpha = 0.22f),
-            radius = band * 0.9f,
-            center = androidx.compose.ui.geometry.Offset(to, headY)
-        )
-        drawCircle(
-            color = accent,
-            radius = band * 0.5f,
-            center = androidx.compose.ui.geometry.Offset(to, headY)
-        )
+        drawCircle(color = accent.copy(alpha = 0.22f), radius = band * 0.9f, center = androidx.compose.ui.geometry.Offset(to, headY))
+        drawCircle(color = accent, radius = band * 0.5f, center = androidx.compose.ui.geometry.Offset(to, headY))
     }
 }
 

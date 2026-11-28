@@ -138,7 +138,8 @@ fun HomeScreen(
     snackbar: SnackbarHostState,
     onOpenDetail: (Card, String) -> Unit,
     onOpenExtensions: () -> Unit,
-    onOpenSwitcher: () -> Unit
+    onOpenSwitcher: () -> Unit,
+    onOpenSettings: () -> Unit
 ) {
     val context = LocalContext.current
     val revision by ExtensionManager.revision.collectAsStateWithLifecycle()
@@ -474,10 +475,10 @@ fun HomeScreen(
                     Text(providerName ?: "Source", maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.labelLarge)
                 }
                 IconButton(
-                    onClick = { reload++ },
+                    onClick = onOpenSettings,
                     colors = IconButtonDefaults.iconButtonColors(contentColor = content)
                 ) {
-                    Icon(Icons.Filled.Refresh, contentDescription = "Refresh")
+                    Icon(Icons.Filled.Settings, contentDescription = "Settings")
                 }
             }
             FilterCapsule(
