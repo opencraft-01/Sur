@@ -25,7 +25,13 @@ jobs:
           SDKMANAGER=$(ls $ANDROID_HOME/cmdline-tools/*/bin/sdkmanager 2>/dev/null | head -1)
           echo "sdkmanager: $SDKMANAGER"
           yes | "$SDKMANAGER" --licenses > /dev/null 2>&1 || true
-          "$SDKMANAGER" "platforms;android-36" "build-tools;36.0.0" "platform-tools"
+          "$SDKMANAGER" "platforms;android-36" "platforms;android-37.0" "build-tools;36.0.0" "platform-tools" || \
+            "$SDKMANAGER" "platforms;android-36" "build-tools;36.0.0" "platform-tools"
+          # API 37 ships as a versioned platform folder; expose it as android-37 too
+          cd "$ANDROID_HOME/platforms" 2>/dev/null || exit 0
+          ls -d android-37* 2>/dev/null || true
+          if [ -d android-37.0 ] && [ ! -d android-37 ]; then ln -s android-37.0 android-37; fi
+          ls -d android-3* 2>/dev/null | head -10
 
       - name: Restore signing key
         env:
