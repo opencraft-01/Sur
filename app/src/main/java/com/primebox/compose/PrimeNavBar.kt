@@ -1,5 +1,3 @@
-@file:OptIn(ExperimentalMaterial3ExpressiveApi::class)
-
 package com.primebox.compose
 
 import androidx.compose.animation.AnimatedVisibility
@@ -31,13 +29,10 @@ import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.Icon
-import androidx.compose.material3.MaterialShapes
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.toShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
@@ -167,7 +162,7 @@ private fun RowScope.NavBarButton(
         animationSpec = tween(200),
         label = "navTint"
     )
-    val cookieShape = MaterialShapes.Cookie9Sided.toShape()
+    val cookieShape = androidx.compose.foundation.shape.RoundedCornerShape(percent = 38)
 
     Box(
         Modifier
