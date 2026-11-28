@@ -68,6 +68,8 @@ that extensions link against.
   YouTube themselves are unaffected)
 - Torrent / magnet downloads
 
+## 4.8.0 — readable top bar in light mode, filter capsule, download sheet, rounder M3 shapes
+
 ## 4.7.0 — streaming-style home + 5-tab navigation
 
 Home: full-bleed auto-sliding hero under a transparent top bar, Top 10 row, deep-navy dark theme (default). Navigation: Home · Search · Downloads · Sources · My Space.

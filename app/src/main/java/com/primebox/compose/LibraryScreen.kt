@@ -2,6 +2,7 @@
 
 package com.primebox.compose
 
+import androidx.compose.ui.layout.onSizeChanged
 import android.text.format.DateUtils
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
@@ -67,31 +68,21 @@ fun LibraryScreen(
     var pendingDelete by remember { mutableStateOf<Downloader.Item?>(null) }
     var confirmClear by remember { mutableStateOf(false) }
 
-    Column(Modifier.fillMaxSize()) {
-        TopAppBar(
-            title = { Text("Library") },
-            actions = {
-                if (tab == 1 && history.isNotEmpty()) {
-                    IconButton(onClick = { confirmClear = true }) {
-                        Icon(Icons.Filled.DeleteSweep, contentDescription = "Clear history")
-                    }
-                }
-            }
-        )
-        PrimaryTabRow(selectedTabIndex = tab) {
-            Tab(selected = tab == 0, onClick = { tab = 0 }, text = { Text("Downloads (${downloads.size})") })
-            Tab(selected = tab == 1, onClick = { tab = 1 }, text = { Text("History (${history.size})") })
-        }
-
+    val glassState = rememberGlassState()
+    var headerPx by remember { mutableIntStateOf(0) }
+    val headerDp = with(androidx.compose.ui.platform.LocalDensity.current) { headerPx.toDp() }
+    Box(Modifier.fillMaxSize()) {
+    Column(Modifier.fillMaxSize().glassSource(glassState)) {
         if (tab == 0) {
             if (downloads.isEmpty()) {
                 EmptyState(
+                    modifier = Modifier.padding(top = headerDp),
                     icon = Icons.Filled.Download,
                     title = "Nothing downloaded yet",
                     body = "Open a title, load its sources and tap the download icon."
                 )
             } else {
-                LazyColumn(state = listState, contentPadding = PaddingValues(bottom = 16.dp)) {
+                LazyColumn(state = listState, contentPadding = PaddingValues(top = headerDp, bottom = 16.dp + LocalBarInset.current)) {
                     items(downloads, key = { it.id }) { item ->
                         DownloadRow(
                             item = item,
@@ -112,12 +103,13 @@ fun LibraryScreen(
         } else {
             if (history.isEmpty()) {
                 EmptyState(
+                    modifier = Modifier.padding(top = headerDp),
                     icon = Icons.Filled.History,
                     title = "No history",
                     body = "Watch something and it shows up here."
                 )
             } else {
-                LazyColumn(state = listState, contentPadding = PaddingValues(bottom = 16.dp)) {
+                LazyColumn(state = listState, contentPadding = PaddingValues(top = headerDp, bottom = 16.dp + LocalBarInset.current)) {
                     items(history) { entry ->
                         ListItem(
                             headlineContent = { Text(entry.title, maxLines = 2, overflow = TextOverflow.Ellipsis) },
@@ -141,11 +133,40 @@ fun LibraryScreen(
             }
         }
     }
+    Column(
+        Modifier.align(androidx.compose.ui.Alignment.TopStart).fillMaxWidth()
+            .onSizeChanged { headerPx = it.height }
+            .glassBar(glassState)
+    ) {
+        TopAppBar(
+            colors = glassBarColors(),
+            title = { Text("Library") },
+            actions = {
+                if (tab == 1 && history.isNotEmpty()) {
+                    IconButton(onClick = { confirmClear = true }) {
+                        Icon(Icons.Filled.DeleteSweep, contentDescription = "Clear history")
+                    }
+                }
+            }
+        )
+        FlowConnectedToggleGroup(
+            options = listOf(
+                FlowToggleOption(0, "Downloads (${downloads.size})", Icons.Filled.Download),
+                FlowToggleOption(1, "History (${history.size})", Icons.Filled.History)
+            ),
+            selected = tab,
+            onSelected = { tab = it },
+            modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)
+        )
+
+    }
+    }
 
     pendingDelete?.let { item ->
         AlertDialog(
+            containerColor = glassSheetColor(MaterialTheme.colorScheme.surfaceContainerHigh),
             onDismissRequest = { pendingDelete = null },
-            title = { Text("Delete download?") },
+            title = { GlassWindowBlur(); Text("Delete download?") },
             text = { Text("“${item.title}” will be removed from this device.") },
             confirmButton = {
                 TextButton(onClick = {
@@ -159,8 +180,9 @@ fun LibraryScreen(
 
     if (confirmClear) {
         AlertDialog(
+            containerColor = glassSheetColor(MaterialTheme.colorScheme.surfaceContainerHigh),
             onDismissRequest = { confirmClear = false },
-            title = { Text("Clear watch history?") },
+            title = { GlassWindowBlur(); Text("Clear watch history?") },
             confirmButton = {
                 TextButton(onClick = {
                     Store.clearHistory()
@@ -177,7 +199,7 @@ fun LibraryScreen(
 private fun Thumb(poster: String?, title: String) {
     PosterArt(
         poster, title,
-        Modifier.size(width = 52.dp, height = 78.dp).clip(MaterialTheme.shapes.small),
+        Modifier.size(width = 52.dp, height = 78.dp).clip(MaterialTheme.shapes.medium),
         showTitleFallback = false
     )
 }

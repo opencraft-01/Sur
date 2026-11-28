@@ -134,22 +134,26 @@ fun ExtensionsScreen(onBack: () -> Unit) {
         }
     }
 
+    val glassState = rememberGlassState()
     Scaffold(
         contentWindowInsets = WindowInsets(0, 0, 0, 0),
         topBar = {
-            TopAppBar(
-                title = { Text("Extensions") },
-                navigationIcon = {
-                    IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back") }
-                }
-            )
+            Box(Modifier.glassBar(glassState)) {
+                TopAppBar(
+                    title = { Text("Extensions") },
+                    navigationIcon = {
+                        IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back") }
+                    },
+                    colors = glassBarColors()
+                )
+            }
         },
         snackbarHost = { SnackbarHost(snackbar) }
     ) { inner ->
         LazyColumn(
-            Modifier.fillMaxSize(),
+            Modifier.fillMaxSize().glassSource(glassState),
             contentPadding = androidx.compose.foundation.layout.PaddingValues(
-                start = 16.dp, end = 16.dp, top = inner.calculateTopPadding() + 8.dp, bottom = inner.calculateBottomPadding() + 24.dp
+                start = 16.dp, end = 16.dp, top = inner.calculateTopPadding() + 8.dp, bottom = inner.calculateBottomPadding() + 24.dp + LocalBarInset.current
             ),
             verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {
@@ -163,7 +167,7 @@ fun ExtensionsScreen(onBack: () -> Unit) {
 
             if (restartRequired) {
                 item {
-                    ElevatedCard(Modifier.fillMaxWidth()) {
+                    ElevatedCard(Modifier.fillMaxWidth(), shape = MaterialTheme.shapes.extraLarge) {
                         Text(
                             "Restart PrimeBox to finish removing or updating an extension — its old code stays loaded until then.",
                             style = MaterialTheme.typography.bodyMedium,
@@ -175,7 +179,7 @@ fun ExtensionsScreen(onBack: () -> Unit) {
 
             if (needsAllFiles) {
                 item {
-                    OutlinedCard(Modifier.fillMaxWidth()) {
+                    OutlinedCard(Modifier.fillMaxWidth(), shape = MaterialTheme.shapes.extraLarge) {
                         Column(Modifier.padding(16.dp)) {
                             Text("Allow file access", style = MaterialTheme.typography.titleSmall)
                             Text(
@@ -315,7 +319,7 @@ fun ExtensionsScreen(onBack: () -> Unit) {
             }
 
             items(repos) { repoUrl ->
-                OutlinedCard(Modifier.fillMaxWidth()) {
+                OutlinedCard(Modifier.fillMaxWidth(), shape = MaterialTheme.shapes.extraLarge) {
                     Column(Modifier.padding(start = 16.dp, top = 8.dp, bottom = 12.dp, end = 4.dp)) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Text(
@@ -384,9 +388,10 @@ fun ExtensionsScreen(onBack: () -> Unit) {
 
     diagnostics?.let { text ->
         AlertDialog(
+            containerColor = glassSheetColor(MaterialTheme.colorScheme.surfaceContainerHigh),
             onDismissRequest = { diagnostics = null },
             confirmButton = { TextButton(onClick = { diagnostics = null }) { Text("Close") } },
-            title = { Text("Extension log") },
+            title = { GlassWindowBlur(); Text("Extension log") },
             text = {
                 Box(Modifier.height(360.dp)) {
                     SelectionContainer {

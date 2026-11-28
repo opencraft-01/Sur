@@ -18,6 +18,8 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.asPaddingValues
+import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -163,41 +165,32 @@ fun PrimeBoxRoot(
         updateInfo = info
     }
 
+    val glass = LocalGlassMode.current != GlassMode.Off
+    val glassState = rememberGlassState()
+    val navInset = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
+    val barInset = if (glass && topLevel) 88.dp + navInset else 0.dp
+
     Scaffold(
         // the screens handle their own system-bar insets; the scaffold only reserves the nav bar
         contentWindowInsets = WindowInsets(0, 0, 0, 0),
         snackbarHost = { SnackbarHost(snackbar) },
         bottomBar = {
-            AnimatedVisibility(
+            if (!glass) AnimatedVisibility(
                 visible = topLevel,
                 enter = slideInVertically { it },
                 exit = slideOutVertically { it }
             ) {
-                NavigationBar(containerColor = MaterialTheme.colorScheme.surfaceContainerLowest) {
-                    tabs.forEachIndexed { index, tab ->
-                        val selected = current == tab.route
-                        NavigationBarItem(
-                            selected = selected,
-                            onClick = { selectTab(index) },
-                            icon = {
-                                Icon(if (selected) tab.selectedIcon else tab.icon, contentDescription = null)
-                            },
-                            label = { Text(tab.label, maxLines = 1) },
-                            // flat, streaming-app style: no pill, white when selected
-                            colors = NavigationBarItemDefaults.colors(
-                                indicatorColor = Color.Transparent,
-                                selectedIconColor = MaterialTheme.colorScheme.onSurface,
-                                selectedTextColor = MaterialTheme.colorScheme.onSurface,
-                                unselectedIconColor = MaterialTheme.colorScheme.onSurfaceVariant,
-                                unselectedTextColor = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                        )
-                    }
-                }
+                PrimeNavBar(
+                    items = tabs.map { NavBarItem(it.label, it.icon, it.selectedIcon) },
+                    selectedIndex = tabs.indexOfFirst { it.route == current }.coerceAtLeast(0),
+                    onSelect = { selectTab(it) }
+                )
             }
         }
     ) { inner ->
-        Box(Modifier.fillMaxSize().padding(bottom = inner.calculateBottomPadding())) {
+        androidx.compose.runtime.CompositionLocalProvider(LocalBarInset provides barInset) {
+        Box(Modifier.fillMaxSize()) {
+        Box(Modifier.fillMaxSize().padding(bottom = inner.calculateBottomPadding()).glassSource(glassState)) {
             SharedTransitionLayout {
                 AnimatedContent(
                     targetState = current,
@@ -294,10 +287,31 @@ fun PrimeBoxRoot(
                 }
             }
         }
+        if (glass) {
+            AnimatedVisibility(
+                visible = topLevel,
+                modifier = Modifier.align(androidx.compose.ui.Alignment.BottomCenter),
+                enter = slideInVertically { it },
+                exit = slideOutVertically { it }
+            ) {
+                PrimeNavBar(
+                    items = tabs.map { NavBarItem(it.label, it.icon, it.selectedIcon) },
+                    selectedIndex = tabs.indexOfFirst { it.route == current }.coerceAtLeast(0),
+                    onSelect = { selectTab(it) },
+                    glassState = glassState
+                )
+            }
+        }
+        }
+        }
     }
 
     if (showSwitcher) {
-        ModalBottomSheet(onDismissRequest = { showSwitcher = false }) {
+        ModalBottomSheet(
+            onDismissRequest = { showSwitcher = false },
+            containerColor = glassSheetColor(MaterialTheme.colorScheme.surfaceContainerLow)
+        ) {
+            GlassWindowBlur()
             ExtensionSwitcher(
                 onPick = {
                     showSwitcher = false

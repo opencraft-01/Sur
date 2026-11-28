@@ -68,8 +68,10 @@ fun UpdateSheet(info: Updater.Info, onDismiss: () -> Unit) {
     ModalBottomSheet(
         // dismissing mid-download would cancel it, so ignore dismiss requests while busy
         onDismissRequest = { if (!busy) onDismiss() },
-        sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+        sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+        containerColor = glassSheetColor(MaterialTheme.colorScheme.surfaceContainerLow)
     ) {
+        GlassWindowBlur()
         Column(Modifier.padding(horizontal = 24.dp, vertical = 8.dp)) {
             Text("Update available", style = MaterialTheme.typography.headlineSmall)
             Text(

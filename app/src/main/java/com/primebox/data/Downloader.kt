@@ -11,6 +11,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import okhttp3.Call
 import okhttp3.OkHttpClient
 import okhttp3.Request
@@ -149,6 +150,72 @@ object Downloader {
         _items.update { list -> list.filterNot { it.id == item.id } }
         path?.let { runCatching { File(it).delete() } }
         persist()
+    }
+
+    /** Same id the UI uses for a link, so sheets can tell whether it is already downloaded. */
+    fun idFor(url: String): String = Integer.toHexString(url.hashCode())
+
+    fun stateOf(url: String): State? = find(idFor(url))?.state
+
+    /**
+     * Best-effort size of a download before it starts. Direct files: Content-Length (HEAD, then a
+     * 1-byte ranged GET). HLS: estimated from total segment duration x playlist bandwidth.
+     * Returns null when the server does not tell.
+     */
+    suspend fun probeSize(url: String, referer: String?, headers: Map<String, String>, hls: Boolean): Long? =
+        withContext(Dispatchers.IO) {
+            val probe = Item(
+                id = "probe", title = "", poster = null, url = url, referer = referer, headers = headers,
+                type = if (hls) "M3U8" else "VIDEO", quality = 0, provider = ""
+            )
+            try {
+                if (hls) hlsEstimate(probe) else directSize(probe)
+            } catch (t: Throwable) {
+                null
+            } finally {
+                calls.remove("probe")
+            }
+        }
+
+    private fun directSize(item: Item): Long? {
+        newCall(item, request(item.url, item).newBuilder().head().build()).execute().use { response ->
+            if (response.isSuccessful) {
+                val length = response.header("Content-Length")?.toLongOrNull()
+                if (length != null && length > 0) return length
+            }
+        }
+        newCall(item, request(item.url, item).newBuilder().header("Range", "bytes=0-0").build()).execute().use { response ->
+            response.header("Content-Range")?.substringAfter('/')?.toLongOrNull()?.let { return it }
+            val length = response.body?.contentLength() ?: -1L
+            if (response.code == 200 && length > 0) return length
+        }
+        return null
+    }
+
+    private fun hlsEstimate(item: Item): Long? {
+        var text = fetchText(item, item.url)
+        var bandwidth = 0L
+        if (text.contains("#EXT-X-STREAM-INF")) {
+            val lines = text.lines()
+            var bestUrl: String? = null
+            var bestBandwidth = -1L
+            for (i in lines.indices) {
+                val line = lines[i].trim()
+                if (!line.startsWith("#EXT-X-STREAM-INF")) continue
+                val b = Regex("BANDWIDTH=(\\d+)").find(line)?.groupValues?.getOrNull(1)?.toLongOrNull() ?: 0L
+                val next = lines.getOrNull(i + 1)?.trim()
+                if (!next.isNullOrBlank() && !next.startsWith("#") && b >= bestBandwidth) {
+                    bestBandwidth = b
+                    bestUrl = resolve(item.url, next)
+                }
+            }
+            val variant = bestUrl ?: return null
+            bandwidth = bestBandwidth
+            text = fetchText(item, variant)
+        }
+        val seconds = Regex("#EXTINF:([0-9.]+)").findAll(text).sumOf { it.groupValues[1].toDoubleOrNull() ?: 0.0 }
+        if (seconds <= 0.0 || bandwidth <= 0L) return null
+        return (seconds * bandwidth / 8.0).toLong()
     }
 
     fun isDownloaded(url: String): Boolean =

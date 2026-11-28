@@ -1,5 +1,6 @@
 package com.primebox.compose
 
+import androidx.compose.foundation.border
 import android.app.Activity
 import android.content.Context
 import android.content.ContextWrapper
@@ -207,7 +208,12 @@ fun PlayerScreen(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 val chip = IconButtonDefaults.iconButtonColors(contentColor = Color.White)
-                IconButton(onClick = { if (fullscreen) fullscreen = false else onBack() }, colors = chip) {
+                val glassChip = if (LocalGlassMode.current != GlassMode.Off) {
+                    Modifier
+                        .background(Color.White.copy(alpha = 0.14f), androidx.compose.foundation.shape.CircleShape)
+                        .border(1.dp, Color.White.copy(alpha = 0.32f), androidx.compose.foundation.shape.CircleShape)
+                } else Modifier
+                IconButton(onClick = { if (fullscreen) fullscreen = false else onBack() }, colors = chip, modifier = glassChip) {
                     Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
                 }
                 Text(
@@ -218,7 +224,7 @@ fun PlayerScreen(
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.weight(1f)
                 )
-                IconButton(onClick = { fullscreen = !fullscreen }, colors = chip) {
+                IconButton(onClick = { fullscreen = !fullscreen }, colors = chip, modifier = glassChip) {
                     Icon(
                         if (fullscreen) Icons.Filled.FullscreenExit else Icons.Filled.Fullscreen,
                         contentDescription = if (fullscreen) "Exit fullscreen" else "Fullscreen"

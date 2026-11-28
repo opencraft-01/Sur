@@ -2,9 +2,12 @@
 
 package com.primebox.compose
 
+import androidx.compose.foundation.layout.Box
 import android.os.Build
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -33,6 +36,7 @@ import androidx.compose.material3.SegmentedButtonDefaults
 import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBarDefaults
@@ -47,6 +51,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import coil.Coil
 import com.primebox.BuildConfig
 import com.primebox.data.HomeCache
@@ -63,6 +68,46 @@ fun SettingsScreen(
     onShowUpdate: (Updater.Info) -> Unit,
     onBack: () -> Unit
 ) {
+    // Settings deliberately uses a compact type scale so the whole list fits
+    val base = MaterialTheme.typography
+    val compact = base.copy(
+        displayMedium = base.displayMedium.copy(fontSize = 19.sp, lineHeight = 24.sp),
+        headlineMedium = base.headlineMedium.copy(fontSize = 16.sp, lineHeight = 21.sp),
+        headlineSmall = base.headlineSmall.copy(fontSize = 14.sp, lineHeight = 19.sp),
+        titleLarge = base.titleLarge.copy(fontSize = 13.sp, lineHeight = 17.sp),
+        titleMedium = base.titleMedium.copy(fontSize = 12.sp, lineHeight = 16.sp),
+        bodyLarge = base.bodyLarge.copy(fontSize = 11.5.sp, lineHeight = 15.sp),
+        bodyMedium = base.bodyMedium.copy(fontSize = 11.sp, lineHeight = 14.sp),
+        bodySmall = base.bodySmall.copy(fontSize = 9.5.sp, lineHeight = 12.sp),
+        labelLarge = base.labelLarge.copy(fontSize = 9.5.sp, letterSpacing = 0.7.sp),
+        labelMedium = base.labelMedium.copy(fontSize = 9.sp),
+        labelSmall = base.labelSmall.copy(fontSize = 8.5.sp)
+    )
+    MaterialTheme(
+        colorScheme = MaterialTheme.colorScheme,
+        typography = compact,
+        shapes = MaterialTheme.shapes
+    ) {
+        SettingsScreenContent(
+            themeMode = themeMode,
+            onThemeChange = onThemeChange,
+            dynamicColor = dynamicColor,
+            onDynamicColorChange = onDynamicColorChange,
+            onShowUpdate = onShowUpdate,
+            onBack = onBack
+        )
+    }
+}
+
+@Composable
+private fun SettingsScreenContent(
+    themeMode: Int,
+    onThemeChange: (Int) -> Unit,
+    dynamicColor: Boolean,
+    onDynamicColorChange: (Boolean) -> Unit,
+    onShowUpdate: (Updater.Info) -> Unit,
+    onBack: () -> Unit
+) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val snackbar = remember { SnackbarHostState() }
@@ -70,6 +115,7 @@ fun SettingsScreen(
     var checking by remember { mutableStateOf(false) }
     var dataSaver by remember { mutableStateOf(Store.dataSaver) }
     val transparent = ListItemDefaults.colors(containerColor = Color.Transparent)
+    val glassState = rememberGlassState()
 
     fun say(message: String) {
         scope.launch { snackbar.showSnackbar(message) }
@@ -79,136 +125,170 @@ fun SettingsScreen(
         contentWindowInsets = WindowInsets(0, 0, 0, 0),
         modifier = Modifier.nestedScroll(scrollBehavior.nestedScrollConnection),
         topBar = {
-            LargeTopAppBar(
-                title = { Text("Settings") },
-                navigationIcon = {
-                    IconButton(onClick = onBack) {
-                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
-                    }
-                },
-                scrollBehavior = scrollBehavior
-            )
+            Box(Modifier.glassBar(glassState)) {
+                LargeTopAppBar(
+                    title = { Text("Settings") },
+                    navigationIcon = {
+                        IconButton(onClick = onBack) {
+                            Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
+                        }
+                    },
+                    colors = glassBarColors(),
+                    scrollBehavior = scrollBehavior
+                )
+            }
         },
         snackbarHost = { SnackbarHost(snackbar) }
     ) { inner ->
-        LazyColumn(Modifier.fillMaxSize(), contentPadding = inner) {
+        LazyColumn(
+            Modifier.fillMaxSize().glassSource(glassState),
+            contentPadding = PaddingValues(
+                top = inner.calculateTopPadding(), bottom = inner.calculateBottomPadding() + 16.dp + LocalBarInset.current
+            ),
+            verticalArrangement = Arrangement.spacedBy(4.dp)
+        ) {
             item { Header("Appearance") }
             item {
-                val options = listOf("System" to 0, "Light" to 1, "Dark" to 2)
-                SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp)) {
-                    options.forEachIndexed { index, (label, value) ->
-                        SegmentedButton(
-                            selected = themeMode == value,
-                            onClick = { onThemeChange(value) },
-                            shape = SegmentedButtonDefaults.itemShape(index = index, count = options.size),
-                            label = { Text(label) }
+                SettingsGroup {
+                    val options = listOf("System" to 0, "Light" to 1, "Dark" to 2)
+                    FlowConnectedToggleGroup(
+                        options = options.map { (label, value) -> FlowToggleOption(value, label) },
+                        selected = themeMode,
+                        onSelected = onThemeChange,
+                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp)
+                    )
+                    FlowConnectedToggleGroup(
+                        options = listOf(
+                            FlowToggleOption(GlassMode.Off, "Glass off"),
+                            FlowToggleOption(GlassMode.Frosted, "Frosted"),
+                            FlowToggleOption(GlassMode.Liquid, "Liquid glass")
+                        ),
+                        selected = GlassPrefs.mode,
+                        onSelected = { GlassPrefs.set(it) },
+                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp)
+                    )
+                    Text(
+                        when {
+                            Build.VERSION.SDK_INT < Build.VERSION_CODES.S -> "Glass needs Android 12 or newer. This device shows a soft solid surface instead."
+                            Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU -> "Frosted blur is active. The liquid lens refraction needs Android 13 or newer."
+                            else -> "Real backdrop blur on the dock and image overlays; sheets blur the screen behind them."
+                        },
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp)
+                    )
+                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                        ListItem(
+                            headlineContent = { Text("Dynamic colour") },
+                            supportingContent = { Text("Match the colours of your wallpaper (Material You)") },
+                            trailingContent = { Switch(checked = dynamicColor, onCheckedChange = onDynamicColorChange) },
+                            colors = transparent,
+                            modifier = Modifier.clickable { onDynamicColorChange(!dynamicColor) }
                         )
                     }
                 }
             }
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-                item {
+
+            item { Header("Data") }
+            item {
+                SettingsGroup {
                     ListItem(
-                        headlineContent = { Text("Dynamic colour") },
-                        supportingContent = { Text("Match the colours of your wallpaper (Material You)") },
-                        trailingContent = { Switch(checked = dynamicColor, onCheckedChange = onDynamicColorChange) },
+                        headlineContent = { Text("Data saver") },
+                        supportingContent = { Text("Skip update checks and prefetching on mobile data") },
+                        trailingContent = {
+                            Switch(checked = dataSaver, onCheckedChange = { dataSaver = it; Store.dataSaver = it })
+                        },
                         colors = transparent,
-                        modifier = Modifier.clickable { onDynamicColorChange(!dynamicColor) }
+                        modifier = Modifier.clickable { dataSaver = !dataSaver; Store.dataSaver = dataSaver }
+                    )
+                    ListItem(
+                        headlineContent = { Text("Clear image cache") },
+                        leadingContent = { Icon(Icons.Filled.Image, contentDescription = null) },
+                        colors = transparent,
+                        modifier = Modifier.clickable {
+                            // posters are loaded by Coil — that is the cache to clear
+                            val loader = Coil.imageLoader(context)
+                            loader.memoryCache?.clear()
+                            loader.diskCache?.clear()
+                            say("Image cache cleared")
+                        }
+                    )
+                    ListItem(
+                        headlineContent = { Text("Clear cached home") },
+                        leadingContent = { Icon(Icons.Filled.CleaningServices, contentDescription = null) },
+                        colors = transparent,
+                        modifier = Modifier.clickable {
+                            HomeCache.clear(context)
+                            say("Home cache cleared")
+                        }
+                    )
+                    ListItem(
+                        headlineContent = { Text("Clear history") },
+                        supportingContent = { Text("Watch history and recent searches") },
+                        leadingContent = { Icon(Icons.Filled.DeleteSweep, contentDescription = null) },
+                        colors = transparent,
+                        modifier = Modifier.clickable {
+                            Store.clearHistory()
+                            Store.clearRecentSearches()
+                            say("History cleared")
+                        }
                     )
                 }
             }
 
-            item { HorizontalDivider(Modifier.padding(vertical = 8.dp)) }
-            item { Header("Data") }
-            item {
-                ListItem(
-                    headlineContent = { Text("Data saver") },
-                    supportingContent = { Text("Skip update checks and prefetching on mobile data") },
-                    trailingContent = {
-                        Switch(checked = dataSaver, onCheckedChange = { dataSaver = it; Store.dataSaver = it })
-                    },
-                    colors = transparent,
-                    modifier = Modifier.clickable { dataSaver = !dataSaver; Store.dataSaver = dataSaver }
-                )
-            }
-            item {
-                ListItem(
-                    headlineContent = { Text("Clear image cache") },
-                    leadingContent = { Icon(Icons.Filled.Image, contentDescription = null) },
-                    colors = transparent,
-                    modifier = Modifier.clickable {
-                        // posters are loaded by Coil — that is the cache to clear
-                        val loader = Coil.imageLoader(context)
-                        loader.memoryCache?.clear()
-                        loader.diskCache?.clear()
-                        say("Image cache cleared")
-                    }
-                )
-            }
-            item {
-                ListItem(
-                    headlineContent = { Text("Clear cached home") },
-                    leadingContent = { Icon(Icons.Filled.CleaningServices, contentDescription = null) },
-                    colors = transparent,
-                    modifier = Modifier.clickable {
-                        HomeCache.clear(context)
-                        say("Home cache cleared")
-                    }
-                )
-            }
-            item {
-                ListItem(
-                    headlineContent = { Text("Clear history") },
-                    supportingContent = { Text("Watch history and recent searches") },
-                    leadingContent = { Icon(Icons.Filled.DeleteSweep, contentDescription = null) },
-                    colors = transparent,
-                    modifier = Modifier.clickable {
-                        Store.clearHistory()
-                        Store.clearRecentSearches()
-                        say("History cleared")
-                    }
-                )
-            }
-
-            item { HorizontalDivider(Modifier.padding(vertical = 8.dp)) }
             item { Header("Updates") }
             item {
-                ListItem(
-                    headlineContent = { Text("Check for updates") },
-                    supportingContent = { Text("Installed: ${Updater.currentName()} (build ${Updater.currentCode()})") },
-                    leadingContent = { Icon(Icons.Filled.SystemUpdate, contentDescription = null) },
-                    trailingContent = {
-                        if (checking) CircularProgressIndicator(Modifier.size(24.dp), strokeWidth = 2.dp)
-                    },
-                    colors = transparent,
-                    modifier = Modifier.clickable(enabled = !checking) {
-                        scope.launch {
-                            checking = true
-                            val info = Updater.check()
-                            checking = false
-                            when {
-                                info == null -> say("No release found")
-                                info.versionCode <= Updater.currentCode() -> say("You're up to date")
-                                else -> onShowUpdate(info)
+                SettingsGroup {
+                    ListItem(
+                        headlineContent = { Text("Check for updates") },
+                        supportingContent = { Text("Installed: ${Updater.currentName()} (build ${Updater.currentCode()})") },
+                        leadingContent = { Icon(Icons.Filled.SystemUpdate, contentDescription = null) },
+                        trailingContent = {
+                            if (checking) CircularProgressIndicator(Modifier.size(24.dp), strokeWidth = 2.dp)
+                        },
+                        colors = transparent,
+                        modifier = Modifier.clickable(enabled = !checking) {
+                            scope.launch {
+                                checking = true
+                                val info = Updater.check()
+                                checking = false
+                                when {
+                                    info == null -> say("No release found")
+                                    info.versionCode <= Updater.currentCode() -> say("You're up to date")
+                                    else -> onShowUpdate(info)
+                                }
                             }
                         }
-                    }
-                )
+                    )
+                }
             }
 
-            item { HorizontalDivider(Modifier.padding(vertical = 8.dp)) }
             item { Header("About") }
             item {
-                ListItem(
-                    headlineContent = { Text("PrimeBox ${BuildConfig.VERSION_NAME}") },
-                    supportingContent = {
-                        Text("Extension-driven media centre. Extensions are third-party code — install only repositories you trust.")
-                    },
-                    leadingContent = { Icon(Icons.Filled.Info, contentDescription = null) },
-                    colors = transparent
-                )
+                SettingsGroup {
+                    ListItem(
+                        headlineContent = { Text("PrimeBox ${BuildConfig.VERSION_NAME}") },
+                        supportingContent = {
+                            Text("Extension-driven media centre. Extensions are third-party code — install only repositories you trust.")
+                        },
+                        leadingContent = { Icon(Icons.Filled.Info, contentDescription = null) },
+                        colors = transparent
+                    )
+                }
             }
         }
+    }
+}
+
+/** Rounded Material 3 container that groups related settings rows. */
+@Composable
+private fun SettingsGroup(content: @Composable () -> Unit) {
+    Surface(
+        shape = MaterialTheme.shapes.extraLarge,
+        color = MaterialTheme.colorScheme.surfaceContainer,
+        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp)
+    ) {
+        Column(Modifier.padding(vertical = 4.dp)) { content() }
     }
 }
 

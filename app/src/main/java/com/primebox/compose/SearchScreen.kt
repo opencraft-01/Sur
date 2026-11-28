@@ -2,6 +2,8 @@
 
 package com.primebox.compose
 
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -113,11 +115,13 @@ fun SearchScreen(
         }
     }
 
+    val glass = LocalGlassMode.current != GlassMode.Off
+    val glassState = rememberGlassState()
     Scaffold(
         contentWindowInsets = WindowInsets(0, 0, 0, 0),
         topBar = {
             Row(
-                Modifier.fillMaxWidth().statusBarsPadding().padding(horizontal = 8.dp, vertical = 8.dp),
+                Modifier.fillMaxWidth().glassBar(glassState).statusBarsPadding().padding(horizontal = 8.dp, vertical = 8.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 IconButton(onClick = onBack) {
@@ -150,8 +154,17 @@ fun SearchScreen(
             }
         }
     ) { inner ->
-        Column(Modifier.fillMaxSize().padding(inner)) {
-            if (loading) WavyProgress(progress = null, modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp))
+        val gridShown = !noExtension && error == null && results.isNotEmpty()
+        val topInset = inner.calculateTopPadding()
+        Column(
+            Modifier.fillMaxSize().glassSource(glassState)
+                .padding(if (glass) PaddingValues(bottom = inner.calculateBottomPadding()) else inner)
+        ) {
+            if (glass && !gridShown) Spacer(Modifier.height(topInset))
+            if (loading) WavyProgress(
+                progress = null,
+                modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = if (glass && gridShown) topInset else 0.dp, bottom = 4.dp)
+            )
 
             when {
                 noExtension -> EmptyState(
@@ -178,7 +191,7 @@ fun SearchScreen(
 
                 results.isNotEmpty() -> LazyVerticalGrid(
                     columns = GridCells.Adaptive(110.dp),
-                    contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 24.dp),
+                    contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp + (if (glass) topInset else 0.dp), bottom = 24.dp + LocalBarInset.current),
                     verticalArrangement = Arrangement.spacedBy(12.dp),
                     horizontalArrangement = Arrangement.spacedBy(10.dp),
                     modifier = Modifier.fillMaxSize()

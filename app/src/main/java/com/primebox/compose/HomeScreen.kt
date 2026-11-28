@@ -3,6 +3,27 @@
 package com.primebox.compose
 
 import androidx.compose.foundation.background
+import android.app.Activity
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.expandHorizontally
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkHorizontally
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.material.icons.filled.ExpandMore
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.IconButtonDefaults
+import androidx.compose.material3.Surface
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.ui.draw.rotate
+import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.platform.LocalView
+import androidx.core.view.WindowCompat
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.interaction.collectIsDraggedAsState
@@ -54,9 +75,7 @@ import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Settings
-import androidx.compose.material.icons.filled.Shuffle
 import androidx.compose.material.icons.filled.VideoLibrary
-import androidx.compose.material3.AssistChip
 import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
@@ -213,8 +232,10 @@ fun HomeScreen(
     sheetRow?.let { row ->
         ModalBottomSheet(
             onDismissRequest = { sheetRow = null },
-            sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+            sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+            containerColor = glassSheetColor(MaterialTheme.colorScheme.surfaceContainerLow)
         ) {
+            GlassWindowBlur()
             Column(Modifier.padding(horizontal = 16.dp)) {
                 Text(row.name, style = MaterialTheme.typography.titleLarge)
                 Text(
@@ -224,7 +245,7 @@ fun HomeScreen(
                 )
                 LazyVerticalGrid(
                     columns = GridCells.Adaptive(104.dp),
-                    contentPadding = PaddingValues(top = 14.dp, bottom = 24.dp),
+                    contentPadding = PaddingValues(top = 14.dp, bottom = 24.dp + LocalBarInset.current),
                     verticalArrangement = Arrangement.spacedBy(12.dp),
                     horizontalArrangement = Arrangement.spacedBy(10.dp),
                     modifier = Modifier.fillMaxSize()
@@ -247,7 +268,23 @@ fun HomeScreen(
     val solidBar by remember {
         derivedStateOf { listState.firstVisibleItemIndex > 0 || listState.firstVisibleItemScrollOffset > 360 }
     }
+    // status bar icons: white over the hero image, normal (dark in light mode) once the bar is solid
+    val view = LocalView.current
+    val isDarkTheme = MaterialTheme.colorScheme.surface.luminance() < 0.5f
+    DisposableEffect(solidBar, isDarkTheme) {
+        val window = (view.context as? Activity)?.window
+        if (window != null) {
+            WindowCompat.getInsetsController(window, view).isAppearanceLightStatusBars = solidBar && !isDarkTheme
+        }
+        onDispose {
+            if (window != null) {
+                WindowCompat.getInsetsController(window, view).isAppearanceLightStatusBars = !isDarkTheme
+            }
+        }
+    }
+
     val scrim by animateFloatAsState(if (solidBar) 0f else 1f, label = "barScrim")
+    val listGlass = rememberGlassState()
     val surface = MaterialTheme.colorScheme.surface
     val top10Index = remember(visibleRows) {
         visibleRows.indexOfFirst { r ->
@@ -264,8 +301,8 @@ fun HomeScreen(
         ) {
             LazyColumn(
                 state = listState,
-                modifier = Modifier.fillMaxSize(),
-                contentPadding = PaddingValues(bottom = 24.dp)
+                modifier = Modifier.fillMaxSize().glassSource(listGlass),
+                contentPadding = PaddingValues(bottom = 24.dp + LocalBarInset.current)
             ) {
                 when {
                     heroItems.isNotEmpty() -> item(key = "hero") {
@@ -370,15 +407,47 @@ fun HomeScreen(
             }
         }
 
-        // transparent over the hero, solid once the list scrolls
+        // Transparent over the hero image (white content, dark scrim), solid once the list scrolls
+        // (theme content colours). Colours animate, so light mode no longer shows dark-on-dark text.
+        val content by animateColorAsState(
+            if (solidBar) MaterialTheme.colorScheme.onSurface else Color.White,
+            animationSpec = tween(250), label = "barContent"
+        )
+        val pillContainer by animateColorAsState(
+            if (solidBar) MaterialTheme.colorScheme.secondaryContainer else Color.Black.copy(alpha = 0.38f),
+            animationSpec = tween(250), label = "pill"
+        )
+        val pillContent by animateColorAsState(
+            if (solidBar) MaterialTheme.colorScheme.onSecondaryContainer else Color.White,
+            animationSpec = tween(250), label = "pillContent"
+        )
+
         Column(
             Modifier
                 .align(Alignment.TopStart)
                 .fillMaxWidth()
-                .drawBehind {
-                    drawRect(Brush.verticalGradient(listOf(Color.Black.copy(alpha = 0.72f * scrim), Color.Transparent)))
-                    drawRect(surface.copy(alpha = 1f - scrim))
-                }
+                .then(
+                    if (LocalGlassMode.current != GlassMode.Off) {
+                        Modifier
+                            .glassSurface(
+                                state = listGlass,
+                                shape = androidx.compose.ui.graphics.RectangleShape,
+                                fallback = surface,
+                                tint = surface,
+                                rim = Color.Transparent,
+                                tintAlpha = 0.12f + 0.4f * (1f - scrim),
+                                blur = 20.dp
+                            )
+                            .drawBehind {
+                                drawRect(Brush.verticalGradient(listOf(Color.Black.copy(alpha = 0.6f * scrim), Color.Transparent)))
+                            }
+                    } else {
+                        Modifier.drawBehind {
+                            drawRect(Brush.verticalGradient(listOf(Color.Black.copy(alpha = 0.78f * scrim), Color.Transparent)))
+                            drawRect(surface.copy(alpha = 1f - scrim))
+                        }
+                    }
+                )
                 .statusBarsPadding()
         ) {
             Row(
@@ -391,11 +460,12 @@ fun HomeScreen(
                     fontWeight = FontWeight.Black,
                     fontStyle = FontStyle.Italic,
                     letterSpacing = 0.5.sp,
-                    color = MaterialTheme.colorScheme.onSurface,
+                    color = content,
                     modifier = Modifier.weight(1f)
                 )
                 FilledTonalButton(
                     onClick = onOpenSwitcher,
+                    colors = ButtonDefaults.filledTonalButtonColors(containerColor = pillContainer, contentColor = pillContent),
                     contentPadding = PaddingValues(horizontal = 12.dp),
                     modifier = Modifier.height(36.dp).widthIn(max = 180.dp)
                 ) {
@@ -403,23 +473,20 @@ fun HomeScreen(
                     Spacer(Modifier.width(6.dp))
                     Text(providerName ?: "Source", maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.labelLarge)
                 }
-                IconButton(onClick = { reload++ }) {
+                IconButton(
+                    onClick = { reload++ },
+                    colors = IconButtonDefaults.iconButtonColors(contentColor = content)
+                ) {
                     Icon(Icons.Filled.Refresh, contentDescription = "Refresh")
                 }
             }
-            TypeChips(
+            FilterCapsule(
                 api = provider,
                 rows = rows,
                 selected = selectedType,
                 onSelect = { selectedType = it },
-                onRandom = {
-                    val pool = visibleRows.flatMap { it.items }
-                    if (pool.isNotEmpty()) {
-                        val card = pool.random()
-                        onOpenDetail(card, "random|${card.url}")
-                    }
-                },
-                modifier = Modifier.padding(bottom = 8.dp)
+                overImage = !solidBar,
+                modifier = Modifier.padding(start = 16.dp, end = 16.dp, bottom = 10.dp)
             )
         }
     }
@@ -445,18 +512,23 @@ private fun HeroPager(items: List<Card>, ctx: SharedCtx?, onOpen: (Card, String)
         HorizontalPager(state = pager, modifier = Modifier.fillMaxSize(), beyondViewportPageCount = 1) { page ->
             val card = items[page]
             val key = "hero|${card.url}"
+            val gs = rememberGlassState()
             Box(Modifier.fillMaxSize().clickable { onOpen(card, key) }) {
+                Box(Modifier.fillMaxSize().glassSource(gs)) {
                 PosterArt(card.poster, card.name, Modifier.fillMaxSize().sharedPoster(ctx, key))
                 Box(
                     Modifier.fillMaxSize().background(
                         Brush.verticalGradient(
                             0f to Color.Black.copy(alpha = 0.35f),
-                            0.30f to Color.Transparent,
-                            0.55f to Color.Transparent,
+                            0.28f to Color.Transparent,
+                            0.45f to Color.Transparent,
+                            0.66f to surface.copy(alpha = 0.82f),
+                            0.84f to surface.copy(alpha = 0.97f),
                             1f to surface
                         )
                     )
                 )
+                }
                 Column(
                     Modifier.align(Alignment.BottomCenter).padding(start = 24.dp, end = 24.dp, bottom = 44.dp),
                     horizontalAlignment = Alignment.CenterHorizontally
@@ -492,8 +564,26 @@ private fun HeroPager(items: List<Card>, ctx: SharedCtx?, onOpen: (Card, String)
                             Spacer(Modifier.width(6.dp))
                             Text("Watch Now", style = MaterialTheme.typography.titleSmall)
                         }
-                        FilledTonalIconButton(onClick = { onOpen(card, key) }, modifier = Modifier.size(48.dp)) {
-                            Icon(Icons.Outlined.Info, contentDescription = "Details")
+                        val infoTouch = rememberGlassTouch()
+                        Box(
+                            Modifier.size(48.dp).liquidTouch(infoTouch, 1.18f).glassSurface(
+                                touch = infoTouch,
+                                state = gs,
+                                shape = androidx.compose.foundation.shape.CircleShape,
+                                fallback = MaterialTheme.colorScheme.secondaryContainer,
+                                tint = MaterialTheme.colorScheme.surface,
+                                rim = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.25f),
+                                tintAlpha = 0.2f
+                            ),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            IconButton(onClick = { onOpen(card, key) }) {
+                                Icon(
+                                    Icons.Outlined.Info,
+                                    contentDescription = "Details",
+                                    tint = MaterialTheme.colorScheme.onSecondaryContainer
+                                )
+                            }
                         }
                     }
                 }
@@ -552,13 +642,17 @@ private fun SkeletonRow() {
     }
 }
 
+/**
+ * "All" filter capsule. Collapsed it is a single chip showing the current filter; tapping it
+ * grows a capsule (animated) that holds every other filter. Picking one applies it and folds back.
+ */
 @Composable
-private fun TypeChips(
+private fun FilterCapsule(
     api: MainAPI?,
     rows: List<HomeCache.Row>,
     selected: String?,
     onSelect: (String?) -> Unit,
-    onRandom: () -> Unit,
+    overImage: Boolean,
     modifier: Modifier = Modifier
 ) {
     val types = remember(api, rows) {
@@ -567,33 +661,79 @@ private fun TypeChips(
         rows.forEach { row -> row.items.forEach { card -> card.type?.let { set.add(it) } } }
         set.toList()
     }
-    LazyRow(
-        contentPadding = PaddingValues(horizontal = 16.dp),
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
-        modifier = modifier.fillMaxWidth()
-    ) {
-        item {
-            AssistChip(
-                onClick = onRandom,
-                label = { Text("Random") },
-                leadingIcon = { Icon(Icons.Filled.Shuffle, contentDescription = null, modifier = Modifier.size(FilterChipDefaults.IconSize)) }
-            )
-        }
-        item { TypeChip("All", selected == null) { onSelect(null) } }
-        items(types) { type -> TypeChip(type, selected == type) { onSelect(type) } }
-    }
-}
+    var expanded by remember { mutableStateOf(false) }
+    val scheme = MaterialTheme.colorScheme
 
-@Composable
-private fun TypeChip(label: String, selected: Boolean, onClick: () -> Unit) {
-    FilterChip(
-        selected = selected,
-        onClick = onClick,
-        label = { Text(label) },
-        leadingIcon = if (selected) {
-            { Icon(Icons.Filled.Done, contentDescription = null, modifier = Modifier.size(FilterChipDefaults.IconSize)) }
-        } else null
+    val capsuleColor by animateColorAsState(
+        if (!expanded) Color.Transparent
+        else if (overImage) Color.Black.copy(alpha = 0.45f) else scheme.surfaceContainerHigh,
+        animationSpec = tween(250), label = "capsule"
     )
+    val chipColors = FilterChipDefaults.filterChipColors(
+        containerColor = if (overImage) Color.Black.copy(alpha = 0.38f) else scheme.surfaceContainerHigh,
+        labelColor = if (overImage) Color.White else scheme.onSurface,
+        iconColor = if (overImage) Color.White else scheme.onSurfaceVariant,
+        selectedContainerColor = if (overImage) Color.White else scheme.secondaryContainer,
+        selectedLabelColor = if (overImage) Color.Black else scheme.onSecondaryContainer,
+        selectedLeadingIconColor = if (overImage) Color.Black else scheme.onSecondaryContainer,
+        selectedTrailingIconColor = if (overImage) Color.Black else scheme.onSecondaryContainer
+    )
+    val arrow by animateFloatAsState(if (expanded) 180f else 0f, label = "arrow")
+    val others = buildList<String?> {
+        if (selected != null) add(null)
+        types.filter { it != selected }.forEach { add(it) }
+    }
+
+    Surface(
+        shape = CircleShape,
+        color = capsuleColor,
+        modifier = modifier.animateContentSize(spring(dampingRatio = 0.8f, stiffness = 380f))
+    ) {
+        Row(
+            Modifier.horizontalScroll(rememberScrollState()).padding(if (expanded) 4.dp else 0.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(6.dp)
+        ) {
+            // the current filter: always visible, toggles the capsule
+            FilterChip(
+                selected = true,
+                onClick = { expanded = !expanded },
+                label = { Text(selected ?: "All") },
+                leadingIcon = { Icon(Icons.Filled.Done, contentDescription = null, modifier = Modifier.size(FilterChipDefaults.IconSize)) },
+                trailingIcon = {
+                    Icon(
+                        Icons.Filled.ExpandMore,
+                        contentDescription = if (expanded) "Collapse filters" else "Show filters",
+                        modifier = Modifier.size(FilterChipDefaults.IconSize).rotate(arrow)
+                    )
+                },
+                shape = CircleShape,
+                colors = chipColors,
+                border = null
+            )
+            AnimatedVisibility(
+                visible = expanded,
+                enter = expandHorizontally(spring(dampingRatio = 0.85f, stiffness = 320f)) + fadeIn(tween(220)),
+                exit = shrinkHorizontally(tween(200)) + fadeOut(tween(120))
+            ) {
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+                    others.forEach { type ->
+                        FilterChip(
+                            selected = false,
+                            onClick = {
+                                onSelect(type)
+                                expanded = false
+                            },
+                            label = { Text(type ?: "All") },
+                            shape = CircleShape,
+                            colors = chipColors,
+                            border = null
+                        )
+                    }
+                }
+            }
+        }
+    }
 }
 
 /** Trending / language rows float to the top, like CloudStream's ordered home. */

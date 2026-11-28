@@ -2,6 +2,7 @@
 
 package com.primebox.compose
 
+import androidx.compose.foundation.shape.CircleShape
 import android.content.Intent
 import androidx.compose.animation.ExperimentalSharedTransitionApi
 import androidx.compose.animation.animateContentSize
@@ -46,6 +47,7 @@ import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.Surface
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -127,6 +129,7 @@ fun DetailScreen(
     var linksError by remember { mutableStateOf<String?>(null) }
     var autoPlay by remember { mutableStateOf(false) }
     var linksJob by remember { mutableStateOf<Job?>(null) }
+    var dlLink by remember { mutableStateOf<ExtractorLink?>(null) }
 
     var expanded by remember { mutableStateOf(false) }
     var dub by remember { mutableStateOf<DubStatus?>(null) }
@@ -263,7 +266,7 @@ fun DetailScreen(
         Downloader.start(
             context,
             Downloader.Item(
-                id = Integer.toHexString(link.url.hashCode()),
+                id = Downloader.idFor(link.url),
                 title = displayTitle,
                 poster = poster,
                 url = link.url,
@@ -275,6 +278,16 @@ fun DetailScreen(
             )
         )
         say("Download started — see Library")
+    }
+
+    /** Opens the confirm sheet (thumbnail, name, size) instead of downloading blindly. */
+    fun requestDownload(link: ExtractorLink) {
+        if (link.type == ExtractorLinkType.MAGNET || link.type == ExtractorLinkType.TORRENT) {
+            say("Torrent downloads are not supported")
+            return
+        }
+        showSources = false
+        dlLink = link
     }
 
     fun watchNow() {
@@ -299,6 +312,8 @@ fun DetailScreen(
             // ---- header: artwork, scrim, title ----
             item {
                 Box(Modifier.fillMaxWidth().height(400.dp)) {
+                    val glassState = rememberGlassState()
+                    Box(Modifier.fillMaxSize().glassSource(glassState)) {
                     PosterArt(
                         loaded?.backgroundPosterUrl ?: loaded?.posterUrl ?: poster,
                         displayTitle,
@@ -313,14 +328,25 @@ fun DetailScreen(
                             )
                         )
                     )
-                    IconButton(
-                        onClick = onBack,
-                        colors = IconButtonDefaults.iconButtonColors(
-                            containerColor = Color.Black.copy(alpha = 0.4f),
-                            contentColor = Color.White
+                    }
+                    val backTouch = rememberGlassTouch()
+                    Box(
+                        Modifier.align(Alignment.TopStart).statusBarsPadding().padding(8.dp).size(48.dp)
+                            .liquidTouch(backTouch, 1.18f).glassSurface(
+                            touch = backTouch,
+                            state = glassState,
+                            shape = CircleShape,
+                            fallback = Color.Black.copy(alpha = 0.4f),
+                            tint = Color.Black,
+                            rim = Color.White.copy(alpha = 0.28f),
+                            tintAlpha = 0.18f
                         ),
-                        modifier = Modifier.align(Alignment.TopStart).statusBarsPadding().padding(8.dp)
-                    ) { Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back") }
+                        contentAlignment = Alignment.Center
+                    ) {
+                        IconButton(onClick = onBack) {
+                            Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back", tint = Color.White)
+                        }
+                    }
 
                     Column(Modifier.align(Alignment.BottomStart).padding(horizontal = 16.dp)) {
                         Text(
@@ -360,33 +386,31 @@ fun DetailScreen(
             if (loaded != null) {
                 // ---- actions ----
                 item {
-                    Row(
-                        Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        Button(onClick = { watchNow() }, modifier = Modifier.weight(1f)) {
-                            Icon(Icons.Filled.PlayArrow, contentDescription = null, modifier = Modifier.size(20.dp))
-                            Spacer(Modifier.size(6.dp))
-                            Text(if (linksLoading) "Finding sources…" else "Watch now")
-                        }
-                        FilledTonalIconButton(onClick = {
-                            val ready = linkCache[primaryData()]
-                            if (!ready.isNullOrEmpty()) download(ready.first())
-                            else {
-                                autoPlay = false
-                                showSources = true
-                                fetchLinks(primaryData())
+                    FlowActionButtonGroup(
+                        primary = FlowAction(
+                            Icons.Filled.PlayArrow,
+                            if (linksLoading) "Finding sources…" else "Watch now"
+                        ) { watchNow() },
+                        extras = listOf(
+                            FlowAction(Icons.Filled.Download, "Download") {
+                                val ready = linkCache[primaryData()]
+                                if (!ready.isNullOrEmpty()) requestDownload(ready.first())
+                                else {
+                                    autoPlay = false
+                                    showSources = true
+                                    fetchLinks(primaryData())
+                                }
+                            },
+                            FlowAction(Icons.Filled.Share, "Share") {
+                                val send = Intent(Intent.ACTION_SEND).apply {
+                                    type = "text/plain"
+                                    putExtra(Intent.EXTRA_TEXT, "Watch $displayTitle\n${loaded.url}")
+                                }
+                                context.startActivity(Intent.createChooser(send, "Share"))
                             }
-                        }) { Icon(Icons.Filled.Download, contentDescription = "Download") }
-                        FilledTonalIconButton(onClick = {
-                            val send = Intent(Intent.ACTION_SEND).apply {
-                                type = "text/plain"
-                                putExtra(Intent.EXTRA_TEXT, "Watch $displayTitle\n${loaded.url}")
-                            }
-                            context.startActivity(Intent.createChooser(send, "Share"))
-                        }) { Icon(Icons.Filled.Share, contentDescription = "Share") }
-                    }
+                        ),
+                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp)
+                    )
                 }
 
                 // ---- tags + plot ----
@@ -454,6 +478,12 @@ fun DetailScreen(
                             episode.episode?.let { append("E$it  ") }
                             append(episode.name?.takeIf { it.isNotBlank() } ?: "Episode ${episode.episode ?: index + 1}")
                         }
+                        Surface(
+                            shape = MaterialTheme.shapes.large,
+                            color = if (selectedEpisode == episode) MaterialTheme.colorScheme.secondaryContainer
+                            else MaterialTheme.colorScheme.surfaceContainerLow,
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 3.dp)
+                        ) {
                         ListItem(
                             headlineContent = { Text(label, maxLines = 1, overflow = TextOverflow.Ellipsis) },
                             supportingContent = {
@@ -465,16 +495,13 @@ fun DetailScreen(
                                 {
                                     PosterArt(
                                         episode.posterUrl, label,
-                                        Modifier.size(width = 96.dp, height = 54.dp).clip(MaterialTheme.shapes.small),
+                                        Modifier.size(width = 96.dp, height = 54.dp).clip(MaterialTheme.shapes.medium),
                                         showTitleFallback = false
                                     )
                                 }
                             } else null,
                             trailingContent = { Icon(Icons.Filled.PlayArrow, contentDescription = "Sources") },
-                            colors = ListItemDefaults.colors(
-                                containerColor = if (selectedEpisode == episode) MaterialTheme.colorScheme.secondaryContainer
-                                else Color.Transparent
-                            ),
+                            colors = ListItemDefaults.colors(containerColor = Color.Transparent),
                             modifier = Modifier.clickable {
                                 selectedEpisode = episode
                                 autoPlay = false
@@ -482,6 +509,7 @@ fun DetailScreen(
                                 fetchLinks(episode.data)
                             }
                         )
+                        }
                     }
                 }
             }
@@ -490,12 +518,26 @@ fun DetailScreen(
         SnackbarHost(snackbar, Modifier.align(Alignment.BottomCenter).navigationBarsPadding())
     }
 
+    dlLink?.let { link ->
+        DownloadSheet(
+            title = displayTitle,
+            poster = poster,
+            link = link,
+            onConfirm = {
+                download(link)
+                dlLink = null
+            },
+            onDismiss = { dlLink = null }
+        )
+    }
+
     // ---- sources sheet ----
     if (showSources) {
         ModalBottomSheet(onDismissRequest = {
             showSources = false
             autoPlay = false
-        }) {
+        }, containerColor = glassSheetColor(MaterialTheme.colorScheme.surfaceContainerLow)) {
+            GlassWindowBlur()
             Column(Modifier.padding(bottom = 24.dp)) {
                 Text(
                     "Sources",
@@ -519,12 +561,17 @@ fun DetailScreen(
                     }
                 }
                 links.forEach { link ->
+                    Surface(
+                        shape = MaterialTheme.shapes.large,
+                        color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp)
+                    ) {
                     ListItem(
                         headlineContent = { Text(link.name) },
                         supportingContent = { Text("${link.type.name}  •  ${link.quality}p") },
                         trailingContent = {
                             Row {
-                                IconButton(onClick = { download(link) }) {
+                                IconButton(onClick = { requestDownload(link) }) {
                                     Icon(Icons.Filled.Download, contentDescription = "Download")
                                 }
                                 FilledTonalIconButton(onClick = { playLink(link) }) {
@@ -535,7 +582,7 @@ fun DetailScreen(
                         colors = ListItemDefaults.colors(containerColor = Color.Transparent),
                         modifier = Modifier.clickable { playLink(link) }
                     )
-                    HorizontalDivider()
+                    }
                 }
             }
         }

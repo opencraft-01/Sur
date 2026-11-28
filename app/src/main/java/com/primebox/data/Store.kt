@@ -22,6 +22,11 @@ object Store {
         get() = sp.getInt("theme_mode", 2)
         set(value) = sp.edit().putInt("theme_mode", value).apply()
 
+    /** 0 = off, 1 = frosted glass, 2 = liquid glass */
+    var glassMode: Int
+        get() = sp.getInt("glass_mode", 0)
+        set(value) = sp.edit().putInt("glass_mode", value).apply()
+
     /** Stable identity (class + plugin file) of the chosen provider; see Providers.active(). */
     var activeProviderKey: String?
         get() = sp.getString("active_provider_key", null)
