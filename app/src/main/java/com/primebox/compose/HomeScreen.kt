@@ -51,6 +51,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
@@ -485,32 +486,6 @@ fun HomeScreen(
                     letterSpacing = 0.5.sp,
                     color = content
                 )
-                Spacer(Modifier.width(8.dp))
-                // fixed-size chip: no layout thrash while the sheet opens
-                androidx.compose.material3.Surface(
-                    shape = androidx.compose.foundation.shape.CircleShape,
-                    color = pillContainer,
-                    contentColor = pillContent,
-                    modifier = Modifier.height(30.dp).clickable { onOpenSwitcher() }
-                ) {
-                    Row(
-                        Modifier.padding(horizontal = 10.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Icon(
-                            Icons.Filled.Layers,
-                            contentDescription = "All sources",
-                            modifier = Modifier.size(14.dp)
-                        )
-                        Spacer(Modifier.width(5.dp))
-                        Text(
-                            "All",
-                            maxLines = 1,
-                            style = MaterialTheme.typography.labelMedium,
-                            fontWeight = FontWeight.Bold
-                        )
-                    }
-                }
                 Spacer(Modifier.weight(1f))
                 IconButton(
                     onClick = onOpenSettings,
@@ -698,49 +673,72 @@ private fun Top10Card(rank: Int, card: Card, ctx: SharedCtx?, key: String, onCli
     }
 }
 
-/** Loading state that mirrors the real layout: hero block, then section + card rows. */
+/**
+ * Loading state drawn exactly on top of the real components: the hero card with the
+ * same insets and radius, section title bars, and a poster row that runs off the
+ * right edge the way a real LazyRow does. Only rounded shimmer boxes, nothing else.
+ */
 @Composable
 private fun SkeletonRow() {
-    Column(Modifier.fillMaxWidth()) {
+    val scroll = rememberScrollState()
+    Column(Modifier.fillMaxWidth().clipToBounds()) {
+        // hero card
         Box(
             Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 12.dp)
-                .height(HERO_HEIGHT - 40.dp)
-                .clip(RoundedCornerShape(28.dp))
+                .padding(horizontal = 22.dp)
+                .height(HERO_HEIGHT - 96.dp)
+                .clip(RoundedCornerShape(26.dp))
                 .shimmer()
         )
-        Spacer(Modifier.height(14.dp))
-        Row(
-            Modifier.fillMaxWidth().padding(horizontal = 16.dp),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Box(Modifier.height(16.dp).width(120.dp).clip(RoundedCornerShape(8.dp)).shimmer())
-            Box(Modifier.height(12.dp).width(52.dp).clip(RoundedCornerShape(6.dp)).shimmer())
-        }
-        Spacer(Modifier.height(10.dp))
-        Row(
-            Modifier.padding(start = 16.dp),
-            horizontalArrangement = Arrangement.spacedBy(10.dp)
-        ) {
-            repeat(3) { PosterSkeleton() }
-        }
         Spacer(Modifier.height(18.dp))
+        // section title + see all
         Row(
-            Modifier.fillMaxWidth().padding(horizontal = 16.dp),
+            Modifier.fillMaxWidth().padding(horizontal = 20.dp),
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Box(Modifier.height(16.dp).width(96.dp).clip(RoundedCornerShape(8.dp)).shimmer())
-            Box(Modifier.height(12.dp).width(52.dp).clip(RoundedCornerShape(6.dp)).shimmer())
+            Box(Modifier.height(15.dp).width(118.dp).clip(RoundedCornerShape(8.dp)).shimmer())
+            Box(Modifier.height(11.dp).width(48.dp).clip(RoundedCornerShape(6.dp)).shimmer())
         }
-        Spacer(Modifier.height(10.dp))
+        Spacer(Modifier.height(12.dp))
         Row(
-            Modifier.padding(start = 16.dp),
+            Modifier.fillMaxWidth().horizontalScroll(scroll).padding(start = 20.dp),
             horizontalArrangement = Arrangement.spacedBy(10.dp)
         ) {
-            repeat(3) { PosterSkeleton() }
+            repeat(4) {
+                Box(
+                    Modifier
+                        .width(118.dp)
+                        .height(177.dp)
+                        .clip(RoundedCornerShape(10.dp))
+                        .shimmer()
+                )
+            }
+        }
+        Spacer(Modifier.height(22.dp))
+        Row(
+            Modifier.fillMaxWidth().padding(horizontal = 20.dp),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Box(Modifier.height(15.dp).width(96.dp).clip(RoundedCornerShape(8.dp)).shimmer())
+            Box(Modifier.height(11.dp).width(48.dp).clip(RoundedCornerShape(6.dp)).shimmer())
+        }
+        Spacer(Modifier.height(12.dp))
+        Row(
+            Modifier.fillMaxWidth().horizontalScroll(scroll).padding(start = 20.dp),
+            horizontalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            repeat(4) {
+                Box(
+                    Modifier
+                        .width(118.dp)
+                        .height(177.dp)
+                        .clip(RoundedCornerShape(10.dp))
+                        .shimmer()
+                )
+            }
         }
     }
 }

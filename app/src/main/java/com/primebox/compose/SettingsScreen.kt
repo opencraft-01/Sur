@@ -74,6 +74,7 @@ import com.primebox.BuildConfig
 import com.primebox.data.HomeCache
 import com.primebox.data.Store
 import com.primebox.data.Updater
+import com.primebox.ext.Providers
 import kotlinx.coroutines.launch
 
 @Composable
@@ -133,6 +134,7 @@ private fun SettingsScreenContent(
     val snackbar = remember { SnackbarHostState() }
     val scrollBehavior = TopAppBarDefaults.exitUntilCollapsedScrollBehavior()
     var checking by remember { mutableStateOf(false) }
+    var providersRefresh by remember { androidx.compose.runtime.mutableIntStateOf(0) }
     var dataSaver by remember { mutableStateOf(Store.dataSaver) }
     val transparent = ListItemDefaults.colors(containerColor = Color.Transparent)
     val glassState = rememberGlassState()
@@ -227,6 +229,39 @@ private fun SettingsScreenContent(
                         colors = transparent,
                         modifier = Modifier.clickable(onClick = onOpenExtensions)
                     )
+                }
+            }
+
+            item { Header("Providers", Icons.Filled.Source) }
+            item {
+                SettingsGroup {
+                    ListItem(
+                        headlineContent = { Text("Default — all providers together") },
+                        supportingContent = { Text("Home, search and details use every installed extension") },
+                        leadingContent = {
+                            androidx.compose.material3.RadioButton(
+                                selected = Store.providerMode == "all",
+                                onClick = { Providers.setMode("all"); providersRefresh++ }
+                            )
+                        },
+                        colors = transparent,
+                        modifier = Modifier.clickable { Providers.setMode("all"); providersRefresh++ }
+                    )
+                    val providerList = remember(providersRefresh) { Providers.all() }
+                    providerList.forEach { api ->
+                        ListItem(
+                            headlineContent = { Text(api.name) },
+                            supportingContent = { Text("Only this extension") },
+                            leadingContent = {
+                                androidx.compose.material3.RadioButton(
+                                    selected = Store.providerMode == api.name,
+                                    onClick = { Providers.setMode(api.name); providersRefresh++ }
+                                )
+                            },
+                            colors = transparent,
+                            modifier = Modifier.clickable { Providers.setMode(api.name); providersRefresh++ }
+                        )
+                    }
                 }
             }
 

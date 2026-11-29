@@ -171,17 +171,14 @@ fun PrimeBoxRoot(
 
     // Silent update check, at most once a day and never on mobile data.
     LaunchedEffect(Unit) {
-        if (Net.isMetered(context)) return@LaunchedEffect
-        val now = System.currentTimeMillis()
-        if (now - Store.lastUpdateCheck < 24L * 60L * 60L * 1000L) return@LaunchedEffect
-        Store.lastUpdateCheck = now
+        // the popup must appear as soon as the app opens, on any connection
+        Store.lastUpdateCheck = System.currentTimeMillis()
         Updater.pendingInfo?.let {
             updateInfo = it
             return@LaunchedEffect
         }
         val info = Updater.check() ?: return@LaunchedEffect
         if (info.versionCode <= Updater.currentCode()) return@LaunchedEffect
-        if (Store.lastPromptedUpdate >= info.versionCode) return@LaunchedEffect
         Store.lastPromptedUpdate = info.versionCode
         updateInfo = info
     }

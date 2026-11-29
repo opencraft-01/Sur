@@ -33,6 +33,11 @@ object Store {
         set(value) = sp.edit().putInt("glass_mode", value).apply()
 
     /** Stable identity (class + plugin file) of the chosen provider; see Providers.active(). */
+    /** "all" runs every extension together; anything else limits the app to that provider. */
+    var providerMode: String
+        get() = sp.getString("provider_mode", "all") ?: "all"
+        set(value) = sp.edit().putString("provider_mode", value).apply()
+
     var activeProviderKey: String?
         get() = sp.getString("active_provider_key", null)
         set(value) = sp.edit().putString("active_provider_key", value).apply()

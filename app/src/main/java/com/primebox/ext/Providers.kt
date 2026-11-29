@@ -22,8 +22,25 @@ object Providers {
      * display only: it must never overwrite what the user picked, otherwise a
      * startup race with plugin loading silently changes the selection.
      */
-    /** Every loaded provider — the home screen aggregates all of them. */
-    fun enabled(): List<MainAPI> = all()
+    /**
+     * The providers the app actually uses. "all" (the default) returns every loaded
+     * provider so home, search and details aggregate them; picking one provider
+     * narrows the app to it.
+     */
+    fun enabled(): List<MainAPI> {
+        val list = all()
+        val mode = Store.providerMode
+        if (mode.isBlank() || mode == "all") return list
+        val match = list.firstOrNull { keyOf(it) == mode } ?: list.firstOrNull { it.name == mode }
+        return match?.let { listOf(it) } ?: list
+    }
+
+    fun setMode(mode: String) {
+        Store.providerMode = mode
+        if (mode != "all") {
+            all().firstOrNull { keyOf(it) == mode }?.let { select(it) }
+        }
+    }
 
     fun active(): MainAPI? {
         val list = all()
