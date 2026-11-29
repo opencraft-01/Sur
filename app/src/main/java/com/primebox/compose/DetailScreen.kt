@@ -33,6 +33,7 @@ import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.CloudOff
 import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Share
 import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -124,6 +125,7 @@ fun DetailScreen(
     var selectedEpisode by remember { mutableStateOf<Episode?>(null) }
     var sourcesFor by remember { mutableStateOf<String?>(null) } // the episode / movie the sheet is about
     var showSources by remember { mutableStateOf(false) }
+    var showAllSources by remember { mutableStateOf(false) }
     var links by remember { mutableStateOf<List<ExtractorLink>>(emptyList()) }
     var linksLoading by remember { mutableStateOf(false) }
     var linksError by remember { mutableStateOf<String?>(null) }
@@ -392,6 +394,7 @@ fun DetailScreen(
                             if (linksLoading) "Finding sources…" else "Watch now"
                         ) { watchNow() },
                         extras = listOf(
+                            FlowAction(Icons.Filled.Search, "All sources") { showAllSources = true },
                             FlowAction(Icons.Filled.Download, "Download") {
                                 val ready = linkCache[primaryData()]
                                 if (!ready.isNullOrEmpty()) requestDownload(ready.first())
@@ -528,6 +531,18 @@ fun DetailScreen(
                 dlLink = null
             },
             onDismiss = { dlLink = null }
+        )
+    }
+
+    if (showAllSources) {
+        MultiSourceSheet(
+            title = displayTitle,
+            currentProvider = apiName,
+            onPlay = { link, name ->
+                showAllSources = false
+                onPlay(link, name)
+            },
+            onDismiss = { showAllSources = false }
         )
     }
 

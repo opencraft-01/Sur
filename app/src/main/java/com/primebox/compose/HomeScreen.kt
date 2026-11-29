@@ -697,13 +697,50 @@ private fun Top10Card(rank: Int, card: Card, ctx: SharedCtx?, key: String, onCli
     }
 }
 
+/** Loading state that mirrors the real layout: hero block, then section + card rows. */
 @Composable
 private fun SkeletonRow() {
-    Row(
-        Modifier.padding(start = 16.dp, top = 20.dp),
-        horizontalArrangement = Arrangement.spacedBy(10.dp)
-    ) {
-        repeat(3) { PosterSkeleton() }
+    Column(Modifier.fillMaxWidth()) {
+        Box(
+            Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 12.dp)
+                .height(HERO_HEIGHT - 40.dp)
+                .clip(RoundedCornerShape(28.dp))
+                .shimmer()
+        )
+        Spacer(Modifier.height(14.dp))
+        Row(
+            Modifier.fillMaxWidth().padding(horizontal = 16.dp),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Box(Modifier.height(16.dp).width(120.dp).clip(RoundedCornerShape(8.dp)).shimmer())
+            Box(Modifier.height(12.dp).width(52.dp).clip(RoundedCornerShape(6.dp)).shimmer())
+        }
+        Spacer(Modifier.height(10.dp))
+        Row(
+            Modifier.padding(start = 16.dp),
+            horizontalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            repeat(3) { PosterSkeleton() }
+        }
+        Spacer(Modifier.height(18.dp))
+        Row(
+            Modifier.fillMaxWidth().padding(horizontal = 16.dp),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Box(Modifier.height(16.dp).width(96.dp).clip(RoundedCornerShape(8.dp)).shimmer())
+            Box(Modifier.height(12.dp).width(52.dp).clip(RoundedCornerShape(6.dp)).shimmer())
+        }
+        Spacer(Modifier.height(10.dp))
+        Row(
+            Modifier.padding(start = 16.dp),
+            horizontalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            repeat(3) { PosterSkeleton() }
+        }
     }
 }
 
