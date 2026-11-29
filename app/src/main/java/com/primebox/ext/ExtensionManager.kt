@@ -107,6 +107,16 @@ object ExtensionManager {
         return emptyList()
     }
 
+    /** Icon url for an installed extension, if the repository published one. */
+    fun iconFor(api: MainAPI): String? = runCatching {
+        api.sourcePlugin?.let { File(it).nameWithoutExtension }?.let { com.primebox.data.Store.pluginIcon(it) }
+    }.getOrNull()
+
+    /** Language recorded for the extension at install time (falls back to the api's own lang). */
+    fun langFor(api: MainAPI): String? = runCatching {
+        api.sourcePlugin?.let { File(it).nameWithoutExtension }?.let { com.primebox.data.Store.pluginLang(it) }
+    }.getOrNull() ?: api.lang
+
     fun extensionDir(context: Context): File =
         File(context.filesDir, EXT_DIR).apply { mkdirs() }
 
@@ -657,6 +667,9 @@ object ExtensionManager {
                 return@withContext true to "Updated ${plugin.name} — restart PrimeBox to apply"
             }
             val ok = loadFile(context, target)
+            if (ok) {
+                com.primebox.data.Store.setPluginMeta(plugin.internalName, plugin.iconUrl, plugin.language)
+            }
             ok to if (ok) "Installed ${plugin.name}" else (lastError ?: "Downloaded, but extension failed to load")
         } catch (t: Throwable) {
             Log.e(TAG, "install failed", t)

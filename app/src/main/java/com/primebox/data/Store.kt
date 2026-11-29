@@ -42,6 +42,23 @@ object Store {
         get() = sp.getBoolean("dynamic_color", false)
         set(value) = sp.edit().putBoolean("dynamic_color", value).apply()
 
+    // ---------------------------------------------------------- plugin metadata
+
+    /** Icon + language for an installed .cs3, keyed by its file name. */
+    fun pluginIcon(name: String?): String? =
+        if (name.isNullOrBlank()) null else sp.getString("plugin_icon_" + name, null)
+
+    fun pluginLang(name: String?): String? =
+        if (name.isNullOrBlank()) null else sp.getString("plugin_lang_" + name, null)
+
+    fun setPluginMeta(name: String?, icon: String?, lang: String?) {
+        if (name.isNullOrBlank()) return
+        sp.edit().apply {
+            if (!icon.isNullOrBlank()) putString("plugin_icon_" + name, icon)
+            if (!lang.isNullOrBlank()) putString("plugin_lang_" + name, lang)
+        }.apply()
+    }
+
     // -------------------------------------------------------------- providers
 
     var activeProvider: String?

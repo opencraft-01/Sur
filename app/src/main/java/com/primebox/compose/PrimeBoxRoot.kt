@@ -2,6 +2,7 @@
 
 package com.primebox.compose
 
+import androidx.compose.foundation.border
 import androidx.compose.foundation.background
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.BlurOn
@@ -27,10 +28,13 @@ import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Home
@@ -76,12 +80,14 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.unit.sp
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.primebox.data.Card
 import com.primebox.data.Net
 import com.primebox.data.Store
 import com.primebox.data.Updater
+import com.lagradost.cloudstream3.MainAPI
 import com.primebox.ext.ExtensionManager
 import com.primebox.ext.Languages
 import com.primebox.ext.Providers
@@ -376,17 +382,32 @@ fun PrimeBoxRoot(
 @Composable
 private fun ExtensionSwitcher(onPick: () -> Unit, onManage: () -> Unit) {
     val revision by ExtensionManager.revision.collectAsStateWithLifecycle()
+    val ready by ExtensionManager.ready.collectAsStateWithLifecycle()
     val providers = remember(revision) { Providers.all() }
     var query by remember { mutableStateOf("") }
-    val filtered = providers.filter { query.isBlank() || it.name.contains(query, true) }
+    val filtered = remember(providers, query) {
+        if (query.isBlank()) providers
+        else providers.filter { it.name.contains(query, true) || it.mainUrl.contains(query, true) }
+    }
 
     Column(Modifier.padding(horizontal = 16.dp)) {
-        Text("Choose extension", style = androidx.compose.material3.MaterialTheme.typography.titleLarge)
+        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
+            Text(
+                "Sources",
+                style = MaterialTheme.typography.titleLarge,
+                modifier = Modifier.weight(1f)
+            )
+            Text(
+                if (ready) "${providers.size} installed" else "loading…",
+                style = MaterialTheme.typography.labelMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        }
         Text(
-            "The home screen is built from the selected source",
-            style = androidx.compose.material3.MaterialTheme.typography.bodyMedium,
-            color = androidx.compose.material3.MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.padding(top = 2.dp, bottom = 12.dp)
+            "The home screen is built from the selected extension",
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.padding(top = 2.dp, bottom = 10.dp)
         )
         OutlinedTextField(
             value = query,
@@ -404,28 +425,27 @@ private fun ExtensionSwitcher(onPick: () -> Unit, onManage: () -> Unit) {
 
         if (filtered.isEmpty()) {
             Text(
-                "No extension found. Open Extensions to add a repository or import a .cs3 file.",
-                style = androidx.compose.material3.MaterialTheme.typography.bodyMedium,
-                color = androidx.compose.material3.MaterialTheme.colorScheme.onSurfaceVariant,
+                if (ready) "No extension found. Open Extensions to add a repository or import a .cs3 file."
+                else "Extensions are still loading…",
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.padding(vertical = 16.dp)
             )
         }
 
-        LazyColumn(Modifier.weight(1f, fill = false)) {
-            items(filtered) { api ->
-                ListItem(
-                    headlineContent = { Text(api.name) },
-                    supportingContent = {
-                        Text(api.mainUrl.removePrefix("https://").removePrefix("http://"), maxLines = 1)
-                    },
-                    leadingContent = { RadioButton(selected = Providers.isActive(api), onClick = null) },
-                    trailingContent = { AssistChip(onClick = {}, label = { Text(Languages.chip(api.lang)) }) },
-                    colors = ListItemDefaults.colors(containerColor = Color.Transparent),
-                    modifier = Modifier.clickable {
-                        Providers.select(api)
-                        onPick()
-                    }
-                )
+        // a bounded height keeps every extension reachable inside the sheet
+        LazyColumn(
+            modifier = Modifier.fillMaxWidth().heightIn(max = 430.dp).padding(top = 10.dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp)
+        ) {
+            items(
+                items = filtered,
+                key = { api -> api.javaClass.name + "|" + (api.sourcePlugin ?: api.name) }
+            ) { api ->
+                SourceRow(api = api, onClick = {
+                    Providers.select(api)
+                    onPick()
+                })
             }
         }
 
@@ -434,4 +454,86 @@ private fun ExtensionSwitcher(onPick: () -> Unit, onManage: () -> Unit) {
             modifier = Modifier.fillMaxWidth().padding(top = 12.dp, bottom = 24.dp)
         ) { Text("Manage extensions") }
     }
+}
+
+/** One extension row: logo (or monogram), name, host, language flag, selected ring. */
+@Composable
+private fun SourceRow(api: MainAPI, onClick: () -> Unit) {
+    val c = MaterialTheme.colorScheme
+    val shape = RoundedCornerShape(20.dp)
+    val selected = Providers.isActive(api)
+    val icon = remember(api) { ExtensionManager.iconFor(api) }
+    val lang = remember(api) { ExtensionManager.langFor(api) }
+
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(shape)
+            .background(if (selected) c.primary.copy(alpha = 0.14f) else c.surfaceContainerHigh)
+            .then(
+                if (selected) Modifier.border(1.5.dp, c.primary, shape) else Modifier
+            )
+            .clickable(onClick = onClick)
+            .padding(10.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Box(
+            Modifier
+                .size(44.dp)
+                .clip(RoundedCornerShape(14.dp))
+                .background(c.surfaceContainerHighest),
+            contentAlignment = Alignment.Center
+        ) {
+            if (!icon.isNullOrBlank()) {
+                coil.compose.SubcomposeAsyncImage(
+                    model = icon,
+                    contentDescription = api.name,
+                    contentScale = androidx.compose.ui.layout.ContentScale.Crop,
+                    modifier = Modifier.fillMaxSize(),
+                    loading = { SourceMonogram(api.name) },
+                    error = { SourceMonogram(api.name) }
+                )
+            } else {
+                SourceMonogram(api.name)
+            }
+        }
+        Spacer(Modifier.width(12.dp))
+        Column(Modifier.weight(1f)) {
+            Text(
+                api.name,
+                style = MaterialTheme.typography.titleSmall,
+                maxLines = 1,
+                overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis
+            )
+            Text(
+                api.mainUrl.removePrefix("https://").removePrefix("http://").trimEnd('/'),
+                style = MaterialTheme.typography.bodySmall,
+                color = c.onSurfaceVariant,
+                maxLines = 1,
+                overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis
+            )
+        }
+        Text(
+            Languages.flag(lang),
+            fontSize = 20.sp,
+            modifier = Modifier.padding(horizontal = 6.dp)
+        )
+        if (selected) {
+            Icon(
+                Icons.Filled.CheckCircle,
+                contentDescription = "Selected",
+                tint = c.primary,
+                modifier = Modifier.size(20.dp)
+            )
+        }
+    }
+}
+
+@Composable
+private fun SourceMonogram(name: String) {
+    Text(
+        name.split(" ").mapNotNull { it.firstOrNull() }.take(2).joinToString("").uppercase(),
+        style = MaterialTheme.typography.titleMedium,
+        color = MaterialTheme.colorScheme.primary
+    )
 }
