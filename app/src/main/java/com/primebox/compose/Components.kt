@@ -134,12 +134,17 @@ fun PosterArt(
     poster: String?,
     title: String,
     modifier: Modifier = Modifier,
-    showTitleFallback: Boolean = true
+    showTitleFallback: Boolean = true,
+    /** 0 disables the Coil crossfade, which the hero pager needs to avoid ghosting. */
+    crossfadeMillis: Int = 250
 ) {
     Box(modifier.background(MaterialTheme.colorScheme.surfaceContainerHighest)) {
         if (!poster.isNullOrBlank()) {
             SubcomposeAsyncImage(
-                model = ImageRequest.Builder(LocalContext.current).data(poster).crossfade(true).build(),
+                model = ImageRequest.Builder(LocalContext.current)
+                    .data(poster)
+                    .crossfade(crossfadeMillis)
+                    .build(),
                 contentDescription = title,
                 contentScale = ContentScale.Crop,
                 modifier = Modifier.fillMaxSize(),

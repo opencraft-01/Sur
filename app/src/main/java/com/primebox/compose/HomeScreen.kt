@@ -219,9 +219,10 @@ fun HomeScreen(
             if (filtered.isEmpty()) null else row.copy(items = filtered)
         }
     }
-    // rotate the hero window on every reload so the banners change instead of repeating
+    // rotate the hero window on every reload so the banners change instead of repeating.
+    // distinctBy keeps page keys unique, which the pager now relies on.
     val heroItems = remember(visibleRows, reload) {
-        val pool = visibleRows.flatMap { it.items }
+        val pool = visibleRows.flatMap { it.items }.distinctBy { it.url }
         if (pool.isEmpty()) emptyList()
         else (0 until minOf(6, pool.size)).map { pool[(it + reload * 3) % pool.size] }
     }
@@ -500,31 +501,58 @@ private val HERO_HEIGHT = 560.dp
 private fun HeroPager(items: List<Card>, ctx: SharedCtx?, onOpen: (Card, String) -> Unit) {
     val pager = rememberPagerState { items.size }
     val dragged by pager.interactionSource.collectIsDraggedAsState()
-    LaunchedEffect(items, dragged) {
+    // stable content identity: an index must never stand in for a title
+    val heroIds = remember(items) { items.map { it.url } }
+
+    // reconcile the pager whenever the hero list is refreshed, rotated or filtered
+    LaunchedEffect(heroIds) {
+        if (items.isEmpty()) return@LaunchedEffect
+        val target = pager.currentPage.coerceIn(0, items.lastIndex)
+        if (target != pager.currentPage) pager.scrollToPage(target)
+    }
+
+    // a single autoplay job that never fights a drag or an in-flight scroll
+    LaunchedEffect(heroIds, dragged) {
         if (items.size < 2 || dragged) return@LaunchedEffect
         while (true) {
             delay(5000)
-            pager.animateScrollToPage((pager.currentPage + 1) % items.size)
+            if (dragged || pager.isScrollInProgress) continue
+            pager.animateScrollToPage((pager.settledPage + 1) % items.size)
         }
     }
     val surface = MaterialTheme.colorScheme.surface
 
     Box(Modifier.fillMaxWidth().height(HERO_HEIGHT)) {
-        HorizontalPager(state = pager, modifier = Modifier.fillMaxSize(), beyondViewportPageCount = 1) { page ->
+        HorizontalPager(
+            state = pager,
+            modifier = Modifier.fillMaxSize(),
+            beyondViewportPageCount = 1,
+            // page identity is the content url, so a rotated list cannot reuse a slot
+            key = { page -> items.getOrNull(page)?.url ?: "hero-page-$page" }
+        ) { page ->
             val card = items[page]
-            val key = "hero|${card.url}"
+            val sharedKey = "hero|${card.url}"
+            // only the settled page owns the shared element; neighbours must not register it
+            val settled = pager.settledPage == page
             val gs = rememberGlassState()
-            Box(Modifier.fillMaxSize().clickable { onOpen(card, key) }) {
+            Box(Modifier.fillMaxSize().clickable { onOpen(card, sharedKey) }) {
                 Box(Modifier.fillMaxSize().glassSource(gs)) {
-                PosterArt(card.poster, card.name, Modifier.fillMaxSize().sharedPoster(ctx, key))
+                PosterArt(
+                    card.poster,
+                    card.name,
+                    Modifier.fillMaxSize().then(
+                        if (settled) Modifier.sharedPoster(ctx, sharedKey) else Modifier
+                    ),
+                    crossfadeMillis = 0
+                )
                 Box(
                     Modifier.fillMaxSize().background(
                         Brush.verticalGradient(
-                            0f to Color.Black.copy(alpha = 0.35f),
-                            0.28f to Color.Transparent,
-                            0.45f to Color.Transparent,
-                            0.66f to surface.copy(alpha = 0.82f),
-                            0.84f to surface.copy(alpha = 0.97f),
+                            0f to Color.Black.copy(alpha = 0.30f),
+                            0.32f to Color.Transparent,
+                            0.55f to Color.Transparent,
+                            0.76f to surface.copy(alpha = 0.60f),
+                            0.90f to surface.copy(alpha = 0.90f),
                             1f to surface
                         )
                     )
