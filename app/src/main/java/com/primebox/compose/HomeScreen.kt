@@ -114,6 +114,8 @@ import com.primebox.data.Net
 import com.primebox.data.Store
 import com.primebox.ext.ExtensionManager
 import com.primebox.ext.Providers
+import kotlinx.coroutines.sync.Semaphore
+import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.Dispatchers
@@ -192,7 +194,7 @@ fun HomeScreen(
         val multi = providers.size > 1
         val fetched = withContext(Dispatchers.IO) {
             if (!Net.isOnline(context)) return@withContext emptyList<Pair<String, List<HomeCache.Row>>>()
-            val gate = kotlinx.coroutines.sync.Semaphore(6)
+            val gate = Semaphore(6)
             val jobs = providers.map { api ->
                 async(Dispatchers.IO) {
                     gate.withPermit {
