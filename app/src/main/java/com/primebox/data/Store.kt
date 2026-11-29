@@ -67,6 +67,13 @@ object Store {
 
     // ----------------------------------------------------------- repositories
 
+    /** Adds the built-in repositories once, so extensions are available on first launch. */
+    fun ensureDefaultRepos(urls: List<String>) {
+        if (sp.getBoolean("repos_seeded", false)) return
+        urls.forEach { url -> if (url.isNotBlank() && url !in repositories) addRepository(url) }
+        sp.edit().putBoolean("repos_seeded", true).apply()
+    }
+
     var repositories: List<String>
         get() = runCatching {
             val raw = sp.getString("repos", null) ?: return emptyList()

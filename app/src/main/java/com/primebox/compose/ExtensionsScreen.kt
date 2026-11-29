@@ -34,6 +34,7 @@ import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.FileOpen
 import androidx.compose.material.icons.filled.FolderOpen
 import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Replay
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.AssistChip
@@ -95,6 +96,7 @@ fun ExtensionsScreen(onBack: () -> Unit) {
     var repoPlugins by remember { mutableStateOf<Map<String, List<ExtensionManager.RepoPlugin>>>(emptyMap()) }
     var installing by remember { mutableStateOf<Set<String>>(emptySet()) }
     var diagnostics by remember { mutableStateOf<String?>(null) }
+    var query by remember { mutableStateOf("") }
 
     fun say(message: String) {
         scope.launch { snackbar.showSnackbar(message) }
@@ -105,6 +107,25 @@ fun ExtensionsScreen(onBack: () -> Unit) {
         installed = ExtensionManager.loaded()
         repos = Store.repositories
         activeName = Store.activeProvider
+    }
+
+    val filteredProviders = remember(providers, query) {
+        if (query.isBlank()) providers else providers.filter { it.name.contains(query, true) }
+    }
+    val filteredInstalled = remember(installed, query) {
+        if (query.isBlank()) installed else installed.filter { it.name.contains(query, true) }
+    }
+    val filteredPresets = remember(query) {
+        if (query.isBlank()) ExtensionManager.PRESETS
+        else ExtensionManager.PRESETS.filter { it.name.contains(query, true) || it.url.contains(query, true) }
+    }
+    val filteredRepos = remember(repos, query, repoPlugins, repoState) {
+        if (query.isBlank()) repos
+        else repos.filter { url ->
+            url.contains(query, true) ||
+                repoState[url]?.contains(query, true) == true ||
+                repoPlugins[url]?.any { it.name.contains(query, true) } == true
+        }
     }
 
     // The drop-in folder lives on shared storage; Android 11+ needs "all files access" for it.
@@ -240,48 +261,27 @@ fun ExtensionsScreen(onBack: () -> Unit) {
                 }
             }
 
-            item { SectionLabel("Active source") }
-            if (providers.isEmpty()) {
-                item { Muted("No extension loaded") }
-            }
-            items(providers) { api ->
-                ListItem(
-                    headlineContent = { Text(api.name) },
-                    supportingContent = { Text(Languages.chip(api.lang)) },
-                    leadingContent = { RadioButton(selected = activeName == api.name && Providers.isActive(api), onClick = null) },
-                    colors = ListItemDefaults.colors(containerColor = Color.Transparent),
-                    modifier = Modifier.clickable {
-                        Providers.select(api)
-                        refresh()
-                    }
-                )
-            }
-
-            item { SectionLabel("Installed") }
-            if (installed.isEmpty()) {
-                item { Muted("Nothing installed yet") }
-            }
-            items(installed) { item ->
-                ListItem(
-                    headlineContent = { Text(item.name) },
-                    supportingContent = {
-                        Text(
-                            "${if (item.isLocal) "local file" else "downloaded"}  •  " +
-                                "v${if (item.version == Int.MIN_VALUE) "?" else item.version}  •  ${item.providers.size} providers"
-                        )
+            item {
+                OutlinedTextField(
+                    value = query,
+                    onValueChange = { query = it },
+                    placeholder = { Text("Search repositories and extensions") },
+                    leadingIcon = { Icon(Icons.Filled.Search, contentDescription = null) },
+                    trailingIcon = {
+                        if (query.isNotEmpty()) {
+                            IconButton(onClick = { query = "" }) {
+                                Icon(Icons.Filled.Close, contentDescription = "Clear search")
+                            }
+                        }
                     },
-                    trailingContent = {
-                        IconButton(onClick = {
-                            ExtensionManager.unload(context, item)
-                            refresh()
-                        }) { Icon(Icons.Filled.Delete, contentDescription = "Remove ${item.name}") }
-                    },
-                    colors = ListItemDefaults.colors(containerColor = Color.Transparent)
+                    singleLine = true,
+                    shape = MaterialTheme.shapes.extraLarge,
+                    modifier = Modifier.fillMaxWidth()
                 )
             }
 
             item { SectionLabel("Repositories") }
-            items(ExtensionManager.PRESETS) { preset ->
+            items(filteredPresets) { preset ->
                 ListItem(
                     headlineContent = { Text(preset.name) },
                     supportingContent = { Text("One tap add") },
@@ -318,7 +318,7 @@ fun ExtensionsScreen(onBack: () -> Unit) {
                 }
             }
 
-            items(repos) { repoUrl ->
+            items(filteredRepos) { repoUrl ->
                 OutlinedCard(Modifier.fillMaxWidth(), shape = MaterialTheme.shapes.extraLarge) {
                     Column(Modifier.padding(start = 16.dp, top = 8.dp, bottom = 12.dp, end = 4.dp)) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -383,6 +383,47 @@ fun ExtensionsScreen(onBack: () -> Unit) {
                     }
                 }
             }
+
+            item { SectionLabel("Active source") }
+            if (providers.isEmpty()) {
+                item { Muted("No extension loaded") }
+            }
+            items(filteredProviders) { api ->
+                ListItem(
+                    headlineContent = { Text(api.name) },
+                    supportingContent = { Text(Languages.chip(api.lang)) },
+                    leadingContent = { RadioButton(selected = activeName == api.name && Providers.isActive(api), onClick = null) },
+                    colors = ListItemDefaults.colors(containerColor = Color.Transparent),
+                    modifier = Modifier.clickable {
+                        Providers.select(api)
+                        refresh()
+                    }
+                )
+            }
+
+            item { SectionLabel("Installed extensions") }
+            if (installed.isEmpty()) {
+                item { Muted("Nothing installed yet") }
+            }
+            items(filteredInstalled) { item ->
+                ListItem(
+                    headlineContent = { Text(item.name) },
+                    supportingContent = {
+                        Text(
+                            "${if (item.isLocal) "local file" else "downloaded"}  •  " +
+                                "v${if (item.version == Int.MIN_VALUE) "?" else item.version}  •  ${item.providers.size} providers"
+                        )
+                    },
+                    trailingContent = {
+                        IconButton(onClick = {
+                            ExtensionManager.unload(context, item)
+                            refresh()
+                        }) { Icon(Icons.Filled.Delete, contentDescription = "Remove ${item.name}") }
+                    },
+                    colors = ListItemDefaults.colors(containerColor = Color.Transparent)
+                )
+            }
+
         }
     }
 

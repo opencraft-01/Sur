@@ -385,6 +385,10 @@ object ExtensionManager {
         Preset(
             "Cloudstream providers repository (official)",
             "https://raw.githubusercontent.com/recloudstream/extensions/master/repo.json"
+        ),
+        Preset(
+            "Turkish Providers Repository",
+            "https://raw.githubusercontent.com/keyiflerolsun/Kekik-cloudstream/master/repo.json"
         )
     )
 
