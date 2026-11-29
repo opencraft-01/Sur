@@ -422,10 +422,12 @@ object ExtensionManager {
     const val HINDI_REPO_URL =
         "https://raw.githubusercontent.com/mdtt63729-ui/primebox-extensions/main/plugins.json"
 
+    /** Names the app must always have available (matched case-insensitively). */
+    val REQUIRED_HINDI = listOf("MovieBox", "VegaMovies", "HDhub4u", "GokuHD")
+
     /** The only extensions PrimeBox installs by itself. */
     val KEEP_PREINSTALLED = listOf("MovieBoxProvider", "AnimeDekhoProvider")
 
-    /** Internal names that the old Hindi pack used to install; removed on upgrade. */
     private val OLD_HINDI_PACK = listOf(
         "AllMovieLandProvider", "AniVortex", "Animedubhindi", "Animesalt", "Cinefreak",
         "Desicinemas", "DoraBash", "DudeFilms", "Fivemovierulz", "HDhub4u", "Hdmovie2",
@@ -437,11 +439,12 @@ object ExtensionManager {
     )
 
     /**
-     * Installs only the two bundled extensions (MovieBox and AnimeDekho) and drops
-     * everything the previous Hindi pack used to install. Returns install count.
+     * Downloads and installs every Hindi extension from [HINDI_REPO_URL] that is not
+     * already on disk. Returns how many were installed.
      */
     suspend fun preinstallHindi(context: Context): Int = withContext(Dispatchers.IO) {
-        // remove leftovers from the old pack first
+        val plugins = runCatching { fetchPluginsOnly(HINDI_REPO_URL) }.getOrNull().orEmpty()
+        if (plugins.isEmpty()) return@withContext 0
         extensionDir(context).listFiles()?.forEach { file ->
             val name = file.nameWithoutExtension
             if (OLD_HINDI_PACK.any { it.equals(name, true) } &&
@@ -451,8 +454,6 @@ object ExtensionManager {
             }
         }
 
-        val plugins = runCatching { fetchPluginsOnly(HINDI_REPO_URL) }.getOrNull().orEmpty()
-        if (plugins.isEmpty()) return@withContext 0
         val wanted = plugins.filter { plugin ->
             KEEP_PREINSTALLED.any { it.equals(plugin.internalName, true) }
         }
@@ -465,12 +466,11 @@ object ExtensionManager {
             val (ok, _) = install(context, plugin)
             if (ok) installed++
         }
-        // MovieBox is the main source until the user picks something else
         if (installed > 0) {
             runCatching {
                 val movieBox = providers().firstOrNull { it.name.contains("MovieBox", true) }
                 if (movieBox != null && com.primebox.data.Store.activeProvider.isNullOrBlank()) {
-                    com.primebox.ext.Providers.select(movieBox)
+                    Providers.select(movieBox)
                 }
             }
         }

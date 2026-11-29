@@ -1,4 +1,4 @@
-@file:OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
+@file:OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class)
 
 package com.primebox.compose
 
@@ -9,17 +9,21 @@ import android.os.Environment
 import android.provider.Settings
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.material3.Checkbox
-import androidx.compose.material.icons.filled.CheckCircle
-import androidx.compose.ui.draw.clip
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.background
-import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
@@ -28,52 +32,78 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.BugReport
+import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.Cloud
 import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.ExpandMore
+import androidx.compose.material.icons.filled.Extension
 import androidx.compose.material.icons.filled.FileOpen
 import androidx.compose.material.icons.filled.FolderOpen
+import androidx.compose.material.icons.filled.Layers
 import androidx.compose.material.icons.filled.Refresh
-import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Replay
+import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.AssistChip
 import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.Checkbox
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.ElevatedCard
+import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledTonalButton
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.ListItem
 import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedCard
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.TextField
+import androidx.compose.material3.TextFieldDefaults
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -84,6 +114,13 @@ import com.primebox.ext.Providers
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+
+private const val TAB_REPOS = 0
+private const val TAB_INSTALLED = 1
+private const val TAB_HEALTH = 2
+
+/** How many extensions a repository card shows before "Show all". */
+private const val PLUGIN_PREVIEW = 8
 
 @Composable
 fun ExtensionsScreen(onBack: () -> Unit) {
@@ -102,7 +139,10 @@ fun ExtensionsScreen(onBack: () -> Unit) {
     var installing by remember { mutableStateOf<Set<String>>(emptySet()) }
     var diagnostics by remember { mutableStateOf<String?>(null) }
     var query by remember { mutableStateOf("") }
-    val failedPicks = remember { androidx.compose.runtime.mutableStateListOf<String>() }
+    var tab by rememberSaveable { mutableIntStateOf(TAB_REPOS) }
+    val failedPicks = remember { mutableStateListOf<String>() }
+    val expandedRepos = remember { mutableStateListOf<String>() }
+    val fullRepos = remember { mutableStateListOf<String>() }
     var confirmRemove by remember { mutableStateOf(false) }
 
     fun say(message: String) {
@@ -143,7 +183,10 @@ fun ExtensionsScreen(onBack: () -> Unit) {
             scope.launch {
                 val (ok, message) = withContext(Dispatchers.IO) { ExtensionManager.importFromUri(context, uri) }
                 say(message)
-                if (ok) refresh()
+                if (ok) {
+                    refresh()
+                    tab = TAB_INSTALLED
+                }
             }
         }
     }
@@ -162,13 +205,35 @@ fun ExtensionsScreen(onBack: () -> Unit) {
         }
     }
 
+    fun addRepo(url: String) {
+        Store.addRepository(url)
+        refresh()
+        if (url !in expandedRepos) expandedRepos.add(url)
+        loadRepo(url)
+    }
+
+    fun install(plugin: ExtensionManager.RepoPlugin) {
+        installing = installing + plugin.url
+        scope.launch {
+            val (ok, message) = ExtensionManager.install(context, plugin)
+            installing = installing - plugin.url
+            say(message)
+            if (ok) {
+                if (Store.activeProvider.isNullOrBlank()) {
+                    Providers.all().firstOrNull()?.let { Providers.select(it) }
+                }
+                refresh()
+            }
+        }
+    }
+
     val glassState = rememberGlassState()
     Scaffold(
         contentWindowInsets = WindowInsets(0, 0, 0, 0),
         topBar = {
             Box(Modifier.glassBar(glassState)) {
                 TopAppBar(
-                    title = { Text("Extensions") },
+                    title = { Text("Extensions", fontWeight = FontWeight.Bold) },
                     navigationIcon = {
                         IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back") }
                     },
@@ -180,109 +245,100 @@ fun ExtensionsScreen(onBack: () -> Unit) {
     ) { inner ->
         LazyColumn(
             Modifier.fillMaxSize().glassSource(glassState),
-            contentPadding = androidx.compose.foundation.layout.PaddingValues(
-                start = 16.dp, end = 16.dp, top = inner.calculateTopPadding() + 8.dp, bottom = inner.calculateBottomPadding() + 24.dp + LocalBarInset.current
+            contentPadding = PaddingValues(
+                start = 16.dp,
+                end = 16.dp,
+                top = inner.calculateTopPadding() + 8.dp,
+                bottom = inner.calculateBottomPadding() + 24.dp + LocalBarInset.current
             ),
-            verticalArrangement = Arrangement.spacedBy(8.dp)
+            verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
-            item {
-                Row(
-                    Modifier.fillMaxWidth().padding(top = 4.dp),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    StatTile("${repos.size}", "Repos", Modifier.weight(1f))
-                    StatTile("${providers.size}", "Sources", Modifier.weight(1f))
-                    StatTile("${installed.size}", "Installed", Modifier.weight(1f))
-                }
+            item(key = "overview") {
+                OverviewCard(repos.size, providers.size, installed.size, Modifier.riseIn(0))
             }
 
             if (restartRequired) {
-                item {
-                    ElevatedCard(Modifier.fillMaxWidth(), shape = MaterialTheme.shapes.extraLarge) {
-                        Text(
-                            "Restart PrimeBox to finish removing or updating an extension — its old code stays loaded until then.",
-                            style = MaterialTheme.typography.bodyMedium,
-                            modifier = Modifier.padding(16.dp)
-                        )
-                    }
+                item(key = "restart") {
+                    Notice(
+                        title = "Restart needed",
+                        body = "Restart PrimeBox to finish removing or updating an extension. Its old code stays loaded until then.",
+                        icon = Icons.Filled.Warning,
+                        tone = Tone.Tertiary
+                    )
                 }
             }
 
             if (needsAllFiles) {
-                item {
-                    OutlinedCard(Modifier.fillMaxWidth(), shape = MaterialTheme.shapes.extraLarge) {
-                        Column(Modifier.padding(16.dp)) {
-                            Text("Allow file access", style = MaterialTheme.typography.titleSmall)
-                            Text(
-                                "Needed to load extensions dropped into /Cloudstream3/plugins or Download. Importing with the file picker works without it.",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                modifier = Modifier.padding(top = 4.dp, bottom = 8.dp)
+                item(key = "files") {
+                    Notice(
+                        title = "Allow file access",
+                        body = "Needed to load extensions dropped into /Cloudstream3/plugins or Download. Importing with the file picker works without it.",
+                        icon = Icons.Filled.FolderOpen,
+                        tone = Tone.Secondary,
+                        actionLabel = "Open settings"
+                    ) {
+                        runCatching {
+                            context.startActivity(
+                                Intent(
+                                    Settings.ACTION_MANAGE_APP_ALL_FILES_ACCESS_PERMISSION,
+                                    Uri.parse("package:${context.packageName}")
+                                )
                             )
-                            FilledTonalButton(onClick = {
-                                runCatching {
-                                    context.startActivity(
-                                        Intent(
-                                            Settings.ACTION_MANAGE_APP_ALL_FILES_ACCESS_PERMISSION,
-                                            Uri.parse("package:${context.packageName}")
-                                        )
-                                    )
-                                }
-                            }) { Text("Open settings") }
                         }
                     }
                 }
             }
 
-            item {
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    AssistChip(
-                        onClick = { runCatching { importer.launch(arrayOf("*/*")) } },
-                        label = { Text("Import .cs3") },
-                        leadingIcon = { Icon(Icons.Filled.FileOpen, contentDescription = null, modifier = Modifier.size(18.dp)) }
-                    )
-                    AssistChip(
-                        onClick = {
+            item(key = "actions") {
+                LazyRow(
+                    Modifier.riseIn(1),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    item {
+                        ActionTile("Import .cs3", Icons.Filled.FileOpen, BadgeShape.Cookie9, Tone.Primary) {
+                            runCatching { importer.launch(arrayOf("*/*")) }
+                        }
+                    }
+                    item {
+                        ActionTile("Scan Download", Icons.Filled.FolderOpen, BadgeShape.Clover4, Tone.Tertiary) {
                             scope.launch {
                                 val (count, message) = withContext(Dispatchers.IO) { ExtensionManager.scanDownloads(context) }
                                 say(message)
-                                if (count > 0) refresh()
+                                if (count > 0) {
+                                    refresh()
+                                    tab = TAB_INSTALLED
+                                }
                             }
-                        },
-                        label = { Text("Scan Download") },
-                        leadingIcon = { Icon(Icons.Filled.FolderOpen, contentDescription = null, modifier = Modifier.size(18.dp)) }
-                    )
-                    AssistChip(
-                        onClick = {
+                        }
+                    }
+                    item {
+                        ActionTile("Reload", Icons.Filled.Replay, BadgeShape.Cookie6, Tone.Secondary) {
                             scope.launch {
                                 withContext(Dispatchers.IO) { ExtensionManager.loadAll(context) }
                                 refresh()
                                 say("Reloaded")
                             }
-                        },
-                        label = { Text("Reload") },
-                        leadingIcon = { Icon(Icons.Filled.Replay, contentDescription = null, modifier = Modifier.size(18.dp)) }
-                    )
-                    AssistChip(
-                        onClick = {
+                        }
+                    }
+                    item {
+                        ActionTile("Test sources", Icons.Filled.CheckCircle, BadgeShape.Sunny, Tone.Primary) {
+                            tab = TAB_HEALTH
                             scope.launch {
                                 SourceHealth.testAll()
                                 refresh()
                             }
-                        },
-                        label = { Text("Test sources") },
-                        leadingIcon = { Icon(Icons.Filled.CheckCircle, contentDescription = null, modifier = Modifier.size(18.dp)) }
-                    )
-                    AssistChip(
-                        onClick = { diagnostics = ExtensionManager.diagnosticsText(context) },
-                        label = { Text("Load log") },
-                        leadingIcon = { Icon(Icons.Filled.BugReport, contentDescription = null, modifier = Modifier.size(18.dp)) }
-                    )
+                        }
+                    }
+                    item {
+                        ActionTile("Load log", Icons.Filled.BugReport, BadgeShape.Flower, Tone.Tertiary) {
+                            diagnostics = ExtensionManager.diagnosticsText(context)
+                        }
+                    }
                 }
             }
 
-            item {
-                OutlinedTextField(
+            item(key = "search") {
+                TextField(
                     value = query,
                     onValueChange = { query = it },
                     placeholder = { Text("Search repositories and extensions") },
@@ -295,227 +351,397 @@ fun ExtensionsScreen(onBack: () -> Unit) {
                         }
                     },
                     singleLine = true,
-                    shape = MaterialTheme.shapes.extraLarge,
-                    modifier = Modifier.fillMaxWidth()
+                    shape = CircleShape,
+                    colors = TextFieldDefaults.colors(
+                        focusedIndicatorColor = Color.Transparent,
+                        unfocusedIndicatorColor = Color.Transparent,
+                        disabledIndicatorColor = Color.Transparent,
+                        focusedContainerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+                        unfocusedContainerColor = MaterialTheme.colorScheme.surfaceContainerHigh
+                    ),
+                    modifier = Modifier.fillMaxWidth().riseIn(2)
                 )
             }
 
-            item { SectionLabel("Repositories") }
-            items(filteredPresets) { preset ->
-                ListItem(
-                    headlineContent = { Text(preset.name) },
-                    supportingContent = { Text("One tap add") },
-                    trailingContent = {
-                        Button(onClick = {
-                            Store.addRepository(preset.url)
-                            refresh()
-                            loadRepo(preset.url)
-                        }) { Text("Add") }
-                    },
-                    colors = ListItemDefaults.colors(containerColor = Color.Transparent)
+            item(key = "tabs") {
+                FlowConnectedToggleGroup(
+                    options = listOf(
+                        FlowToggleOption(TAB_REPOS, "Repos", Icons.Filled.Cloud),
+                        FlowToggleOption(TAB_INSTALLED, "Installed", Icons.Filled.Extension),
+                        FlowToggleOption(TAB_HEALTH, "Health", Icons.Filled.CheckCircle)
+                    ),
+                    selected = tab,
+                    onSelected = { tab = it },
+                    modifier = Modifier.riseIn(3)
                 )
             }
-            item {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    OutlinedTextField(
-                        value = repoInput,
-                        onValueChange = { repoInput = it },
-                        label = { Text("Repository URL") },
-                        placeholder = { Text("https://example.com/repo.json") },
-                        singleLine = true,
-                        modifier = Modifier.weight(1f)
-                    )
-                    Spacer(Modifier.size(8.dp))
-                    Button(onClick = {
-                        val url = repoInput.trim()
-                        if (url.isNotBlank()) {
-                            Store.addRepository(url)
-                            repoInput = ""
-                            refresh()
-                            loadRepo(url)
-                        }
-                    }) { Text("Add") }
-                }
-            }
 
-            items(filteredRepos) { repoUrl ->
-                androidx.compose.material3.Surface(
-                    shape = androidx.compose.foundation.shape.RoundedCornerShape(20.dp),
-                    color = MaterialTheme.colorScheme.surfaceContainerHigh,
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    Column(Modifier.padding(start = 16.dp, top = 10.dp, bottom = 12.dp, end = 4.dp)) {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Text(
-                                repoUrl,
-                                style = MaterialTheme.typography.bodySmall,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                                modifier = Modifier.weight(1f)
-                            )
-                            IconButton(onClick = { loadRepo(repoUrl) }) {
-                                Icon(Icons.Filled.Refresh, contentDescription = "Reload repository")
-                            }
-                            IconButton(onClick = {
-                                Store.removeRepository(repoUrl)
-                                refresh()
-                            }) { Icon(Icons.Filled.Close, contentDescription = "Remove repository") }
-                        }
-                        repoState[repoUrl]?.let {
-                            Text(it, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                        }
-                        repoPlugins[repoUrl]?.forEach { plugin ->
-                            HorizontalDivider(Modifier.padding(top = 8.dp, end = 12.dp))
-                            Row(Modifier.padding(top = 8.dp, end = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-                                Column(Modifier.weight(1f)) {
-                                    Text(plugin.name, style = MaterialTheme.typography.titleSmall)
-                                    Text(
-                                        buildString {
-                                            append("v${plugin.version}")
-                                            if (plugin.authors.isNotEmpty()) append("  •  ${plugin.authors.joinToString(", ")}")
-                                            if (plugin.language != null) append("  •  ${plugin.language}")
-                                        },
-                                        style = MaterialTheme.typography.labelSmall,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis
-                                    )
-                                }
-                                val busy = plugin.url in installing
-                                FilledTonalButton(
-                                    enabled = !busy,
+            when (tab) {
+                // ------------------------------------------------------------ repositories
+                TAB_REPOS -> {
+                    item(key = "add-repo") {
+                        Surface(
+                            shape = MaterialTheme.shapes.extraLarge,
+                            color = MaterialTheme.colorScheme.surfaceContainer,
+                            modifier = Modifier.fillMaxWidth().animateItem()
+                        ) {
+                            Column(Modifier.padding(16.dp)) {
+                                SectionTitle("Add a repository", Icons.Filled.Add, BadgeShape.Cookie9, Tone.Primary)
+                                Spacer(Modifier.height(12.dp))
+                                OutlinedTextField(
+                                    value = repoInput,
+                                    onValueChange = { repoInput = it },
+                                    label = { Text("Repository URL") },
+                                    placeholder = { Text("https://example.com/repo.json") },
+                                    singleLine = true,
+                                    shape = MaterialTheme.shapes.large,
+                                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri, imeAction = ImeAction.Done),
+                                    keyboardActions = KeyboardActions(onDone = {
+                                        val url = repoInput.trim()
+                                        if (url.isNotBlank()) {
+                                            repoInput = ""
+                                            addRepo(url)
+                                        }
+                                    }),
+                                    modifier = Modifier.fillMaxWidth()
+                                )
+                                Spacer(Modifier.height(10.dp))
+                                Button(
+                                    enabled = repoInput.isNotBlank(),
                                     onClick = {
-                                        installing = installing + plugin.url
-                                        scope.launch {
-                                            val (ok, message) = ExtensionManager.install(context, plugin)
-                                            installing = installing - plugin.url
-                                            say(message)
-                                            if (ok) {
-                                                if (Store.activeProvider.isNullOrBlank()) {
-                                                    Providers.all().firstOrNull()?.let { Providers.select(it) }
-                                                }
-                                                refresh()
-                                            }
+                                        val url = repoInput.trim()
+                                        repoInput = ""
+                                        addRepo(url)
+                                    },
+                                    modifier = Modifier.fillMaxWidth()
+                                ) {
+                                    Icon(Icons.Filled.Add, contentDescription = null, modifier = Modifier.size(ButtonDefaults.IconSize))
+                                    Spacer(Modifier.width(ButtonDefaults.IconSpacing))
+                                    Text("Add repository")
+                                }
+                            }
+                        }
+                    }
+
+                    if (filteredPresets.isNotEmpty()) {
+                        item(key = "presets") {
+                            Column(Modifier.animateItem()) {
+                                SectionTitle("Popular", Icons.Filled.Layers, BadgeShape.Clover4, Tone.Tertiary)
+                                Spacer(Modifier.height(10.dp))
+                                SegmentedGroup {
+                                    filteredPresets.forEach { preset ->
+                                        row {
+                                            val added = preset.url in repos
+                                            ListItem(
+                                                headlineContent = { Text(preset.name) },
+                                                supportingContent = { Text(if (added) "Already added" else "One tap add") },
+                                                leadingContent = {
+                                                    Icon(Icons.Filled.Cloud, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
+                                                },
+                                                trailingContent = {
+                                                    FilledTonalButton(enabled = !added, onClick = { addRepo(preset.url) }) {
+                                                        Text(if (added) "Added" else "Add")
+                                                    }
+                                                },
+                                                colors = ListItemDefaults.colors(containerColor = Color.Transparent)
+                                            )
                                         }
                                     }
+                                }
+                            }
+                        }
+                    }
+
+                    item(key = "repos-title") {
+                        SectionTitle(
+                            "Your repositories",
+                            Icons.Filled.Cloud,
+                            BadgeShape.Cookie6,
+                            Tone.Secondary,
+                            count = filteredRepos.size,
+                            modifier = Modifier.animateItem()
+                        )
+                    }
+                    if (filteredRepos.isEmpty()) {
+                        item(key = "repos-empty") {
+                            EmptyBlock(
+                                icon = Icons.Filled.Cloud,
+                                title = if (repos.isEmpty()) "No repositories yet" else "No match",
+                                body = if (repos.isEmpty()) "Add a repository URL above, or pick one of the popular repositories."
+                                else "No repository or extension matches your search.",
+                                modifier = Modifier.animateItem()
+                            )
+                        }
+                    }
+                    items(filteredRepos, key = { "repo|$it" }) { repoUrl ->
+                        val plugins = repoPlugins[repoUrl].orEmpty()
+                        val matching = remember(plugins, query) {
+                            if (query.isBlank()) plugins else plugins.filter { it.name.contains(query, true) }
+                        }
+                        RepoCard(
+                            url = repoUrl,
+                            state = repoState[repoUrl],
+                            plugins = matching,
+                            totalPlugins = plugins.size,
+                            expanded = repoUrl in expandedRepos || (query.isNotBlank() && matching.isNotEmpty()),
+                            showAll = repoUrl in fullRepos,
+                            installing = installing,
+                            onToggle = { if (repoUrl in expandedRepos) expandedRepos.remove(repoUrl) else expandedRepos.add(repoUrl) },
+                            onShowAll = { if (repoUrl !in fullRepos) fullRepos.add(repoUrl) },
+                            onReload = {
+                                if (repoUrl !in expandedRepos) expandedRepos.add(repoUrl)
+                                loadRepo(repoUrl)
+                            },
+                            onRemove = {
+                                Store.removeRepository(repoUrl)
+                                expandedRepos.remove(repoUrl)
+                                refresh()
+                            },
+                            onInstall = { install(it) },
+                            modifier = Modifier.animateItem()
+                        )
+                    }
+                }
+
+                // --------------------------------------------------------------- installed
+                TAB_INSTALLED -> {
+                    item(key = "active-title") {
+                        SectionTitle(
+                            "Active source",
+                            Icons.Filled.Layers,
+                            BadgeShape.Cookie9,
+                            Tone.Primary,
+                            count = filteredProviders.size,
+                            modifier = Modifier.animateItem()
+                        )
+                    }
+                    if (filteredProviders.isEmpty()) {
+                        item(key = "active-empty") {
+                            EmptyBlock(
+                                icon = Icons.Filled.Layers,
+                                title = if (providers.isEmpty()) "No extension loaded" else "No match",
+                                body = if (providers.isEmpty()) "Install an extension from a repository, or import a .cs3 file."
+                                else "No source matches your search.",
+                                modifier = Modifier.animateItem()
+                            )
+                        }
+                    } else {
+                        item(key = "active-group") {
+                            SegmentedGroup(Modifier.animateItem()) {
+                                filteredProviders.forEach { api ->
+                                    row {
+                                        val selected = activeName == api.name && Providers.isActive(api)
+                                        val icon = remember(api) { ExtensionManager.iconFor(api) }
+                                        ListItem(
+                                            headlineContent = { Text(api.name) },
+                                            supportingContent = { Text(Languages.chip(api.lang)) },
+                                            leadingContent = { SourceLogo(icon, api.name) },
+                                            trailingContent = { RadioButton(selected = selected, onClick = null) },
+                                            colors = ListItemDefaults.colors(containerColor = Color.Transparent),
+                                            modifier = Modifier.clickable {
+                                                Providers.select(api)
+                                                refresh()
+                                            }
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+
+                    item(key = "installed-title") {
+                        SectionTitle(
+                            "Installed extensions",
+                            Icons.Filled.Extension,
+                            BadgeShape.Clover4,
+                            Tone.Tertiary,
+                            count = filteredInstalled.size,
+                            modifier = Modifier.animateItem()
+                        )
+                    }
+                    if (filteredInstalled.isEmpty()) {
+                        item(key = "installed-empty") {
+                            EmptyBlock(
+                                icon = Icons.Filled.Extension,
+                                title = if (installed.isEmpty()) "Nothing installed yet" else "No match",
+                                body = if (installed.isEmpty()) "Open the Repos tab to install your first extension."
+                                else "No installed extension matches your search.",
+                                modifier = Modifier.animateItem()
+                            )
+                        }
+                    } else {
+                        item(key = "installed-group") {
+                            SegmentedGroup(Modifier.animateItem()) {
+                                filteredInstalled.forEach { item ->
+                                    row {
+                                        ListItem(
+                                            headlineContent = { Text(item.name) },
+                                            supportingContent = {
+                                                Text(
+                                                    "${if (item.isLocal) "Local file" else "Downloaded"}  •  " +
+                                                        "v${if (item.version == Int.MIN_VALUE) "?" else item.version}  •  ${item.providers.size} providers"
+                                                )
+                                            },
+                                            leadingContent = {
+                                                ShapedIcon(Icons.Filled.Extension, BadgeShape.Cookie6, Tone.Secondary, size = 40.dp, iconSize = 22.dp)
+                                            },
+                                            trailingContent = {
+                                                IconButton(onClick = {
+                                                    ExtensionManager.unload(context, item)
+                                                    refresh()
+                                                }) {
+                                                    Icon(
+                                                        Icons.Filled.Delete,
+                                                        contentDescription = "Remove ${item.name}",
+                                                        tint = MaterialTheme.colorScheme.error
+                                                    )
+                                                }
+                                            },
+                                            colors = ListItemDefaults.colors(containerColor = Color.Transparent)
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+
+                // ------------------------------------------------------------------ health
+                else -> {
+                    item(key = "health-card") {
+                        Surface(
+                            shape = MaterialTheme.shapes.extraLarge,
+                            color = MaterialTheme.colorScheme.surfaceContainer,
+                            modifier = Modifier.fillMaxWidth().animateItem()
+                        ) {
+                            Column(Modifier.padding(16.dp)) {
+                                SectionTitle("Source health", Icons.Filled.CheckCircle, BadgeShape.Sunny, Tone.Primary)
+                                Text(
+                                    "Asks every source for its first home page and records how long it took, or why it failed.",
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    modifier = Modifier.padding(top = 10.dp, bottom = 12.dp)
+                                )
+                                if (SourceHealth.running) {
+                                    WavyProgress(null, Modifier.padding(bottom = 12.dp))
+                                    Text(
+                                        "Testing every source. This can take a minute.",
+                                        style = MaterialTheme.typography.labelLarge,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                } else {
+                                    Button(
+                                        onClick = {
+                                            scope.launch {
+                                                SourceHealth.testAll()
+                                                refresh()
+                                            }
+                                        },
+                                        modifier = Modifier.fillMaxWidth()
+                                    ) {
+                                        Icon(Icons.Filled.Replay, contentDescription = null, modifier = Modifier.size(ButtonDefaults.IconSize))
+                                        Spacer(Modifier.width(ButtonDefaults.IconSpacing))
+                                        Text(if (SourceHealth.results.isEmpty()) "Test all sources" else "Test again")
+                                    }
+                                }
+                            }
+                        }
+                    }
+
+                    if (SourceHealth.results.isEmpty() && !SourceHealth.running) {
+                        item(key = "health-empty") {
+                            EmptyBlock(
+                                icon = Icons.Filled.CheckCircle,
+                                title = "No results yet",
+                                body = "Run a test to see which sources are working.",
+                                modifier = Modifier.animateItem()
+                            )
+                        }
+                    }
+
+                    if (SourceHealth.results.isNotEmpty()) {
+                        item(key = "health-group") {
+                            val working = SourceHealth.results.count { it.ok }
+                            Column(Modifier.animateItem()) {
+                                SectionTitle(
+                                    "Results",
+                                    Icons.Filled.Layers,
+                                    BadgeShape.Cookie6,
+                                    Tone.Secondary,
+                                    count = SourceHealth.results.size
+                                )
+                                Text(
+                                    "$working working, ${SourceHealth.results.size - working} failing",
+                                    style = MaterialTheme.typography.labelLarge,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    modifier = Modifier.padding(start = 48.dp, top = 2.dp, bottom = 10.dp)
+                                )
+                                SegmentedGroup {
+                                    SourceHealth.results.forEach { result ->
+                                        row {
+                                            val icon = remember(result.provider) { ExtensionManager.iconFor(result.provider) }
+                                            ListItem(
+                                                headlineContent = { Text(result.provider.name) },
+                                                supportingContent = {
+                                                    Text(
+                                                        if (result.ok) "Working  •  ${result.ms} ms" else result.reason,
+                                                        color = if (result.ok) MaterialTheme.colorScheme.onSurfaceVariant
+                                                        else MaterialTheme.colorScheme.error
+                                                    )
+                                                },
+                                                leadingContent = { SourceLogo(icon, result.provider.name) },
+                                                trailingContent = {
+                                                    if (result.ok) {
+                                                        Icon(
+                                                            Icons.Filled.CheckCircle,
+                                                            contentDescription = "Working",
+                                                            tint = MaterialTheme.colorScheme.primary
+                                                        )
+                                                    } else {
+                                                        Checkbox(
+                                                            checked = result.provider.name in failedPicks,
+                                                            onCheckedChange = { on ->
+                                                                if (on) failedPicks.add(result.provider.name)
+                                                                else failedPicks.remove(result.provider.name)
+                                                            }
+                                                        )
+                                                    }
+                                                },
+                                                colors = ListItemDefaults.colors(containerColor = Color.Transparent)
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                        if (failedPicks.isNotEmpty()) {
+                            item(key = "health-remove") {
+                                Button(
+                                    onClick = { confirmRemove = true },
+                                    colors = ButtonDefaults.buttonColors(
+                                        containerColor = MaterialTheme.colorScheme.error,
+                                        contentColor = MaterialTheme.colorScheme.onError
+                                    ),
+                                    modifier = Modifier.fillMaxWidth().animateItem()
                                 ) {
-                                    if (busy) CircularProgressIndicator(Modifier.size(16.dp), strokeWidth = 2.dp)
-                                    else Text("Install")
+                                    Icon(Icons.Filled.Delete, contentDescription = null, modifier = Modifier.size(ButtonDefaults.IconSize))
+                                    Spacer(Modifier.width(ButtonDefaults.IconSpacing))
+                                    Text("Remove ${failedPicks.size} failing source(s)")
                                 }
                             }
                         }
                     }
                 }
             }
-
-            if (SourceHealth.running || SourceHealth.results.isNotEmpty()) {
-                item { SectionLabel("Source health") }
-                if (SourceHealth.running) {
-                    item { Muted("Testing every source — this can take a minute") }
-                }
-                items(SourceHealth.results) { result ->
-                    val icon = remember(result.provider) { ExtensionManager.iconFor(result.provider) }
-                    ListItem(
-                        headlineContent = { Text(result.provider.name) },
-                        supportingContent = {
-                            Text(
-                                if (result.ok) "Working  •  ${result.ms} ms" else result.reason,
-                                color = if (result.ok) MaterialTheme.colorScheme.onSurfaceVariant
-                                else MaterialTheme.colorScheme.error
-                            )
-                        },
-                        leadingContent = {
-                            if (!icon.isNullOrBlank()) {
-                                coil.compose.AsyncImage(
-                                    model = icon,
-                                    contentDescription = null,
-                                    modifier = Modifier.size(32.dp).clip(MaterialTheme.shapes.small)
-                                )
-                            } else {
-                                Box(
-                                    Modifier.size(32.dp).clip(MaterialTheme.shapes.small)
-                                        .background(MaterialTheme.colorScheme.surfaceContainerHighest),
-                                    contentAlignment = Alignment.Center
-                                ) { Text(result.provider.name.take(1)) }
-                            }
-                        },
-                        trailingContent = {
-                            if (result.ok) {
-                                Icon(
-                                    Icons.Filled.CheckCircle,
-                                    contentDescription = "Working",
-                                    tint = MaterialTheme.colorScheme.primary
-                                )
-                            } else {
-                                Checkbox(
-                                    checked = result.provider.name in failedPicks,
-                                    onCheckedChange = { on ->
-                                        if (on) failedPicks.add(result.provider.name)
-                                        else failedPicks.remove(result.provider.name)
-                                    }
-                                )
-                            }
-                        },
-                        colors = ListItemDefaults.colors(containerColor = Color.Transparent)
-                    )
-                }
-                if (failedPicks.isNotEmpty()) {
-                    item {
-                        Button(
-                            onClick = { confirmRemove = true },
-                            modifier = Modifier.fillMaxWidth()
-                        ) { Text("Remove ${failedPicks.size} failing source(s)") }
-                    }
-                }
-            }
-
-            item { SectionLabel("Active source") }
-            if (providers.isEmpty()) {
-                item { Muted("No extension loaded") }
-            }
-            items(filteredProviders) { api ->
-                ListItem(
-                    headlineContent = { Text(api.name) },
-                    supportingContent = { Text(Languages.chip(api.lang)) },
-                    leadingContent = { RadioButton(selected = activeName == api.name && Providers.isActive(api), onClick = null) },
-                    colors = ListItemDefaults.colors(containerColor = Color.Transparent),
-                    modifier = Modifier.clickable {
-                        Providers.select(api)
-                        refresh()
-                    }
-                )
-            }
-
-            item { SectionLabel("Installed extensions") }
-            if (installed.isEmpty()) {
-                item { Muted("Nothing installed yet") }
-            }
-            items(filteredInstalled) { item ->
-                ListItem(
-                    headlineContent = { Text(item.name) },
-                    supportingContent = {
-                        Text(
-                            "${if (item.isLocal) "local file" else "downloaded"}  •  " +
-                                "v${if (item.version == Int.MIN_VALUE) "?" else item.version}  •  ${item.providers.size} providers"
-                        )
-                    },
-                    trailingContent = {
-                        IconButton(onClick = {
-                            ExtensionManager.unload(context, item)
-                            refresh()
-                        }) { Icon(Icons.Filled.Delete, contentDescription = "Remove ${item.name}") }
-                    },
-                    colors = ListItemDefaults.colors(containerColor = Color.Transparent)
-                )
-            }
-
         }
     }
 
     if (confirmRemove) {
         AlertDialog(
+            containerColor = glassSheetColor(MaterialTheme.colorScheme.surfaceContainerHigh),
             onDismissRequest = { confirmRemove = false },
-            title = { Text("Remove ${failedPicks.size} source(s)?") },
+            icon = { Icon(Icons.Filled.Delete, contentDescription = null) },
+            title = { GlassWindowBlur(); Text("Remove ${failedPicks.size} source(s)?") },
             text = {
                 Text(
                     "These extensions failed their test and will be deleted from this device. " +
@@ -538,7 +764,7 @@ fun ExtensionsScreen(onBack: () -> Unit) {
                             }
                         }
                         refresh()
-                        say("Removed ${picks.size} source(s) — restart PrimeBox to unload them")
+                        say("Removed ${picks.size} source(s). Restart PrimeBox to unload them")
                     }
                 }) { Text("Remove") }
             },
@@ -551,6 +777,7 @@ fun ExtensionsScreen(onBack: () -> Unit) {
             containerColor = glassSheetColor(MaterialTheme.colorScheme.surfaceContainerHigh),
             onDismissRequest = { diagnostics = null },
             confirmButton = { TextButton(onClick = { diagnostics = null }) { Text("Close") } },
+            icon = { Icon(Icons.Filled.BugReport, contentDescription = null) },
             title = { GlassWindowBlur(); Text("Extension log") },
             text = {
                 Box(Modifier.height(360.dp)) {
@@ -565,52 +792,332 @@ fun ExtensionsScreen(onBack: () -> Unit) {
     }
 }
 
+// ---------------------------------------------------------------------------- pieces
+
+/** Repositories, sources and installed extensions at a glance, each count on its own shape. */
 @Composable
-private fun SectionLabel(text: String) {
-    Row(
-        Modifier.fillMaxWidth().padding(top = 16.dp, bottom = 2.dp),
-        verticalAlignment = Alignment.CenterVertically
+private fun OverviewCard(repos: Int, sources: Int, installed: Int, modifier: Modifier = Modifier) {
+    Surface(
+        shape = MaterialTheme.shapes.extraLarge,
+        color = MaterialTheme.colorScheme.surfaceContainer,
+        modifier = modifier.fillMaxWidth()
     ) {
-        Box(
-            Modifier
-                .size(20.dp)
-                .clip(MaterialTheme.shapes.extraSmall)
-                .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.16f)),
-            contentAlignment = Alignment.Center
+        Row(
+            Modifier.fillMaxWidth().padding(vertical = 20.dp, horizontal = 12.dp),
+            horizontalArrangement = Arrangement.SpaceEvenly
         ) {
-            Box(
-                Modifier
-                    .size(7.dp)
-                    .clip(androidx.compose.foundation.shape.CircleShape)
-                    .background(MaterialTheme.colorScheme.primary)
+            Stat(repos, "Repositories", Icons.Filled.Cloud, BadgeShape.Cookie9, Tone.Primary, 0)
+            Stat(sources, "Sources", Icons.Filled.Layers, BadgeShape.Clover4, Tone.Tertiary, 1)
+            Stat(installed, "Installed", Icons.Filled.Extension, BadgeShape.Cookie6, Tone.Secondary, 2)
+        }
+    }
+}
+
+@Composable
+private fun Stat(value: Int, label: String, icon: ImageVector, shape: BadgeShape, tone: Tone, index: Int) {
+    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+        ShapedIcon(icon, shape, tone, size = 52.dp, iconSize = 26.dp, index = index)
+        Spacer(Modifier.height(10.dp))
+        Text(
+            "$value",
+            style = MaterialTheme.typography.headlineSmall,
+            fontWeight = FontWeight.Bold,
+            color = MaterialTheme.colorScheme.onSurface
+        )
+        Text(label, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    }
+}
+
+/** A tappable quick action: a shaped icon over a label, squeezing on a spring while pressed. */
+@Composable
+private fun ActionTile(label: String, icon: ImageVector, shape: BadgeShape, tone: Tone, onClick: () -> Unit) {
+    val interaction = remember { MutableInteractionSource() }
+    val pressed by interaction.collectIsPressedAsState()
+    val scale by animateFloatAsState(
+        if (pressed) 0.93f else 1f,
+        spring(dampingRatio = 0.55f, stiffness = 500f),
+        label = "tilePress"
+    )
+    Surface(
+        shape = MaterialTheme.shapes.large,
+        color = MaterialTheme.colorScheme.surfaceContainerHigh,
+        modifier = Modifier
+            .width(104.dp)
+            .graphicsLayer {
+                scaleX = scale
+                scaleY = scale
+            }
+            .clip(MaterialTheme.shapes.large)
+            .clickable(interactionSource = interaction, indication = null, onClick = onClick)
+    ) {
+        Column(
+            Modifier.padding(vertical = 14.dp, horizontal = 8.dp),
+            horizontalAlignment = Alignment.CenterHorizontally
+        ) {
+            ShapedIcon(icon, shape, tone, size = 44.dp, iconSize = 22.dp)
+            Spacer(Modifier.height(8.dp))
+            Text(
+                label,
+                style = MaterialTheme.typography.labelLarge,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                textAlign = TextAlign.Center
             )
         }
-        Spacer(Modifier.width(8.dp))
+    }
+}
+
+/** A card for a message that needs attention, with an optional action. */
+@Composable
+private fun Notice(
+    title: String,
+    body: String,
+    icon: ImageVector,
+    tone: Tone,
+    actionLabel: String? = null,
+    onAction: (() -> Unit)? = null
+) {
+    Surface(
+        shape = MaterialTheme.shapes.extraLarge,
+        color = tone.container(),
+        contentColor = tone.onContainer(),
+        modifier = Modifier.fillMaxWidth()
+    ) {
+        Row(Modifier.padding(16.dp), verticalAlignment = Alignment.Top) {
+            Icon(icon, contentDescription = null, modifier = Modifier.padding(top = 2.dp))
+            Spacer(Modifier.width(14.dp))
+            Column {
+                Text(title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                Text(body, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(top = 2.dp))
+                if (actionLabel != null && onAction != null) {
+                    FilledTonalButton(onClick = onAction, modifier = Modifier.padding(top = 10.dp)) { Text(actionLabel) }
+                }
+            }
+        }
+    }
+}
+
+/** A section title: a smaller shaped icon, a bold title and an optional count. */
+@Composable
+private fun SectionTitle(
+    title: String,
+    icon: ImageVector,
+    shape: BadgeShape,
+    tone: Tone,
+    modifier: Modifier = Modifier,
+    count: Int? = null
+) {
+    Row(modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+        ShapedIcon(icon, shape, tone, size = 36.dp, iconSize = 20.dp)
+        Spacer(Modifier.width(12.dp))
         Text(
-            text,
-            style = MaterialTheme.typography.titleSmall,
-            fontWeight = androidx.compose.ui.text.font.FontWeight.Bold,
-            color = MaterialTheme.colorScheme.onSurface
+            title,
+            style = MaterialTheme.typography.titleLarge,
+            fontWeight = FontWeight.Bold,
+            modifier = Modifier.weight(1f, fill = false)
+        )
+        if (count != null) {
+            Spacer(Modifier.width(10.dp))
+            Text(
+                "$count",
+                style = MaterialTheme.typography.labelLarge,
+                color = MaterialTheme.colorScheme.onSecondaryContainer,
+                modifier = Modifier
+                    .clip(CircleShape)
+                    .background(MaterialTheme.colorScheme.secondaryContainer)
+                    .padding(horizontal = 10.dp, vertical = 3.dp)
+            )
+        }
+    }
+}
+
+@Composable
+private fun EmptyBlock(icon: ImageVector, title: String, body: String, modifier: Modifier = Modifier) {
+    Column(
+        modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 20.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(8.dp)
+    ) {
+        FlowStateIcon(icon)
+        Spacer(Modifier.height(4.dp))
+        Text(title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center)
+        Text(
+            body,
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            textAlign = TextAlign.Center
         )
     }
 }
 
-/** Small rounded count tile used in the header summary. */
+/** The extension's own logo when its repository published one, otherwise its first letter. */
 @Composable
-private fun StatTile(value: String, label: String, modifier: Modifier = Modifier) {
-    Column(
-        modifier
-            .clip(androidx.compose.foundation.shape.RoundedCornerShape(18.dp))
-            .background(MaterialTheme.colorScheme.surfaceContainerHigh)
-            .padding(vertical = 10.dp),
-        horizontalAlignment = Alignment.CenterHorizontally
+private fun SourceLogo(iconUrl: String?, name: String) {
+    if (!iconUrl.isNullOrBlank()) {
+        coil.compose.AsyncImage(
+            model = iconUrl,
+            contentDescription = null,
+            modifier = Modifier.size(40.dp).clip(RoundedCornerShape(12.dp))
+        )
+    } else {
+        Box(
+            Modifier
+                .size(40.dp)
+                .clip(RoundedCornerShape(12.dp))
+                .background(MaterialTheme.colorScheme.secondaryContainer),
+            contentAlignment = Alignment.Center
+        ) {
+            Text(
+                name.take(1).uppercase(),
+                style = MaterialTheme.typography.titleMedium,
+                color = MaterialTheme.colorScheme.onSecondaryContainer
+            )
+        }
+    }
+}
+
+/**
+ * One repository: its name and status, reload / remove, and (opened) the extensions it offers
+ * with an Install button each. Long lists show a preview first.
+ */
+@Composable
+private fun RepoCard(
+    url: String,
+    state: String?,
+    plugins: List<ExtensionManager.RepoPlugin>,
+    totalPlugins: Int,
+    expanded: Boolean,
+    showAll: Boolean,
+    installing: Set<String>,
+    onToggle: () -> Unit,
+    onShowAll: () -> Unit,
+    onReload: () -> Unit,
+    onRemove: () -> Unit,
+    onInstall: (ExtensionManager.RepoPlugin) -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val arrow by animateFloatAsState(
+        if (expanded) 180f else 0f,
+        spring(dampingRatio = 0.7f, stiffness = 400f),
+        label = "repoArrow"
+    )
+    val host = remember(url) { runCatching { Uri.parse(url).host }.getOrNull()?.removePrefix("raw.") ?: url }
+    val failed = state?.startsWith("Failed") == true
+    val loading = state == "Loading…"
+
+    Surface(
+        shape = MaterialTheme.shapes.extraLarge,
+        color = MaterialTheme.colorScheme.surfaceContainerHigh,
+        modifier = modifier.fillMaxWidth()
     ) {
-        Text(value, style = MaterialTheme.typography.titleMedium, fontWeight = androidx.compose.ui.text.font.FontWeight.Bold)
-        Text(label, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Column {
+            Row(
+                Modifier
+                    .fillMaxWidth()
+                    .clickable(enabled = totalPlugins > 0, onClick = onToggle)
+                    .padding(start = 16.dp, top = 12.dp, bottom = 12.dp, end = 4.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                ShapedIcon(
+                    if (failed) Icons.Filled.Warning else Icons.Filled.Cloud,
+                    BadgeShape.Cookie9,
+                    if (failed) Tone.Error else Tone.Primary,
+                    size = 44.dp,
+                    iconSize = 22.dp
+                )
+                Spacer(Modifier.width(14.dp))
+                Column(Modifier.weight(1f)) {
+                    Text(host, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text(
+                        state ?: url,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = if (failed) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+                IconButton(onClick = onReload) { Icon(Icons.Filled.Refresh, contentDescription = "Reload repository") }
+                IconButton(onClick = onRemove) { Icon(Icons.Filled.Close, contentDescription = "Remove repository") }
+                if (totalPlugins > 0) {
+                    Icon(
+                        Icons.Filled.ExpandMore,
+                        contentDescription = if (expanded) "Collapse" else "Expand",
+                        modifier = Modifier.padding(end = 12.dp).rotate(arrow)
+                    )
+                }
+            }
+            if (loading) WavyProgress(null, Modifier.padding(horizontal = 16.dp).padding(bottom = 12.dp))
+
+            AnimatedVisibility(
+                visible = expanded && totalPlugins > 0,
+                enter = expandVertically(spring(dampingRatio = 0.85f, stiffness = 400f)) + fadeIn(),
+                exit = shrinkVertically() + fadeOut()
+            ) {
+                Column(Modifier.padding(start = 12.dp, end = 12.dp, bottom = 12.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    val shown = if (showAll) plugins else plugins.take(PLUGIN_PREVIEW)
+                    shown.forEachIndexed { i, plugin ->
+                        Surface(
+                            shape = segmentShape(i, shown.size + if (plugins.size > shown.size) 1 else 0, outer = 20.dp, inner = 6.dp),
+                            color = MaterialTheme.colorScheme.surfaceContainer,
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            PluginRow(plugin, plugin.url in installing) { onInstall(plugin) }
+                        }
+                    }
+                    if (plugins.size > shown.size) {
+                        Surface(
+                            shape = segmentShape(shown.size, shown.size + 1, outer = 20.dp, inner = 6.dp),
+                            color = MaterialTheme.colorScheme.surfaceContainer,
+                            modifier = Modifier.fillMaxWidth().clickable(onClick = onShowAll)
+                        ) {
+                            Text(
+                                "Show all ${plugins.size} extensions",
+                                style = MaterialTheme.typography.labelLarge,
+                                color = MaterialTheme.colorScheme.primary,
+                                textAlign = TextAlign.Center,
+                                modifier = Modifier.fillMaxWidth().padding(14.dp)
+                            )
+                        }
+                    }
+                    if (plugins.isEmpty()) {
+                        Text(
+                            "No extension matches your search.",
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.padding(12.dp)
+                        )
+                    }
+                }
+            }
+        }
     }
 }
 
 @Composable
-private fun Muted(text: String) {
-    Text(text, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+private fun PluginRow(plugin: ExtensionManager.RepoPlugin, busy: Boolean, onInstall: () -> Unit) {
+    Row(
+        Modifier.fillMaxWidth().padding(start = 12.dp, end = 12.dp, top = 10.dp, bottom = 10.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        SourceLogo(plugin.iconUrl, plugin.name)
+        Spacer(Modifier.width(12.dp))
+        Column(Modifier.weight(1f)) {
+            Text(plugin.name, style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(
+                buildString {
+                    append("v${plugin.version}")
+                    if (plugin.authors.isNotEmpty()) append("  •  ${plugin.authors.joinToString(", ")}")
+                    if (plugin.language != null) append("  •  ${plugin.language}")
+                },
+                style = MaterialTheme.typography.labelMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+        }
+        Spacer(Modifier.width(8.dp))
+        FilledTonalButton(enabled = !busy, onClick = onInstall) {
+            if (busy) CircularProgressIndicator(Modifier.size(16.dp), strokeWidth = 2.dp) else Text("Install")
+        }
+    }
 }
