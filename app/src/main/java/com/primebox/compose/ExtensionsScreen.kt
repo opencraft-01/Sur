@@ -11,6 +11,10 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.material3.Checkbox
+import androidx.compose.material.icons.filled.CheckCircle
+import androidx.compose.ui.draw.clip
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
@@ -97,6 +101,8 @@ fun ExtensionsScreen(onBack: () -> Unit) {
     var installing by remember { mutableStateOf<Set<String>>(emptySet()) }
     var diagnostics by remember { mutableStateOf<String?>(null) }
     var query by remember { mutableStateOf("") }
+    val failedPicks = remember { androidx.compose.runtime.mutableStateListOf<String>() }
+    var confirmRemove by remember { mutableStateOf(false) }
 
     fun say(message: String) {
         scope.launch { snackbar.showSnackbar(message) }
@@ -254,6 +260,16 @@ fun ExtensionsScreen(onBack: () -> Unit) {
                         leadingIcon = { Icon(Icons.Filled.Replay, contentDescription = null, modifier = Modifier.size(18.dp)) }
                     )
                     AssistChip(
+                        onClick = {
+                            scope.launch {
+                                SourceHealth.testAll()
+                                refresh()
+                            }
+                        },
+                        label = { Text("Test sources") },
+                        leadingIcon = { Icon(Icons.Filled.CheckCircle, contentDescription = null, modifier = Modifier.size(18.dp)) }
+                    )
+                    AssistChip(
                         onClick = { diagnostics = ExtensionManager.diagnosticsText(context) },
                         label = { Text("Load log") },
                         leadingIcon = { Icon(Icons.Filled.BugReport, contentDescription = null, modifier = Modifier.size(18.dp)) }
@@ -384,6 +400,67 @@ fun ExtensionsScreen(onBack: () -> Unit) {
                 }
             }
 
+            if (SourceHealth.running || SourceHealth.results.isNotEmpty()) {
+                item { SectionLabel("Source health") }
+                if (SourceHealth.running) {
+                    item { Muted("Testing every source — this can take a minute") }
+                }
+                items(SourceHealth.results) { result ->
+                    val icon = remember(result.provider) { ExtensionManager.iconFor(result.provider) }
+                    ListItem(
+                        headlineContent = { Text(result.provider.name) },
+                        supportingContent = {
+                            Text(
+                                if (result.ok) "Working  •  ${result.ms} ms" else result.reason,
+                                color = if (result.ok) MaterialTheme.colorScheme.onSurfaceVariant
+                                else MaterialTheme.colorScheme.error
+                            )
+                        },
+                        leadingContent = {
+                            if (!icon.isNullOrBlank()) {
+                                coil.compose.AsyncImage(
+                                    model = icon,
+                                    contentDescription = null,
+                                    modifier = Modifier.size(32.dp).clip(MaterialTheme.shapes.small)
+                                )
+                            } else {
+                                Box(
+                                    Modifier.size(32.dp).clip(MaterialTheme.shapes.small)
+                                        .background(MaterialTheme.colorScheme.surfaceContainerHighest),
+                                    contentAlignment = Alignment.Center
+                                ) { Text(result.provider.name.take(1)) }
+                            }
+                        },
+                        trailingContent = {
+                            if (result.ok) {
+                                Icon(
+                                    Icons.Filled.CheckCircle,
+                                    contentDescription = "Working",
+                                    tint = MaterialTheme.colorScheme.primary
+                                )
+                            } else {
+                                Checkbox(
+                                    checked = result.provider.name in failedPicks,
+                                    onCheckedChange = { on ->
+                                        if (on) failedPicks.add(result.provider.name)
+                                        else failedPicks.remove(result.provider.name)
+                                    }
+                                )
+                            }
+                        },
+                        colors = ListItemDefaults.colors(containerColor = Color.Transparent)
+                    )
+                }
+                if (failedPicks.isNotEmpty()) {
+                    item {
+                        Button(
+                            onClick = { confirmRemove = true },
+                            modifier = Modifier.fillMaxWidth()
+                        ) { Text("Remove ${failedPicks.size} failing source(s)") }
+                    }
+                }
+            }
+
             item { SectionLabel("Active source") }
             if (providers.isEmpty()) {
                 item { Muted("No extension loaded") }
@@ -425,6 +502,40 @@ fun ExtensionsScreen(onBack: () -> Unit) {
             }
 
         }
+    }
+
+    if (confirmRemove) {
+        AlertDialog(
+            onDismissRequest = { confirmRemove = false },
+            title = { Text("Remove ${failedPicks.size} source(s)?") },
+            text = {
+                Text(
+                    "These extensions failed their test and will be deleted from this device. " +
+                        "You can reinstall any of them from a repository later."
+                )
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    val picks = failedPicks.toList()
+                    confirmRemove = false
+                    failedPicks.clear()
+                    scope.launch {
+                        withContext(Dispatchers.IO) {
+                            picks.forEach { name ->
+                                SourceHealth.results.firstOrNull { it.provider.name == name }?.let { result ->
+                                    SourceHealth.loadedFor(result.provider)?.let { entry ->
+                                        ExtensionManager.unload(context, entry)
+                                    }
+                                }
+                            }
+                        }
+                        refresh()
+                        say("Removed ${picks.size} source(s) — restart PrimeBox to unload them")
+                    }
+                }) { Text("Remove") }
+            },
+            dismissButton = { TextButton(onClick = { confirmRemove = false }) { Text("Cancel") } }
+        )
     }
 
     diagnostics?.let { text ->

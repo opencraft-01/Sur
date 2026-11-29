@@ -388,6 +388,9 @@ object ExtensionManager {
     /** Names the app must always have available (matched case-insensitively). */
     val REQUIRED_HINDI = listOf("MovieBox", "VegaMovies", "HDhub4u", "GokuHD")
 
+    /** Extra extensions installed alongside the Hindi pack, whatever their repo language. */
+    val EXTRA_PREINSTALL = listOf("Toonstream", "XonProvider", "AnimeDekhoProvider", "Animedubhindi")
+
     /**
      * Downloads and installs every Hindi extension from [HINDI_REPO_URL] that is not
      * already on disk. Returns how many were installed.
@@ -395,7 +398,10 @@ object ExtensionManager {
     suspend fun preinstallHindi(context: Context): Int = withContext(Dispatchers.IO) {
         val plugins = runCatching { fetchPluginsOnly(HINDI_REPO_URL) }.getOrNull().orEmpty()
         if (plugins.isEmpty()) return@withContext 0
-        val wanted = plugins.filter { (it.language ?: "").equals("hi", true) }
+        val wanted = plugins.filter { plugin ->
+            (plugin.language ?: "").equals("hi", true) ||
+                EXTRA_PREINSTALL.any { it.equals(plugin.internalName, true) || it.equals(plugin.name, true) }
+        }
         val existing = synchronized(loadedMap) { loadedMap.keys.map { File(it).nameWithoutExtension } }
         var installed = 0
         for (plugin in wanted) {
