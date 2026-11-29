@@ -643,6 +643,61 @@ object ExtensionManager {
         }
     }
 
+    /** Result of a bulk update: how many extensions were installed or refreshed. */
+    data class BulkReport(val updated: Int, val failed: Int, val message: String)
+
+    /**
+     * Refreshes every extension in every configured repository in one pass:
+     * missing ones are installed, older ones are replaced. Returns a summary.
+     */
+    suspend fun updateAll(context: Context, onProgress: (String) -> Unit = {}): BulkReport =
+        withContext(Dispatchers.IO) {
+            val repos = com.primebox.data.Store.repositories
+            if (repos.isEmpty()) return@withContext BulkReport(0, 0, "No repositories added yet")
+            var updated = 0
+            var failed = 0
+            val installedVersions = synchronized(loadedMap) {
+                loadedMap.values.associate { File(it.path).nameWithoutExtension to it.version }
+            }
+            for (repoUrl in repos) {
+                val info = runCatching { fetchRepo(repoUrl) }.getOrNull() ?: continue
+                for (plugin in info.plugins) {
+                    val have = installedVersions[plugin.internalName]
+                    val needsUpdate = have == null || plugin.version > have
+                    if (!needsUpdate) continue
+                    onProgress(plugin.name)
+                    val (ok, _) = install(context, plugin)
+                    if (ok) updated++ else failed++
+                }
+            }
+            val message = when {
+                updated == 0 && failed == 0 -> "Everything is already up to date"
+                failed == 0 -> "Updated $updated extension(s)"
+                else -> "Updated $updated, $failed failed"
+            }
+            if (updated > 0) _restartRequired.value = true
+            BulkReport(updated, failed, message)
+        }
+
+    /** Relaunches PrimeBox so freshly installed extension code is picked up. */
+    fun restartApp(context: Context) {
+        runCatching {
+            val intent = context.packageManager.getLaunchIntentForPackage(context.packageName)
+                ?: return
+            intent.addFlags(
+                android.content.Intent.FLAG_ACTIVITY_NEW_TASK or
+                    android.content.Intent.FLAG_ACTIVITY_CLEAR_TASK
+            )
+            val pending = android.app.PendingIntent.getActivity(
+                context, 8845, intent,
+                android.app.PendingIntent.FLAG_CANCEL_CURRENT or android.app.PendingIntent.FLAG_IMMUTABLE
+            )
+            val alarm = context.getSystemService(android.app.AlarmManager::class.java)
+            alarm?.set(android.app.AlarmManager.RTC, System.currentTimeMillis() + 400, pending)
+        }
+        android.os.Process.killProcess(android.os.Process.myPid())
+    }
+
     data class RepoInfo(
         val url: String,
         val name: String,

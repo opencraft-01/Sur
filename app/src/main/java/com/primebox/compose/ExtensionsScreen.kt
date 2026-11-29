@@ -21,6 +21,8 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.material.icons.filled.SystemUpdate
+import kotlinx.coroutines.delay
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -255,6 +257,74 @@ fun ExtensionsScreen(onBack: () -> Unit) {
         ) {
             item(key = "overview") {
                 OverviewCard(repos.size, providers.size, installed.size, Modifier.riseIn(0))
+            }
+
+            item {
+                Column(
+                    Modifier
+                        .fillMaxWidth()
+                        .clip(androidx.compose.foundation.shape.RoundedCornerShape(24.dp))
+                        .background(MaterialTheme.colorScheme.surfaceContainerHigh)
+                        .padding(12.dp)
+                ) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        Button(
+                            onClick = {
+                                if (updating) return@Button
+                                updating = true
+                                bulkMsg = ""
+                                bulkStep = ""
+                                scope.launch {
+                                    val report = withContext(Dispatchers.IO) {
+                                        ExtensionManager.updateAll(context) { name -> bulkStep = name }
+                                    }
+                                    updating = false
+                                    bulkStep = ""
+                                    bulkMsg = report.message
+                                    refresh()
+                                    if (report.updated > 0) {
+                                        bulkMsg = "${report.message} — restarting PrimeBox…"
+                                        delay(1500)
+                                        ExtensionManager.restartApp(context)
+                                    }
+                                }
+                            },
+                            shape = androidx.compose.material3.MaterialShapes.Cookie9Sided.toShape(),
+                            modifier = Modifier.weight(1f)
+                        ) {
+                            if (updating) {
+                                CircularProgressIndicator(Modifier.size(16.dp), strokeWidth = 2.dp)
+                            } else {
+                                Icon(Icons.Filled.SystemUpdate, contentDescription = null, modifier = Modifier.size(18.dp))
+                            }
+                            Spacer(Modifier.width(6.dp))
+                            Text(if (updating) "Updating…" else "Update all")
+                        }
+                        FilledTonalButton(
+                            onClick = {
+                                if (SourceHealth.running) return@FilledTonalButton
+                                scope.launch {
+                                    SourceHealth.testAll()
+                                    refresh()
+                                }
+                            },
+                            shape = androidx.compose.material3.MaterialShapes.Cookie9Sided.toShape(),
+                            modifier = Modifier.weight(1f)
+                        ) {
+                            Icon(Icons.Filled.CheckCircle, contentDescription = null, modifier = Modifier.size(18.dp))
+                            Spacer(Modifier.width(6.dp))
+                            Text(if (SourceHealth.running) "Testing…" else "Test all")
+                        }
+                    }
+                    if (bulkStep.isNotBlank() || bulkMsg.isNotBlank()) {
+                        Text(
+                            bulkStep.ifBlank { bulkMsg },
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.padding(start = 4.dp, top = 8.dp)
+                        )
+                    }
+                }
             }
 
             if (restartRequired) {
