@@ -143,6 +143,9 @@ fun ExtensionsScreen(onBack: () -> Unit) {
     var query by remember { mutableStateOf("") }
     var tab by rememberSaveable { mutableIntStateOf(TAB_REPOS) }
     val failedPicks = remember { mutableStateListOf<String>() }
+    var updating by remember { mutableStateOf(false) }
+    var bulkMsg by remember { mutableStateOf("") }
+    var bulkStep by remember { mutableStateOf("") }
     val expandedRepos = remember { mutableStateListOf<String>() }
     val fullRepos = remember { mutableStateListOf<String>() }
     var confirmRemove by remember { mutableStateOf(false) }
