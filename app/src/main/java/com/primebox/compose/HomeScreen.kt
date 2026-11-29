@@ -202,7 +202,7 @@ fun HomeScreen(
                             val page = api.mainPage.firstOrNull() ?: MainPageData("", "", false)
                             val response = withTimeout(15_000) {
                                 api.getMainPage(1, MainPageRequest(page.name, page.data, page.horizontalImages))
-                            }
+                            } ?: return@runCatching api.name to emptyList<HomeCache.Row>()
                             val rows = response.items.mapNotNull { list ->
                                 val cards = list.list.map { Card.from(it) }.distinctBy { it.url }
                                 if (cards.isEmpty()) null
