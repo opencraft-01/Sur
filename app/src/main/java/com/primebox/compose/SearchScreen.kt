@@ -58,6 +58,10 @@ import androidx.compose.ui.unit.dp
 import com.primebox.data.Card
 import com.primebox.data.Store
 import com.primebox.ext.Providers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.sync.Semaphore
+import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -93,8 +97,9 @@ fun SearchScreen(
         val q = text.trim()
         if (q.isEmpty()) return
         keyboard?.hide()
-        val api = Providers.active()
-        if (api == null) {
+        // search every installed source at once, not just the active one
+        val apis = Providers.enabled()
+        if (apis.isEmpty()) {
             noExtension = true
             return
         }
@@ -105,14 +110,32 @@ fun SearchScreen(
         loading = true
         error = null
         job = scope.launch {
-            val outcome = withContext(Dispatchers.IO) {
-                runCatching { withTimeout(25_000) { api.search(q) } }
+            val found = withContext(Dispatchers.IO) {
+                val gate = Semaphore(5)
+                val jobs = apis.map { api ->
+                    async(Dispatchers.IO) {
+                        gate.withPermit {
+                            runCatching {
+                                withTimeout(15_000) { api.search(q) }.orEmpty()
+                            }.getOrDefault(emptyList()).map { Card.from(it) }
+                        }
+                    }
+                }
+                jobs.awaitAll().flatten().distinctBy { it.url }
             }
             loading = false
             searched = true
-            results = outcome.getOrNull().orEmpty().map { Card.from(it) }
-            error = outcome.exceptionOrNull()?.message?.let { "Search failed: $it" }
+            results = found
+            error = if (found.isEmpty()) "No source returned results for \"$q\"" else null
         }
+    }
+
+    // live search: fire after a short pause in typing, not only on the keyboard action
+    LaunchedEffect(query) {
+        val q = query.trim()
+        if (q.length < 2) return@LaunchedEffect
+        delay(400)
+        runSearch(q)
     }
 
     val glass = LocalGlassMode.current != GlassMode.Off
