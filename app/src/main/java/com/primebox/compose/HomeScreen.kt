@@ -328,24 +328,18 @@ fun HomeScreen(
                 modifier = Modifier.fillMaxSize().glassSource(listGlass),
                 contentPadding = PaddingValues(bottom = 24.dp + LocalBarInset.current)
             ) {
-                // the loading state is ONE skeleton of the whole page; it fades out as the real rows fade in
-                val showSkeleton = (providers.isEmpty() && !extensionsReady) ||
-                    (providers.isNotEmpty() && loading && rows.isEmpty())
                 when {
                     heroItems.isNotEmpty() -> item(key = "hero") {
-                        HeroPager(
-                            heroItems, ctx,
-                            modifier = Modifier.animateItem(fadeInSpec = tween(520), placementSpec = null, fadeOutSpec = tween(200))
-                        ) { card, key -> onOpenDetail(card, key) }
+                        HeroPager(heroItems, ctx) { card, key -> onOpenDetail(card, key) }
                     }
-                    showSkeleton -> item(key = "skeleton") {
-                        HomeSkeleton(Modifier.animateItem(fadeInSpec = tween(240), placementSpec = null, fadeOutSpec = tween(320)))
+                    loading && rows.isEmpty() -> item(key = "hero-skeleton") {
+                        Box(Modifier.fillMaxWidth().height(HERO_HEIGHT).shimmer())
                     }
                     else -> item(key = "bar-space") { Spacer(Modifier.height(150.dp)) }
                 }
 
                 when {
-                    showSkeleton -> Unit
+                    providers.isEmpty() && !extensionsReady -> item { SkeletonRow() }
 
                     providers.isEmpty() -> item {
                         EmptyState(
@@ -356,6 +350,8 @@ fun HomeScreen(
                             onAction = onOpenExtensions
                         )
                     }
+
+                    loading && rows.isEmpty() -> item { SkeletonRow() }
 
                     error != null && rows.isEmpty() -> item {
                         EmptyState(
@@ -510,11 +506,11 @@ fun HomeScreen(
     }
 }
 
-internal val HERO_HEIGHT = 560.dp
+private val HERO_HEIGHT = 560.dp
 
 /** Full-bleed hero: swipeable, auto-advances every 5 s (paused while dragging), dot indicator. */
 @Composable
-private fun HeroPager(items: List<Card>, ctx: SharedCtx?, modifier: Modifier = Modifier, onOpen: (Card, String) -> Unit) {
+private fun HeroPager(items: List<Card>, ctx: SharedCtx?, onOpen: (Card, String) -> Unit) {
     val pager = rememberPagerState { items.size }
     val dragged by pager.interactionSource.collectIsDraggedAsState()
     // stable content identity: an index must never stand in for a title
@@ -538,7 +534,7 @@ private fun HeroPager(items: List<Card>, ctx: SharedCtx?, modifier: Modifier = M
     }
     val surface = MaterialTheme.colorScheme.surface
 
-    Box(modifier.fillMaxWidth().height(HERO_HEIGHT)) {
+    Box(Modifier.fillMaxWidth().height(HERO_HEIGHT)) {
         HorizontalPager(
             state = pager,
             modifier = Modifier.fillMaxSize(),
@@ -674,6 +670,76 @@ private fun Top10Card(rank: Int, card: Card, ctx: SharedCtx?, key: String, onCli
             card, onClick = onClick, width = 112.dp, ctx = ctx, sharedKey = key, showTitle = false,
             modifier = Modifier.align(Alignment.BottomEnd).padding(start = if (rank >= 10) 96.dp else 62.dp)
         )
+    }
+}
+
+/**
+ * Loading state drawn exactly on top of the real components: the hero card with the
+ * same insets and radius, section title bars, and a poster row that runs off the
+ * right edge the way a real LazyRow does. Only rounded shimmer boxes, nothing else.
+ */
+@Composable
+private fun SkeletonRow() {
+    val scroll = rememberScrollState()
+    Column(Modifier.fillMaxWidth().clipToBounds()) {
+        // hero card
+        Box(
+            Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 22.dp)
+                .height(HERO_HEIGHT - 96.dp)
+                .clip(RoundedCornerShape(26.dp))
+                .shimmer()
+        )
+        Spacer(Modifier.height(18.dp))
+        // section title + see all
+        Row(
+            Modifier.fillMaxWidth().padding(horizontal = 20.dp),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Box(Modifier.height(15.dp).width(118.dp).clip(RoundedCornerShape(8.dp)).shimmer())
+            Box(Modifier.height(11.dp).width(48.dp).clip(RoundedCornerShape(6.dp)).shimmer())
+        }
+        Spacer(Modifier.height(12.dp))
+        Row(
+            Modifier.fillMaxWidth().horizontalScroll(scroll).padding(start = 20.dp),
+            horizontalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            repeat(4) {
+                Box(
+                    Modifier
+                        .width(118.dp)
+                        .height(177.dp)
+                        .clip(RoundedCornerShape(10.dp))
+                        .shimmer()
+                )
+            }
+        }
+        Spacer(Modifier.height(22.dp))
+        Row(
+            Modifier.fillMaxWidth().padding(horizontal = 20.dp),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Box(Modifier.height(15.dp).width(96.dp).clip(RoundedCornerShape(8.dp)).shimmer())
+            Box(Modifier.height(11.dp).width(48.dp).clip(RoundedCornerShape(6.dp)).shimmer())
+        }
+        Spacer(Modifier.height(12.dp))
+        Row(
+            Modifier.fillMaxWidth().horizontalScroll(scroll).padding(start = 20.dp),
+            horizontalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            repeat(4) {
+                Box(
+                    Modifier
+                        .width(118.dp)
+                        .height(177.dp)
+                        .clip(RoundedCornerShape(10.dp))
+                        .shimmer()
+                )
+            }
+        }
     }
 }
 

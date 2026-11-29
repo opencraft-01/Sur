@@ -1,12 +1,5 @@
 package com.primebox.compose
 
-import androidx.compose.runtime.remember
-import androidx.compose.material3.ColorScheme
-import androidx.compose.animation.core.tween
-import androidx.compose.animation.core.snap
-import androidx.compose.animation.core.AnimationSpec
-import androidx.compose.animation.animateColorAsState
-import androidx.compose.animation.core.FastOutSlowInEasing
 import android.os.Build
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -111,9 +104,6 @@ private val DarkScheme = darkColorScheme(
  *
  * On Android 12+ the scheme follows the wallpaper (Material You) unless the user
  * turned "Dynamic colour" off in Settings.
- *
- * Switching light <-> dark (or dynamic colour on/off) cross-fades every colour of the scheme
- * instead of snapping, so surfaces, text, icons and bars all move together.
  */
 @Composable
 fun PrimeBoxTheme(
@@ -122,19 +112,12 @@ fun PrimeBoxTheme(
     content: @Composable () -> Unit
 ) {
     val context = LocalContext.current
-    // remembered, so the target is a stable instance and the animation only runs on a real change
-    val target = remember(darkTheme, dynamicColor, context) {
-        when {
-            dynamicColor && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S ->
-                if (darkTheme) dynamicDarkColorScheme(context) else dynamicLightColorScheme(context)
-            darkTheme -> DarkScheme
-            else -> LightScheme
-        }
+    val colorScheme = when {
+        dynamicColor && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S ->
+            if (darkTheme) dynamicDarkColorScheme(context) else dynamicLightColorScheme(context)
+        darkTheme -> DarkScheme
+        else -> LightScheme
     }
-    val reduce = rememberReduceMotion()
-    val spec: AnimationSpec<Color> = if (reduce) snap() else tween(durationMillis = 560, easing = FastOutSlowInEasing)
-    val colorScheme = target.animated(spec)
-
     MaterialTheme(
         colorScheme = colorScheme,
         typography = Typography(),
@@ -146,51 +129,5 @@ fun PrimeBoxTheme(
             extraLarge = RoundedCornerShape(32.dp)
         ),
         content = content
-    )
-}
-
-/** This scheme with every colour animated towards its target value. */
-@Composable
-private fun ColorScheme.animated(spec: AnimationSpec<Color>): ColorScheme {
-    @Composable
-    fun a(color: Color): Color = animateColorAsState(color, spec, label = "scheme").value
-
-    return copy(
-        primary = a(primary),
-        onPrimary = a(onPrimary),
-        primaryContainer = a(primaryContainer),
-        onPrimaryContainer = a(onPrimaryContainer),
-        inversePrimary = a(inversePrimary),
-        secondary = a(secondary),
-        onSecondary = a(onSecondary),
-        secondaryContainer = a(secondaryContainer),
-        onSecondaryContainer = a(onSecondaryContainer),
-        tertiary = a(tertiary),
-        onTertiary = a(onTertiary),
-        tertiaryContainer = a(tertiaryContainer),
-        onTertiaryContainer = a(onTertiaryContainer),
-        background = a(background),
-        onBackground = a(onBackground),
-        surface = a(surface),
-        onSurface = a(onSurface),
-        surfaceVariant = a(surfaceVariant),
-        onSurfaceVariant = a(onSurfaceVariant),
-        surfaceTint = a(surfaceTint),
-        inverseSurface = a(inverseSurface),
-        inverseOnSurface = a(inverseOnSurface),
-        error = a(error),
-        onError = a(onError),
-        errorContainer = a(errorContainer),
-        onErrorContainer = a(onErrorContainer),
-        outline = a(outline),
-        outlineVariant = a(outlineVariant),
-        scrim = a(scrim),
-        surfaceBright = a(surfaceBright),
-        surfaceDim = a(surfaceDim),
-        surfaceContainer = a(surfaceContainer),
-        surfaceContainerHigh = a(surfaceContainerHigh),
-        surfaceContainerHighest = a(surfaceContainerHighest),
-        surfaceContainerLow = a(surfaceContainerLow),
-        surfaceContainerLowest = a(surfaceContainerLowest)
     )
 }

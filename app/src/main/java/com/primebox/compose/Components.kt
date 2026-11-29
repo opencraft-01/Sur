@@ -78,6 +78,30 @@ fun Modifier.sharedPoster(ctx: SharedCtx?, key: String?): Modifier =
 
 // ------------------------------------------------------------------- loading
 
+/** Skeleton shimmer built from theme colours. */
+@Composable
+fun Modifier.shimmer(): Modifier {
+    val base = MaterialTheme.colorScheme.surfaceContainerHighest
+    val highlight = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.10f).compositeOver(base)
+    val transition = rememberInfiniteTransition(label = "shimmer")
+    val x = transition.animateFloat(
+        initialValue = -1f,
+        targetValue = 2f,
+        animationSpec = infiniteRepeatable(tween(1300, easing = LinearEasing), RepeatMode.Restart),
+        label = "shimmerX"
+    )
+    return this.drawBehind {
+        val w = size.width
+        drawRect(
+            Brush.linearGradient(
+                colors = listOf(base, highlight, base),
+                start = Offset(x.value * w, 0f),
+                end = Offset(x.value * w + w, size.height * 0.3f)
+            )
+        )
+    }
+}
+
 /** Material 3 expressive wavy progress. `progress == null` means indeterminate. */
 @Composable
 fun WavyProgress(progress: Float?, modifier: Modifier = Modifier) {

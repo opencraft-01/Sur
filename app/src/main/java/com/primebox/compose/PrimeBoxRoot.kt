@@ -140,8 +140,6 @@ fun PrimeBoxRoot(
     onDynamicColorChange: (Boolean) -> Unit
 ) {
     val context = LocalContext.current
-    // one shared clock for every skeleton placeholder in the app (idle when none is on screen)
-    SkeletonClockHost()
     val stack = remember { mutableStateListOf<Route>(Route.Home) }
     var refreshKey by remember { mutableIntStateOf(0) }
     var showSwitcher by remember { mutableStateOf(false) }
