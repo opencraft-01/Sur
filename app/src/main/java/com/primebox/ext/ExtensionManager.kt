@@ -247,7 +247,11 @@ object ExtensionManager {
             if (name.startsWith("kotlin.") || name.startsWith("kotlinx.") ||
                 name.startsWith("com.lagradost.") || name.startsWith("com.primebox.")
             ) {
-                return host.loadClass(name)
+                try {
+                    return host.loadClass(name)
+                } catch (_: ClassNotFoundException) {
+                    // extension ships its own copy of a library helper
+                }
             }
             return super.loadClass(name, resolve)
         }
@@ -418,22 +422,39 @@ object ExtensionManager {
     const val HINDI_REPO_URL =
         "https://raw.githubusercontent.com/mdtt63729-ui/primebox-extensions/main/plugins.json"
 
-    /** Names the app must always have available (matched case-insensitively). */
-    val REQUIRED_HINDI = listOf("MovieBox", "VegaMovies", "HDhub4u", "GokuHD")
+    /** The only extensions PrimeBox installs by itself. */
+    val KEEP_PREINSTALLED = listOf("MovieBoxProvider", "AnimeDekhoProvider")
 
-    /** Extra extensions installed alongside the Hindi pack, whatever their repo language. */
-    val EXTRA_PREINSTALL = listOf("Toonstream", "XonProvider", "AnimeDekhoProvider", "Animedubhindi")
+    /** Internal names that the old Hindi pack used to install; removed on upgrade. */
+    private val OLD_HINDI_PACK = listOf(
+        "AllMovieLandProvider", "AniVortex", "Animedubhindi", "Animesalt", "Cinefreak",
+        "Desicinemas", "DoraBash", "DudeFilms", "Fivemovierulz", "HDhub4u", "Hdmovie2",
+        "Hindmoviez", "IPTVPlayer", "IStreamFlare", "Kartoons", "Microtv", "Movies4u",
+        "MultiMoviesProvider", "Piratexplay", "RingZ", "ToonHub", "ToonTales", "Toonstream",
+        "Topcartoons", "ZDKSerials", "Zinkmovies", "CineVoodProvider", "DesiSerialsProvider",
+        "VegaMoviesProvider", "VegaMovies", "Bollyflix", "MoviesDrive", "9kMovies", "Mp4Moviez",
+        "TheMoviesFlix", "WatchMoviesPk", "XonProvider"
+    )
 
     /**
-     * Downloads and installs every Hindi extension from [HINDI_REPO_URL] that is not
-     * already on disk. Returns how many were installed.
+     * Installs only the two bundled extensions (MovieBox and AnimeDekho) and drops
+     * everything the previous Hindi pack used to install. Returns install count.
      */
     suspend fun preinstallHindi(context: Context): Int = withContext(Dispatchers.IO) {
+        // remove leftovers from the old pack first
+        extensionDir(context).listFiles()?.forEach { file ->
+            val name = file.nameWithoutExtension
+            if (OLD_HINDI_PACK.any { it.equals(name, true) } &&
+                KEEP_PREINSTALLED.none { it.equals(name, true) }
+            ) {
+                runCatching { file.delete() }
+            }
+        }
+
         val plugins = runCatching { fetchPluginsOnly(HINDI_REPO_URL) }.getOrNull().orEmpty()
         if (plugins.isEmpty()) return@withContext 0
         val wanted = plugins.filter { plugin ->
-            (plugin.language ?: "").equals("hi", true) ||
-                EXTRA_PREINSTALL.any { it.equals(plugin.internalName, true) || it.equals(plugin.name, true) }
+            KEEP_PREINSTALLED.any { it.equals(plugin.internalName, true) }
         }
         val existing = synchronized(loadedMap) { loadedMap.keys.map { File(it).nameWithoutExtension } }
         var installed = 0
@@ -443,6 +464,15 @@ object ExtensionManager {
             if (target.exists()) continue
             val (ok, _) = install(context, plugin)
             if (ok) installed++
+        }
+        // MovieBox is the main source until the user picks something else
+        if (installed > 0) {
+            runCatching {
+                val movieBox = providers().firstOrNull { it.name.contains("MovieBox", true) }
+                if (movieBox != null && com.primebox.data.Store.activeProvider.isNullOrBlank()) {
+                    com.primebox.ext.Providers.select(movieBox)
+                }
+            }
         }
         installed
     }
