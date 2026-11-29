@@ -167,10 +167,6 @@ fun DetailScreen(
             linkCache[data]?.let {
                 links = it
                 linksLoading = false
-                if (autoPlay && it.isNotEmpty()) {
-                    autoPlay = false
-                    playLink(it.first())
-                }
                 return
             }
         }
@@ -205,10 +201,6 @@ fun DetailScreen(
                 autoPlay = false
             } else {
                 linkCache[data] = collected
-                if (autoPlay) {
-                    autoPlay = false
-                    playLink(collected.first())
-                }
             }
         }
     }
@@ -292,17 +284,12 @@ fun DetailScreen(
         dlLink = link
     }
 
+    /** Opens the quality list; playback only starts when the user taps a quality. */
     fun watchNow() {
         val data = primaryData()
-        val ready = linkCache[data]
-        if (ready != null && ready.isNotEmpty()) {
-            links = ready
-            playLink(ready.first())
-        } else {
-            autoPlay = true
-            showSources = true
-            fetchLinks(data)
-        }
+        autoPlay = false
+        showSources = true
+        fetchLinks(data)
     }
 
     // ---- UI ----
@@ -583,7 +570,15 @@ fun DetailScreen(
                     ) {
                     ListItem(
                         headlineContent = { Text(link.name) },
-                        supportingContent = { Text("${link.type.name}  •  ${link.quality}p") },
+                        supportingContent = {
+                            Text(
+                                listOfNotNull(
+                                    provider?.name,
+                                    "${link.quality}p",
+                                    link.type.name
+                                ).joinToString("  •  ")
+                            )
+                        },
                         trailingContent = {
                             Row {
                                 IconButton(onClick = { requestDownload(link) }) {
