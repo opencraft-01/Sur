@@ -585,7 +585,7 @@ private fun HeroPager(items: List<Card>, ctx: SharedCtx?, onOpen: (Card, String)
                         horizontalArrangement = Arrangement.spacedBy(12.dp)
                     ) {
                         Button(
-                            onClick = { onOpen(card, key) },
+                            onClick = { onOpen(card, sharedKey) },
                             contentPadding = PaddingValues(horizontal = 28.dp),
                             modifier = Modifier.height(48.dp)
                         ) {
@@ -606,7 +606,7 @@ private fun HeroPager(items: List<Card>, ctx: SharedCtx?, onOpen: (Card, String)
                             ),
                             contentAlignment = Alignment.Center
                         ) {
-                            IconButton(onClick = { onOpen(card, key) }) {
+                            IconButton(onClick = { onOpen(card, sharedKey) }) {
                                 Icon(
                                     Icons.Outlined.Info,
                                     contentDescription = "Details",
