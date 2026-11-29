@@ -43,6 +43,11 @@ class PrimeApp : Application(), ImageLoaderFactory {
         runCatching { Store.ensureDefaultRepos(ExtensionManager.PRESETS.map { it.url }) }
         Thread {
             runCatching { ExtensionManager.loadAll(this) }
+            if (!Store.hindiPreinstalled) {
+                val installed = runCatching { ExtensionManager.preinstallHindi(this) }.getOrDefault(0)
+                Store.hindiPreinstalled = true
+                if (installed > 0) runCatching { ExtensionManager.loadAll(this) }
+            }
         }.start()
     }
 

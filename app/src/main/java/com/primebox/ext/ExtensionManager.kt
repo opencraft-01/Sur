@@ -381,6 +381,58 @@ object ExtensionManager {
     data class Preset(val name: String, val url: String)
 
     /** Known-good repositories offered as one-tap presets. */
+    /** PrimeBox Hindi pack: every Hindi extension in this repository is pre-installed. */
+    const val HINDI_REPO_URL =
+        "https://raw.githubusercontent.com/mdtt63729-ui/primebox-extensions/main/plugins.json"
+
+    /** Names the app must always have available (matched case-insensitively). */
+    val REQUIRED_HINDI = listOf("MovieBox", "VegaMovies", "HDhub4u", "GokuHD")
+
+    /**
+     * Downloads and installs every Hindi extension from [HINDI_REPO_URL] that is not
+     * already on disk. Returns how many were installed.
+     */
+    suspend fun preinstallHindi(context: Context): Int = withContext(Dispatchers.IO) {
+        val plugins = runCatching { fetchPluginsOnly(HINDI_REPO_URL) }.getOrNull().orEmpty()
+        if (plugins.isEmpty()) return@withContext 0
+        val wanted = plugins.filter { (it.language ?: "").equals("hi", true) }
+        val existing = synchronized(loadedMap) { loadedMap.keys.map { File(it).nameWithoutExtension } }
+        var installed = 0
+        for (plugin in wanted) {
+            if (plugin.internalName in existing) continue
+            val target = File(extensionDir(context), sanitize(plugin.internalName + ".cs3"))
+            if (target.exists()) continue
+            val (ok, _) = install(context, plugin)
+            if (ok) installed++
+        }
+        installed
+    }
+
+    /** Reads a plugins.json array without needing a repo wrapper. */
+    private fun fetchPluginsOnly(url: String): List<RepoPlugin> {
+        val text = httpGet(url)
+        val array = if (text.trimStart().startsWith("[")) JSONArray(text) else JSONArray()
+        val out = ArrayList<RepoPlugin>()
+        for (i in 0 until array.length()) {
+            val o = array.optJSONObject(i) ?: continue
+            out.add(
+                RepoPlugin(
+                    repoUrl = url,
+                    name = o.optString("name"),
+                    internalName = o.optString("internalName"),
+                    url = o.optString("url"),
+                    version = o.optInt("version"),
+                    fileHash = if (o.has("fileHash")) o.optString("fileHash") else null,
+                    description = if (o.has("description")) o.optString("description") else null,
+                    authors = emptyList(),
+                    iconUrl = if (o.has("iconUrl")) o.optString("iconUrl") else null,
+                    language = if (o.has("language")) o.optString("language") else null
+                )
+            )
+        }
+        return out
+    }
+
     val PRESETS = listOf(
         Preset(
             "Cloudstream providers repository (official)",

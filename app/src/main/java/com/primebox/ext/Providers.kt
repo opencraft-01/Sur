@@ -22,6 +22,9 @@ object Providers {
      * display only: it must never overwrite what the user picked, otherwise a
      * startup race with plugin loading silently changes the selection.
      */
+    /** Every loaded provider — the home screen aggregates all of them. */
+    fun enabled(): List<MainAPI> = all()
+
     fun active(): MainAPI? {
         val list = all()
         if (list.isEmpty()) return null

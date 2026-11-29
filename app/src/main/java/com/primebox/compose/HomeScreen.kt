@@ -114,6 +114,8 @@ import com.primebox.data.Net
 import com.primebox.data.Store
 import com.primebox.ext.ExtensionManager
 import com.primebox.ext.Providers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
@@ -147,9 +149,10 @@ fun HomeScreen(
 
     // Extensions load on a worker thread at start-up; re-resolve once they are ready
     // (previously the home screen stayed on "no extension" until something else changed).
-    var provider by remember { mutableStateOf<MainAPI?>(Providers.active()) }
-    LaunchedEffect(refreshKey, revision) { provider = Providers.active() }
-    val providerName = provider?.name
+    // every installed extension feeds the home screen at once
+    val providers = remember(refreshKey, revision) { Providers.enabled() }
+    val provider = providers.firstOrNull()
+    val providerName = remember(providers) { providers.joinToString("|") { it.name } }
 
     var rows by remember(providerName) {
         mutableStateOf(providerName?.let { HomeSession.rows[it] }.orEmpty())
@@ -163,8 +166,7 @@ fun HomeScreen(
     var sheetRow by remember { mutableStateOf<HomeCache.Row?>(null) }
 
     LaunchedEffect(providerName, reload) {
-        val api = provider
-        if (api == null) {
+        if (providers.isEmpty()) {
             loading = false
             return@LaunchedEffect
         }
@@ -172,10 +174,10 @@ fun HomeScreen(
         handledReload = reload
 
         // disk cache is read off the main thread
-        val cached = withContext(Dispatchers.IO) { HomeCache.load(context, api.name) }
+        val cached = withContext(Dispatchers.IO) { HomeCache.load(context, providerName) }
         if (cached != null && cached.rows.isNotEmpty() && rows.isEmpty()) {
             rows = cached.rows
-            HomeSession.rows[api.name] = cached.rows
+            HomeSession.rows[providerName] = cached.rows
         }
         val fresh = cached != null && cached.rows.isNotEmpty() &&
             System.currentTimeMillis() - cached.time < CACHE_TTL_MS
@@ -187,29 +189,45 @@ fun HomeScreen(
         loading = rows.isEmpty()
         refreshing = manual
         error = null
-        val result = withContext(Dispatchers.IO) {
-            if (!Net.isOnline(context)) return@withContext Result.failure(IllegalStateException("You are offline"))
-            runCatching {
-                val page = api.mainPage.firstOrNull() ?: MainPageData("", "", false)
-                withTimeout(25_000) {
-                    api.getMainPage(1, MainPageRequest(page.name, page.data, page.horizontalImages))
+        val multi = providers.size > 1
+        val fetched = withContext(Dispatchers.IO) {
+            if (!Net.isOnline(context)) return@withContext emptyList<Pair<String, List<HomeCache.Row>>>()
+            val gate = kotlinx.coroutines.sync.Semaphore(6)
+            val jobs = providers.map { api ->
+                async(Dispatchers.IO) {
+                    gate.withPermit {
+                        runCatching {
+                            val page = api.mainPage.firstOrNull() ?: MainPageData("", "", false)
+                            val response = withTimeout(15_000) {
+                                api.getMainPage(1, MainPageRequest(page.name, page.data, page.horizontalImages))
+                            }
+                            val rows = response.items.mapNotNull { list ->
+                                val cards = list.list.map { Card.from(it) }.distinctBy { it.url }
+                                if (cards.isEmpty()) null
+                                else HomeCache.Row(
+                                    name = if (multi) "${api.name}  •  ${list.name}" else list.name,
+                                    items = cards,
+                                    horizontal = list.isHorizontalImages
+                                )
+                            }
+                            api.name to rows
+                        }.getOrDefault(api.name to emptyList())
+                    }
                 }
             }
+            jobs.awaitAll()
         }
         loading = false
         refreshing = false
-        val response = result.getOrNull()
-        if (response == null || response.items.isEmpty()) {
-            val message = result.exceptionOrNull()?.message ?: "Nothing came back from ${api.name}"
-            if (rows.isEmpty()) error = message else snackbar.showSnackbar("Couldn't refresh — showing saved content")
+        val merged = fetched.flatMap { it.second }.sortedBy { rowPriority(it.name) }
+        if (merged.isEmpty()) {
+            if (rows.isEmpty()) error = "No extension returned content — check your connection or the sources"
+            else snackbar.showSnackbar("Couldn't refresh — showing saved content")
             return@LaunchedEffect
         }
-        val loaded = response.items.map { list ->
-            HomeCache.Row(list.name, list.list.map { Card.from(it) }, list.isHorizontalImages)
-        }.sortedBy { rowPriority(it.name) }
-        rows = loaded
-        HomeSession.rows[api.name] = loaded
-        withContext(Dispatchers.IO) { HomeCache.save(context, api.name, loaded) }
+        rows = merged
+        HomeSession.rows[providerName] = merged
+        withContext(Dispatchers.IO) { HomeCache.save(context, providerName, merged) }
     }
 
     val visibleRows = remember(rows, selectedType) {
@@ -317,9 +335,9 @@ fun HomeScreen(
                 }
 
                 when {
-                    provider == null && !extensionsReady -> item { SkeletonRow() }
+                    providers.isEmpty() && !extensionsReady -> item { SkeletonRow() }
 
-                    provider == null -> item {
+                    providers.isEmpty() -> item {
                         EmptyState(
                             icon = Icons.Filled.Extension,
                             title = "No extension yet",

@@ -67,6 +67,11 @@ object Store {
 
     // ----------------------------------------------------------- repositories
 
+    /** True once the bundled Hindi extensions have been installed. */
+    var hindiPreinstalled: Boolean
+        get() = sp.getBoolean("hindi_preinstalled", false)
+        set(value) = sp.edit().putBoolean("hindi_preinstalled", value).apply()
+
     /** Adds the built-in repositories once, so extensions are available on first launch. */
     fun ensureDefaultRepos(urls: List<String>) {
         if (sp.getBoolean("repos_seeded", false)) return
