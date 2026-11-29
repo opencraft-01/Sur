@@ -482,19 +482,35 @@ fun HomeScreen(
                     fontWeight = FontWeight.Black,
                     fontStyle = FontStyle.Italic,
                     letterSpacing = 0.5.sp,
-                    color = content,
-                    modifier = Modifier.weight(1f)
+                    color = content
                 )
-                FilledTonalButton(
-                    onClick = onOpenSwitcher,
-                    colors = ButtonDefaults.filledTonalButtonColors(containerColor = pillContainer, contentColor = pillContent),
-                    contentPadding = PaddingValues(horizontal = 12.dp),
-                    modifier = Modifier.height(36.dp).widthIn(max = 180.dp)
+                Spacer(Modifier.width(8.dp))
+                // fixed-size chip: no layout thrash while the sheet opens
+                androidx.compose.material3.Surface(
+                    shape = androidx.compose.foundation.shape.CircleShape,
+                    color = pillContainer,
+                    contentColor = pillContent,
+                    modifier = Modifier.height(30.dp).clickable { onOpenSwitcher() }
                 ) {
-                    Icon(Icons.Filled.Layers, contentDescription = null, modifier = Modifier.size(18.dp))
-                    Spacer(Modifier.width(6.dp))
-                    Text(providerName ?: "Source", maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.labelLarge)
+                    Row(
+                        Modifier.padding(horizontal = 10.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Icon(
+                            Icons.Filled.Layers,
+                            contentDescription = "All sources",
+                            modifier = Modifier.size(14.dp)
+                        )
+                        Spacer(Modifier.width(5.dp))
+                        Text(
+                            "All",
+                            maxLines = 1,
+                            style = MaterialTheme.typography.labelMedium,
+                            fontWeight = FontWeight.Bold
+                        )
+                    }
                 }
+                Spacer(Modifier.weight(1f))
                 IconButton(
                     onClick = onOpenSettings,
                     colors = IconButtonDefaults.iconButtonColors(contentColor = content)

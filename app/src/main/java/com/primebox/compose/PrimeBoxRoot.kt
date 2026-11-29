@@ -175,6 +175,10 @@ fun PrimeBoxRoot(
         val now = System.currentTimeMillis()
         if (now - Store.lastUpdateCheck < 24L * 60L * 60L * 1000L) return@LaunchedEffect
         Store.lastUpdateCheck = now
+        Updater.pendingInfo?.let {
+            updateInfo = it
+            return@LaunchedEffect
+        }
         val info = Updater.check() ?: return@LaunchedEffect
         if (info.versionCode <= Updater.currentCode()) return@LaunchedEffect
         if (Store.lastPromptedUpdate >= info.versionCode) return@LaunchedEffect
@@ -343,7 +347,6 @@ fun PrimeBoxRoot(
                     selectedIndex = navSelected,
                     onSelect = { selectTab(it) },
                     actions = listOf(
-                        QuickAction(Icons.Filled.SwapHoriz, "Source") { showSwitcher = true },
                         QuickAction(Icons.Filled.Refresh, "Refresh") { refreshKey++; selectTab(0) },
                         QuickAction(Icons.Filled.Extension, "Sources") { push(Route.Extensions) },
                         QuickAction(Icons.Filled.Brightness6, "Theme") { onThemeChange((themeMode + 1) % 3) },

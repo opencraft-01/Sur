@@ -432,7 +432,8 @@ private fun Header(text: String, icon: ImageVector? = null) {
         }
         Text(
             text,
-            style = MaterialTheme.typography.labelLarge,
+            style = MaterialTheme.typography.titleSmall,
+            fontWeight = androidx.compose.ui.text.font.FontWeight.Bold,
             color = MaterialTheme.colorScheme.primary
         )
     }

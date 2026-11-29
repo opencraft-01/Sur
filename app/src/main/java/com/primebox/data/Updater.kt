@@ -81,14 +81,160 @@ object Updater {
         }.onFailure { Log.w(TAG, "update check failed: ${it.message}") }.getOrNull()
     }
 
+    /** Where a downloaded update lives until it is installed. */
+    fun apkDir(context: Context): File = File(context.filesDir, "updates").apply { mkdirs() }
+
+    /** The APK already on disk for [code], if the user downloaded it earlier. */
+    fun existingApk(context: Context, code: Int): File? =
+        File(apkDir(context), "PrimeBox-$code.apk").takeIf { it.exists() && it.length() > 0 }
+
+    /** Any downloaded update still waiting to be installed. */
+    fun pendingApk(context: Context): File? =
+        apkDir(context).listFiles()?.filter { it.extension.equals("apk", true) && it.length() > 0 }
+            ?.maxByOrNull { it.lastModified() }
+
+    /** Keeps only [keep], so a device never accumulates old APKs. */
+    fun cleanup(context: Context, keep: File?) {
+        apkDir(context).listFiles()?.forEach { file ->
+            if (keep == null || file.absolutePath != keep.absolutePath) file.delete()
+        }
+    }
+
+    /** Removes every downloaded APK — called once the new version is running. */
+    fun purgeAll(context: Context) = cleanup(context, null)
+
+    private fun codeOf(file: File): Int =
+        Regex("PrimeBox-(\\d+)").find(file.name)?.groupValues?.getOrNull(1)?.toIntOrNull() ?: 0
+
+    /** Drops every APK that is not newer than the running build, then offers a pending one. */
+    fun restorePending(context: Context) {
+        apkDir(context).listFiles()?.forEach { file ->
+            if (codeOf(file) <= currentCode()) file.delete()
+        }
+        pendingApk(context)?.let { file ->
+            val code = codeOf(file)
+            if (code > currentCode()) {
+                state = State.Ready(file)
+                pendingInfo = Info(versionLabel(file), code, "", "")
+            } else {
+                file.delete()
+            }
+        }
+    }
+
+    /** The version the pending APK belongs to, so the sheet can name it. */
+    var pendingInfo: Info? = null
+        private set
+
+    private fun versionLabel(file: File): String = codeOf(file).toString()
+
+    // ---------------------------------------------------------------- live state
+
+    sealed interface State {
+        data object Idle : State
+        data class Downloading(val progress: Progress) : State
+        data class Ready(val file: File) : State
+        data class Failed(val reason: String) : State
+    }
+
+    /** Observable so the sheet and the notification always agree. */
+    var state: State by androidx.compose.runtime.mutableStateOf(State.Idle)
+        private set
+
+    private val updateScope = kotlinx.coroutines.CoroutineScope(
+        kotlinx.coroutines.SupervisorJob() + Dispatchers.IO
+    )
+
+    private const val CHANNEL_ID = "primebox_update"
+    private const val NOTIF_ID = 4711
+
+    private fun channel(context: Context) {
+        if (android.os.Build.VERSION.SDK_INT < android.os.Build.VERSION_CODES.O) return
+        val manager = context.getSystemService(android.app.NotificationManager::class.java) ?: return
+        if (manager.getNotificationChannel(CHANNEL_ID) == null) {
+            manager.createNotificationChannel(
+                android.app.NotificationChannel(
+                    CHANNEL_ID,
+                    "App updates",
+                    android.app.NotificationManager.IMPORTANCE_LOW
+                )
+            )
+        }
+    }
+
+    private fun notify(context: Context, title: String, text: String, ongoing: Boolean) {
+        runCatching {
+            channel(context)
+            val manager = context.getSystemService(android.app.NotificationManager::class.java) ?: return
+            val intent = context.packageManager.getLaunchIntentForPackage(context.packageName)
+            val pending = android.app.PendingIntent.getActivity(
+                context, 0, intent,
+                android.app.PendingIntent.FLAG_UPDATE_CURRENT or android.app.PendingIntent.FLAG_IMMUTABLE
+            )
+            val builder = if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.O) {
+                android.app.Notification.Builder(context, CHANNEL_ID)
+            } else {
+                @Suppress("DEPRECATION")
+                android.app.Notification.Builder(context)
+            }
+            builder.setSmallIcon(android.R.drawable.stat_sys_download)
+                .setContentTitle(title)
+                .setContentText(text)
+                .setOngoing(ongoing)
+                .setOnlyAlertOnce(true)
+                .setContentIntent(pending)
+            manager.notify(NOTIF_ID, builder.build())
+        }
+    }
+
+    fun clearNotification(context: Context) {
+        runCatching {
+            context.getSystemService(android.app.NotificationManager::class.java)?.cancel(NOTIF_ID)
+        }
+    }
+
+    /**
+     * Starts (or resumes) the update download in a scope that outlives the sheet,
+     * so closing the popup never cancels it.
+     */
+    fun startDownload(context: Context, info: Info) {
+        if (state is State.Downloading) return
+        existingApk(context, info.versionCode)?.let {
+            state = State.Ready(it)
+            return
+        }
+        state = State.Downloading(Progress(0, 0, 0, 0))
+        updateScope.launch {
+            val file = download(context, info) { progress ->
+                state = State.Downloading(progress)
+                if (progress.percent % 10 == 0) {
+                    notify(
+                        context,
+                        "Downloading PrimeBox ${info.versionName}",
+                        "${progress.percent}%  •  ${progress.bytesPerSecond / 1024 / 1024} MB/s",
+                        ongoing = true
+                    )
+                }
+            }
+            if (file != null) {
+                state = State.Ready(file)
+                notify(context, "PrimeBox ${info.versionName} ready", "Tap to install the update", ongoing = false)
+            } else {
+                state = State.Failed("Download failed — check your connection")
+                clearNotification(context)
+            }
+        }
+    }
+
     suspend fun download(
         context: Context,
         info: Info,
         onProgress: (Progress) -> Unit
     ): File? = withContext(Dispatchers.IO) {
         runCatching {
-            val dir = File(context.cacheDir, "updates").apply { mkdirs() }
-            dir.listFiles()?.forEach { it.delete() }
+            val dir = apkDir(context)
+            // only ever keep the APK for the version being downloaded
+            dir.listFiles()?.forEach { if (it.name != "PrimeBox-${info.versionCode}.apk") it.delete() }
             val target = File(dir, "PrimeBox-${info.versionCode}.apk")
             val request = Request.Builder().url(info.apkUrl).header("User-Agent", "PrimeBox").build()
             client.newCall(request).execute().use { response ->

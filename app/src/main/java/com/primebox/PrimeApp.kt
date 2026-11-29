@@ -40,6 +40,7 @@ class PrimeApp : Application(), ImageLoaderFactory {
 
         Downloader.init(this)
 
+        runCatching { com.primebox.data.Updater.restorePending(this) }
         runCatching { Store.ensureDefaultRepos(ExtensionManager.PRESETS.map { it.url }) }
         Thread {
             runCatching { ExtensionManager.loadAll(this) }
