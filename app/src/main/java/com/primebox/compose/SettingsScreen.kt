@@ -14,6 +14,21 @@ import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material.icons.filled.Source
+import androidx.compose.material.icons.filled.Palette
+import androidx.compose.material.icons.filled.Storage
+import androidx.compose.material.icons.filled.CloudDownload
+import androidx.compose.material.icons.filled.Verified
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.material.icons.Icons
@@ -152,7 +167,56 @@ private fun SettingsScreenContent(
             ),
             verticalArrangement = Arrangement.spacedBy(4.dp)
         ) {
-            item { Header("Sources") }
+            item {
+                val heroGlass = rememberGlassState()
+                val heroTouch = rememberGlassTouch()
+                FlowPopIn(0) {
+                    Row(
+                        Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 16.dp, vertical = 8.dp)
+                            .liquidTouch(heroTouch, pressedScale = 1.03f)
+                            .glassSurface(
+                                state = heroGlass,
+                                shape = RoundedCornerShape(28.dp),
+                                fallback = MaterialTheme.colorScheme.surfaceContainer,
+                                tint = MaterialTheme.colorScheme.surface,
+                                rim = MaterialTheme.colorScheme.outlineVariant
+                            )
+                            .clip(RoundedCornerShape(28.dp))
+                            .padding(18.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Box(
+                            Modifier
+                                .size(52.dp)
+                                .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.16f), flowArtistShape()),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Icon(
+                                Icons.Filled.Settings,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.primary,
+                                modifier = Modifier.size(26.dp)
+                            )
+                        }
+                        Spacer(Modifier.width(14.dp))
+                        Column(Modifier.weight(1f)) {
+                            Text(
+                                "PrimeBox",
+                                style = MaterialTheme.typography.titleLarge,
+                                color = MaterialTheme.colorScheme.onSurface
+                            )
+                            Text(
+                                "Version ${BuildConfig.VERSION_NAME}  •  build ${BuildConfig.VERSION_CODE}",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                    }
+                }
+            }
+            item { Header("Sources", Icons.Filled.Source) }
             item {
                 SettingsGroup {
                     ListItem(
@@ -166,7 +230,7 @@ private fun SettingsScreenContent(
                 }
             }
 
-            item { Header("Appearance") }
+            item { Header("Appearance", Icons.Filled.Palette) }
             item {
                 SettingsGroup {
                     val options = listOf("System" to 0, "Light" to 1, "Dark" to 2)
@@ -228,7 +292,7 @@ private fun SettingsScreenContent(
                 }
             }
 
-            item { Header("Data") }
+            item { Header("Data", Icons.Filled.Storage) }
             item {
                 SettingsGroup {
                     ListItem(
@@ -275,7 +339,7 @@ private fun SettingsScreenContent(
                 }
             }
 
-            item { Header("Updates") }
+            item { Header("Updates", Icons.Filled.CloudDownload) }
             item {
                 SettingsGroup {
                     ListItem(
@@ -302,7 +366,7 @@ private fun SettingsScreenContent(
                 }
             }
 
-            item { Header("About") }
+            item { Header("About", Icons.Filled.Verified) }
             item {
                 SettingsGroup {
                     ListItem(
@@ -319,24 +383,57 @@ private fun SettingsScreenContent(
     }
 }
 
-/** Rounded Material 3 container that groups related settings rows. */
+/** Glass card that groups related settings rows, with a liquid press and a pop-in. */
 @Composable
 private fun SettingsGroup(content: @Composable () -> Unit) {
-    Surface(
-        shape = MaterialTheme.shapes.extraLarge,
-        color = MaterialTheme.colorScheme.surfaceContainer,
-        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp)
-    ) {
-        Column(Modifier.padding(vertical = 4.dp)) { content() }
+    val glass = rememberGlassState()
+    val touch = rememberGlassTouch()
+    val shape = RoundedCornerShape(28.dp)
+    FlowPopIn(0) {
+        Column(
+            Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp)
+                .liquidTouch(touch, pressedScale = 1.015f)
+                .glassSurface(
+                    state = glass,
+                    shape = shape,
+                    fallback = MaterialTheme.colorScheme.surfaceContainer,
+                    tint = MaterialTheme.colorScheme.surface,
+                    rim = MaterialTheme.colorScheme.outlineVariant
+                )
+                .clip(shape)
+                .padding(vertical = 6.dp)
+        ) { content() }
     }
 }
 
 @Composable
-private fun Header(text: String) {
-    Text(
-        text,
-        style = MaterialTheme.typography.labelLarge,
-        color = MaterialTheme.colorScheme.primary,
-        modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 16.dp, bottom = 4.dp)
-    )
+private fun Header(text: String, icon: ImageVector? = null) {
+    Row(
+        Modifier.padding(start = 22.dp, end = 22.dp, top = 18.dp, bottom = 6.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        if (icon != null) {
+            Box(
+                Modifier
+                    .size(22.dp)
+                    .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.16f), flowActionShape()),
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(
+                    icon,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.size(13.dp)
+                )
+            }
+            Spacer(Modifier.width(8.dp))
+        }
+        Text(
+            text,
+            style = MaterialTheme.typography.labelLarge,
+            color = MaterialTheme.colorScheme.primary
+        )
+    }
 }
