@@ -21,6 +21,17 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
+import androidx.compose.foundation.text.selection.SelectionContainer
+import androidx.compose.material.icons.filled.ContentCopy
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.ui.platform.LocalClipboardManager
+import androidx.compose.ui.text.AnnotatedString
+import kotlinx.coroutines.launch
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.width
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
@@ -39,6 +50,14 @@ import com.primebox.data.DevLog
 fun LogScreen(onBack: () -> Unit) {
     val state = rememberLazyListState()
     val lines = DevLog.lines
+    val clipboard = LocalClipboardManager.current
+    val scope = rememberCoroutineScope()
+    val snackbar = remember { SnackbarHostState() }
+
+    fun copyAll() {
+        clipboard.setText(AnnotatedString(DevLog.dump()))
+        scope.launch { snackbar.showSnackbar("Log copied") }
+    }
 
     // follow the tail while new lines arrive
     LaunchedEffect(lines.size) {
@@ -47,6 +66,7 @@ fun LogScreen(onBack: () -> Unit) {
 
     Scaffold(
         containerColor = MaterialTheme.colorScheme.background,
+        snackbarHost = { SnackbarHost(snackbar) },
         topBar = {
             TopAppBar(
                 title = { Text("Developer log") },
@@ -56,6 +76,9 @@ fun LogScreen(onBack: () -> Unit) {
                     }
                 },
                 actions = {
+                    IconButton(onClick = { copyAll() }) {
+                        Icon(Icons.Filled.ContentCopy, contentDescription = "Copy log")
+                    }
                     IconButton(onClick = { DevLog.clear() }) {
                         Icon(Icons.Filled.DeleteSweep, contentDescription = "Clear log")
                     }
@@ -76,7 +99,14 @@ fun LogScreen(onBack: () -> Unit) {
                     style = MaterialTheme.typography.labelMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
-                FilledTonalButton(onClick = { DevLog.clear() }) { Text("Clear") }
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    FilledTonalButton(onClick = { copyAll() }) {
+                        Icon(Icons.Filled.ContentCopy, contentDescription = null)
+                        Spacer(Modifier.width(6.dp))
+                        Text("Copy")
+                    }
+                    FilledTonalButton(onClick = { DevLog.clear() }) { Text("Clear") }
+                }
             }
             LazyColumn(
                 state = state,
@@ -87,6 +117,7 @@ fun LogScreen(onBack: () -> Unit) {
                 contentPadding = PaddingValues(10.dp)
             ) {
                 itemsIndexed(lines) { _, line ->
+                    SelectionContainer {
                     Text(
                         line,
                         style = MaterialTheme.typography.bodySmall,
@@ -99,6 +130,7 @@ fun LogScreen(onBack: () -> Unit) {
                             else -> MaterialTheme.colorScheme.onSurface
                         }
                     )
+                    }
                 }
             }
         }
