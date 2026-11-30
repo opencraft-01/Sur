@@ -248,8 +248,6 @@ object ExtensionManager {
         }
     }
 
-     */
-
     private fun loadFrom(context: Context, original: File, dexFile: File, isLocal: Boolean) {
         val loader = PathClassLoader(dexFile.absolutePath, context.classLoader)
         val manifestText = loader.getResourceAsStream("manifest.json")
