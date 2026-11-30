@@ -92,6 +92,12 @@ android {
 }
 
 dependencies {
+    // extensions are compiled with a newer Kotlin than AGP's bundled 2.2.0; the runtime
+    // stdlib must be at least as new or plugin metadata fails with
+    // "Built-in class kotlin.Any is not found"
+    implementation("org.jetbrains.kotlin:kotlin-stdlib:2.4.21")
+    implementation("org.jetbrains.kotlin:kotlin-reflect:2.4.21")
+
     implementation(project(":library"))
 
     implementation("androidx.core:core-ktx:1.13.1")
@@ -129,4 +135,12 @@ dependencies {
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.9.0")
 
     coreLibraryDesugaring("com.android.tools:desugar_jdk_libs:2.1.5")
+}
+
+configurations.all {
+    resolutionStrategy {
+        force("org.jetbrains.kotlin:kotlin-stdlib:2.4.21")
+        force("org.jetbrains.kotlin:kotlin-reflect:2.4.21")
+        force("org.jetbrains.kotlin:kotlin-stdlib-jdk8:2.4.21")
+    }
 }
