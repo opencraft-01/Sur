@@ -27,6 +27,8 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.material3.toShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -182,112 +184,127 @@ fun MultiSourceSheet(
         MultiSource.resolve(title, currentProvider)
     }
 
+    val total = MultiSource.hits.size
+    val done = MultiSource.hits.count { it.status >= 2 }
+    val found = MultiSource.hits.count { it.status == 2 }
+    val running = MultiSource.running
+
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = state,
-        containerColor = MaterialTheme.colorScheme.surfaceContainerLow
+        containerColor = glassSheetColor(MaterialTheme.colorScheme.surfaceContainerLow)
     ) {
+        GlassWindowBlur()
         Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Box(
-                    Modifier
-                        .size(40.dp)
-                        .clip(MaterialShapes.Cookie9Sided.toShape())
-                        .background(MaterialTheme.colorScheme.primaryContainer),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Icon(Icons.Filled.PlayArrow, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
-                }
-                Spacer(Modifier.width(12.dp))
-                Column(Modifier.weight(1f)) {
-                    Text("Sources across extensions", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-                    Text(
-                        title,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                }
-            }
-            Spacer(Modifier.height(12.dp))
+            SourceHeader(
+                title = "All sources",
+                subtitle = title,
+                status = when {
+                    total == 0 && running -> "Preparing\u2026"
+                    running -> "Checked $done of $total extensions  \u2022  $found with links"
+                    found == 0 -> "No extension had this title"
+                    else -> "$found of $total extensions have it"
+                },
+                loading = running,
+                progress = if (total > 0) done.toFloat() / total else null
+            )
+            Spacer(Modifier.height(14.dp))
 
             val sorted = MultiSource.hits.sortedWith(
-                compareByDescending<MultiSource.Hit> { it.status == 2 }.thenByDescending { it.links.size }
+                compareByDescending<MultiSource.Hit> { it.status == 2 }
+                    .thenByDescending { it.links.size }
+                    .thenBy { it.status == 3 }
             )
 
             LazyColumn(
-                Modifier.fillMaxWidth().heightIn(max = 420.dp),
-                verticalArrangement = Arrangement.spacedBy(6.dp)
+                Modifier.fillMaxWidth().heightIn(max = 460.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
+                if (total == 0 && running) {
+                    item(key = "skeleton") { SourceSkeletonRows(3) }
+                }
                 items(sorted, key = { it.provider.name }) { hit ->
                     val icon = remember(hit.provider) { ExtensionManager.iconFor(hit.provider) }
-                    Column(
-                        Modifier
-                            .fillMaxWidth()
-                            .clip(RoundedCornerShape(18.dp))
-                            .background(MaterialTheme.colorScheme.surfaceContainerHigh)
-                            .padding(12.dp)
+                    Surface(
+                        shape = MaterialTheme.shapes.extraLarge,
+                        color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                        modifier = Modifier.fillMaxWidth().animateItem()
                     ) {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            if (!icon.isNullOrBlank()) {
-                                coil.compose.AsyncImage(
-                                    model = icon,
-                                    contentDescription = null,
-                                    modifier = Modifier.size(26.dp).clip(MaterialTheme.shapes.small)
-                                )
-                            } else {
-                                Box(
-                                    Modifier.size(26.dp).clip(MaterialTheme.shapes.small)
-                                        .background(MaterialTheme.colorScheme.surfaceContainerHighest),
-                                    contentAlignment = Alignment.Center
-                                ) { Text(hit.provider.name.take(1)) }
+                        Column(Modifier.padding(12.dp)) {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                if (!icon.isNullOrBlank()) {
+                                    coil.compose.AsyncImage(
+                                        model = icon,
+                                        contentDescription = null,
+                                        modifier = Modifier.size(36.dp).clip(RoundedCornerShape(12.dp))
+                                    )
+                                } else {
+                                    Box(
+                                        Modifier.size(36.dp).clip(RoundedCornerShape(12.dp))
+                                            .background(MaterialTheme.colorScheme.secondaryContainer),
+                                        contentAlignment = Alignment.Center
+                                    ) {
+                                        Text(
+                                            hit.provider.name.take(1).uppercase(),
+                                            style = MaterialTheme.typography.titleSmall,
+                                            color = MaterialTheme.colorScheme.onSecondaryContainer
+                                        )
+                                    }
+                                }
+                                Spacer(Modifier.width(12.dp))
+                                Column(Modifier.weight(1f)) {
+                                    Text(
+                                        hit.provider.name,
+                                        style = MaterialTheme.typography.titleMedium,
+                                        fontWeight = FontWeight.SemiBold,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                    when (hit.status) {
+                                        0 -> Text("Waiting", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                        1 -> Text("Searching\u2026", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.primary)
+                                        3 -> Text(
+                                            hit.note,
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = MaterialTheme.colorScheme.error,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                        else -> Text(
+                                            "${hit.links.size} links",
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                                        )
+                                    }
+                                }
+                                when (hit.status) {
+                                    0, 1 -> SpinningBadge(
+                                        Icons.Filled.PlayArrow, BadgeShape.Cookie6,
+                                        if (hit.status == 1) Tone.Primary else Tone.Secondary,
+                                        spin = hit.status == 1, size = 32.dp, iconSize = 16.dp
+                                    )
+                                    2 -> ShapedIcon(Icons.Filled.Check, BadgeShape.Cookie9, Tone.Primary, size = 32.dp, iconSize = 18.dp)
+                                    else -> ShapedIcon(Icons.Filled.Close, BadgeShape.Pentagon, Tone.Error, size = 32.dp, iconSize = 18.dp)
+                                }
                             }
-                            Spacer(Modifier.width(10.dp))
-                            Text(
-                                hit.provider.name,
-                                style = MaterialTheme.typography.titleSmall,
-                                fontWeight = FontWeight.SemiBold,
-                                modifier = Modifier.weight(1f),
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
-                            when (hit.status) {
-                                0, 1 -> CircularProgressIndicator(Modifier.size(16.dp), strokeWidth = 2.dp)
-                                2 -> Text("${hit.links.size} links", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
-                                else -> Text(hit.note, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.error)
-                            }
-                        }
-                        hit.links.forEach { link ->
-                            Row(
-                                Modifier
-                                    .fillMaxWidth()
-                                    .padding(top = 8.dp)
-                                    .clip(RoundedCornerShape(12.dp))
-                                    .clickable { onPlay(link, title) }
-                                    .padding(horizontal = 8.dp, vertical = 6.dp),
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                Text(
-                                    "${link.quality}p",
-                                    style = MaterialTheme.typography.labelMedium,
-                                    fontWeight = FontWeight.Bold
-                                )
-                                Spacer(Modifier.width(10.dp))
-                                Text(
-                                    "${link.type.name}  •  ${link.name}",
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                    modifier = Modifier.weight(1f)
-                                )
-                                Icon(
-                                    Icons.Filled.PlayArrow,
-                                    contentDescription = "Play",
-                                    tint = MaterialTheme.colorScheme.primary,
-                                    modifier = Modifier.size(18.dp)
-                                )
+                            if (hit.links.isNotEmpty()) {
+                                Spacer(Modifier.height(10.dp))
+                                Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                    hit.links.forEachIndexed { i, link ->
+                                        SourceRow(
+                                            title = link.name,
+                                            supporting = link.type.name,
+                                            quality = link.quality,
+                                            index = i,
+                                            count = hit.links.size,
+                                            onPlay = { onPlay(link, title) },
+                                            compact = true
+                                        )
+                                    }
+                                }
+                            } else if (hit.status < 2) {
+                                Spacer(Modifier.height(10.dp))
+                                Box(Modifier.fillMaxWidth().height(10.dp).skeleton(RoundedCornerShape(5.dp)))
                             }
                         }
                     }

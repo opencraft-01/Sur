@@ -9,7 +9,9 @@ data class Card(
     val poster: String?,
     val type: String?,
     val quality: String?,
-    val api: String?
+    val api: String?,
+    /** Language of the source extension (e.g. "hi", "multi"); shown as a badge on the poster. */
+    val lang: String? = null
 ) {
     companion object {
         fun from(item: SearchResponse): Card = Card(
@@ -18,7 +20,10 @@ data class Card(
             poster = item.posterUrl,
             type = item.type?.name,
             quality = item.quality?.name,
-            api = item.apiName
+            api = item.apiName,
+            lang = runCatching {
+                com.primebox.ext.ExtensionManager.providers().firstOrNull { it.name == item.apiName }?.lang
+            }.getOrNull()
         )
     }
 }

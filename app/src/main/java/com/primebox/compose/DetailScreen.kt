@@ -4,6 +4,13 @@ package com.primebox.compose
 
 import androidx.compose.foundation.shape.CircleShape
 import android.content.Intent
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.material.icons.filled.Description
+import androidx.compose.material.icons.filled.Groups
+import androidx.compose.material.icons.filled.VideoLibrary
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.ExperimentalSharedTransitionApi
 import androidx.compose.animation.animateContentSize
 import androidx.compose.foundation.background
@@ -126,6 +133,11 @@ fun DetailScreen(
 
     var selectedEpisode by remember { mutableStateOf<Episode?>(null) }
     var sourcesFor by remember { mutableStateOf<String?>(null) } // the episode / movie the sheet is about
+    var settled by remember { mutableStateOf(false) }
+    androidx.compose.runtime.LaunchedEffect(Unit) {
+        kotlinx.coroutines.delay(300)
+        settled = true
+    }
     var showSources by remember { mutableStateOf(false) }
     var showAllSources by remember { mutableStateOf(false) }
     var links by remember { mutableStateOf<List<ExtractorLink>>(emptyList()) }
@@ -366,6 +378,7 @@ fun DetailScreen(
                         Text(
                             displayTitle,
                             style = MaterialTheme.typography.headlineMedium,
+                            fontWeight = FontWeight.Bold,
                             maxLines = 3,
                             overflow = TextOverflow.Ellipsis
                         )
@@ -375,7 +388,23 @@ fun DetailScreen(
                             loaded?.duration?.takeIf { it > 0 }?.let { "$it min" }
                         ).joinToString("  •  ")
                         if (meta.isNotBlank()) {
-                            Text(meta, style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            Row(Modifier.padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                meta.split("  \u2022  ").forEachIndexed { i, part ->
+                                    Surface(
+                                        shape = CircleShape,
+                                        color = if (i == 0) MaterialTheme.colorScheme.primaryContainer
+                                        else MaterialTheme.colorScheme.secondaryContainer
+                                    ) {
+                                        Text(
+                                            part,
+                                            style = MaterialTheme.typography.labelLarge,
+                                            color = if (i == 0) MaterialTheme.colorScheme.onPrimaryContainer
+                                            else MaterialTheme.colorScheme.onSecondaryContainer,
+                                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 5.dp)
+                                        )
+                                    }
+                                }
+                            }
                         }
                     }
                 }
@@ -397,7 +426,7 @@ fun DetailScreen(
                 }
             }
 
-            if (loaded != null) {
+            if (loaded != null && settled) {
                 // ---- actions ----
                 item {
                     FlowActionButtonGroup(
@@ -424,25 +453,45 @@ fun DetailScreen(
                                 context.startActivity(Intent.createChooser(send, "Share"))
                             }
                         ),
-                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp)
+                        modifier = Modifier.riseIn(0, 20.dp).padding(horizontal = 16.dp, vertical = 12.dp)
                     )
                 }
 
                 // ---- tags + plot ----
                 loaded.tags?.takeIf { it.isNotEmpty() }?.let { tags ->
                     item {
-                        Text(
-                            tags.take(5).joinToString("  •  "),
-                            style = MaterialTheme.typography.labelMedium,
-                            color = MaterialTheme.colorScheme.primary,
-                            modifier = Modifier.padding(horizontal = 16.dp)
-                        )
+                        androidx.compose.foundation.lazy.LazyRow(
+                            Modifier.riseIn(1, 20.dp),
+                            contentPadding = PaddingValues(horizontal = 16.dp),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            items(tags.take(8)) { tag ->
+                                Surface(
+                                    shape = CircleShape,
+                                    color = MaterialTheme.colorScheme.tertiaryContainer
+                                ) {
+                                    Text(
+                                        tag,
+                                        style = MaterialTheme.typography.labelLarge,
+                                        color = MaterialTheme.colorScheme.onTertiaryContainer,
+                                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)
+                                    )
+                                }
+                            }
+                        }
                     }
                 }
                 val plot = loaded.plot
                 if (!plot.isNullOrBlank()) {
                     item {
-                        Column(Modifier.padding(horizontal = 16.dp, vertical = 8.dp).animateContentSize()) {
+                        Surface(
+                            shape = MaterialTheme.shapes.extraLarge,
+                            color = MaterialTheme.colorScheme.surfaceContainer,
+                            modifier = Modifier.riseIn(2, 20.dp).padding(horizontal = 16.dp, vertical = 8.dp).fillMaxWidth()
+                        ) {
+                        Column(Modifier.padding(16.dp).animateContentSize()) {
+                            DetailSection("Storyline", Icons.Filled.Description, BadgeShape.Cookie9, Tone.Primary)
+                            Spacer(Modifier.height(10.dp))
                             Text(
                                 plot,
                                 style = MaterialTheme.typography.bodyMedium,
@@ -451,6 +500,7 @@ fun DetailScreen(
                                 overflow = TextOverflow.Ellipsis
                             )
                             TextButton(onClick = { expanded = !expanded }) { Text(if (expanded) "Show less" else "Show more") }
+                        }
                         }
                     }
                 }
@@ -461,15 +511,16 @@ fun DetailScreen(
                 if (castList.isNotEmpty()) {
                     item {
                         Column {
-                            SectionHeader("Cast")
+                            DetailSection("Cast", Icons.Filled.Groups, BadgeShape.Clover4, Tone.Tertiary, Modifier.padding(horizontal = 16.dp, vertical = 8.dp))
                             androidx.compose.foundation.lazy.LazyRow(
                                 contentPadding = PaddingValues(horizontal = 16.dp),
                                 horizontalArrangement = Arrangement.spacedBy(12.dp)
                             ) {
-                                items(castList) { castEntry ->
+                                itemsIndexed(castList) { castIndex, castEntry ->
                                     val actor = castEntry.actor
+                                    val actorShape = CastShapes[castIndex % CastShapes.size].asShape()
                                     Column(
-                                        Modifier.width(92.dp),
+                                        Modifier.width(96.dp),
                                         horizontalAlignment = Alignment.CenterHorizontally
                                     ) {
                                         if (!actor.image.isNullOrBlank()) {
@@ -478,15 +529,15 @@ fun DetailScreen(
                                                 contentDescription = actor.name,
                                                 contentScale = androidx.compose.ui.layout.ContentScale.Crop,
                                                 modifier = Modifier
-                                                    .size(80.dp)
-                                                    .clip(androidx.compose.foundation.shape.CircleShape)
+                                                    .size(88.dp)
+                                                    .clip(actorShape)
                                             )
                                         } else {
                                             Box(
                                                 Modifier
-                                                    .size(80.dp)
-                                                    .clip(androidx.compose.foundation.shape.CircleShape)
-                                                    .background(MaterialTheme.colorScheme.surfaceContainerHigh),
+                                                    .size(88.dp)
+                                                    .clip(actorShape)
+                                                    .background(MaterialTheme.colorScheme.secondaryContainer),
                                                 contentAlignment = Alignment.Center
                                             ) {
                                                 Text(
@@ -524,7 +575,7 @@ fun DetailScreen(
                 if (episodes.isNotEmpty()) {
                     item {
                         Column {
-                            SectionHeader("Episodes (${shownEpisodes.size})")
+                            DetailSection("Episodes", Icons.Filled.VideoLibrary, BadgeShape.Cookie6, Tone.Secondary, Modifier.padding(horizontal = 16.dp, vertical = 8.dp), count = shownEpisodes.size)
                             if (dubOptions.size > 1 || seasons.size > 1) {
                                 LazyRow(
                                     contentPadding = PaddingValues(horizontal = 16.dp),
@@ -559,10 +610,10 @@ fun DetailScreen(
                             append(episode.name?.takeIf { it.isNotBlank() } ?: "Episode ${episode.episode ?: index + 1}")
                         }
                         Surface(
-                            shape = MaterialTheme.shapes.large,
+                            shape = segmentShape(index, shownEpisodes.size, outer = 24.dp, inner = 6.dp),
                             color = if (selectedEpisode == episode) MaterialTheme.colorScheme.secondaryContainer
-                            else MaterialTheme.colorScheme.surfaceContainerLow,
-                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 3.dp)
+                            else MaterialTheme.colorScheme.surfaceContainer,
+                            modifier = Modifier.padding(horizontal = 16.dp, vertical = 1.dp)
                         ) {
                         ListItem(
                             headlineContent = { Text(label, maxLines = 1, overflow = TextOverflow.Ellipsis) },
@@ -579,8 +630,27 @@ fun DetailScreen(
                                         showTitleFallback = false
                                     )
                                 }
-                            } else null,
-                            trailingContent = { Icon(Icons.Filled.PlayArrow, contentDescription = "Sources") },
+                            } else {
+                                {
+                                    Box(
+                                        Modifier.size(44.dp).background(
+                                            MaterialTheme.colorScheme.primaryContainer,
+                                            CastShapes[index % 3 + 1].asShape()
+                                        ),
+                                        contentAlignment = Alignment.Center
+                                    ) {
+                                        Text(
+                                            (episode.episode ?: (index + 1)).toString(),
+                                            style = MaterialTheme.typography.labelLarge,
+                                            fontWeight = FontWeight.Bold,
+                                            color = MaterialTheme.colorScheme.onPrimaryContainer
+                                        )
+                                    }
+                                }
+                            },
+                            trailingContent = {
+                                Icon(Icons.Filled.PlayArrow, contentDescription = "Sources", tint = MaterialTheme.colorScheme.primary)
+                            },
                             colors = ListItemDefaults.colors(containerColor = Color.Transparent),
                             modifier = Modifier.clickable {
                                 selectedEpisode = episode
@@ -630,61 +700,95 @@ fun DetailScreen(
             autoPlay = false
         }, containerColor = glassSheetColor(MaterialTheme.colorScheme.surfaceContainerLow)) {
             GlassWindowBlur()
-            Column(Modifier.padding(bottom = 24.dp)) {
-                Text(
-                    "Sources",
-                    style = MaterialTheme.typography.titleLarge,
-                    modifier = Modifier.padding(horizontal = 24.dp)
-                )
-                Text(
-                    selectedEpisode?.takeIf { loaded !is MovieLoadResponse }?.let { it.name ?: "Episode ${it.episode ?: ""}" }
+            Column(Modifier.padding(horizontal = 16.dp).padding(bottom = 24.dp)) {
+                SourceHeader(
+                    title = "Sources",
+                    subtitle = selectedEpisode?.takeIf { loaded !is MovieLoadResponse }?.let { it.name ?: "Episode ${it.episode ?: ""}" }
                         ?: displayTitle,
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.padding(horizontal = 24.dp, vertical = 4.dp)
+                    status = when {
+                        linksLoading && links.isEmpty() -> "Finding sources\u2026"
+                        linksLoading -> "Found ${links.size} so far\u2026"
+                        links.isEmpty() -> "No sources yet"
+                        else -> "${links.size} sources ready"
+                    },
+                    loading = linksLoading
                 )
-                if (linksLoading) WavyProgress(null, Modifier.padding(horizontal = 24.dp, vertical = 12.dp))
+                Spacer(Modifier.height(14.dp))
+                AnimatedVisibility(
+                    visible = linksLoading && links.isEmpty(),
+                    enter = androidx.compose.animation.fadeIn(),
+                    exit = androidx.compose.animation.fadeOut()
+                ) { SourceSkeletonRows(3) }
                 if (linksError != null && !linksLoading) {
-                    Column(Modifier.padding(horizontal = 24.dp, vertical = 8.dp)) {
-                        Text(linksError.orEmpty(), style = MaterialTheme.typography.bodyMedium)
-                        TextButton(onClick = { sourcesFor?.let { fetchLinks(it, force = true) } }) { Text("Try again") }
+                    Surface(
+                        shape = MaterialTheme.shapes.extraLarge,
+                        color = MaterialTheme.colorScheme.errorContainer,
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Column(Modifier.padding(16.dp)) {
+                            Text(
+                                linksError.orEmpty(),
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.onErrorContainer
+                            )
+                            TextButton(onClick = { sourcesFor?.let { fetchLinks(it, force = true) } }) { Text("Try again") }
+                        }
                     }
                 }
-                links.forEach { link ->
-                    Surface(
-                        shape = MaterialTheme.shapes.large,
-                        color = MaterialTheme.colorScheme.surfaceContainerHigh,
-                        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp)
-                    ) {
-                    ListItem(
-                        headlineContent = { Text(link.name) },
-                        supportingContent = {
-                            Text(
-                                listOfNotNull(
-                                    provider?.name,
-                                    "${link.quality}p",
-                                    link.type.name
-                                ).joinToString("  •  ")
-                            )
-                        },
-                        trailingContent = {
-                            Row {
-                                IconButton(onClick = { requestDownload(link) }) {
-                                    Icon(Icons.Filled.Download, contentDescription = "Download")
-                                }
-                                FilledTonalIconButton(onClick = { playLink(link) }) {
-                                    Icon(Icons.Filled.PlayArrow, contentDescription = "Play")
-                                }
-                            }
-                        },
-                        colors = ListItemDefaults.colors(containerColor = Color.Transparent),
-                        modifier = Modifier.clickable { playLink(link) }
-                    )
+                Column(
+                    Modifier.heightIn(max = 460.dp).verticalScroll(androidx.compose.foundation.rememberScrollState()),
+                    verticalArrangement = Arrangement.spacedBy(2.dp)
+                ) {
+                    links.forEachIndexed { i, link ->
+                        SourceRow(
+                            title = link.name,
+                            supporting = listOfNotNull(provider?.name, link.type.name).joinToString("  \u2022  "),
+                            quality = link.quality,
+                            index = i,
+                            count = links.size,
+                            onPlay = { playLink(link) },
+                            onDownload = { requestDownload(link) },
+                            modifier = Modifier.riseIn(i, 16.dp)
+                        )
                     }
                 }
             }
+        }
+    }
+}
+
+
+/** Shapes used for cast photos; every actor gets the next one so a row reads as a playful set. */
+private val CastShapes = listOf(
+    BadgeShape.Cookie9, BadgeShape.Clover4, BadgeShape.Pentagon, BadgeShape.Sunny,
+    BadgeShape.Flower, BadgeShape.SoftBurst, BadgeShape.Cookie6, BadgeShape.Cookie12
+)
+
+/** A section title for the detail page: a small Material 3 shape with its icon, a bold title, an optional count. */
+@Composable
+private fun DetailSection(
+    title: String,
+    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    shape: BadgeShape,
+    tone: Tone,
+    modifier: Modifier = Modifier,
+    count: Int? = null
+) {
+    Row(modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+        ShapedIcon(icon, shape, tone, size = 34.dp, iconSize = 19.dp)
+        Spacer(Modifier.width(12.dp))
+        Text(title, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+        if (count != null) {
+            Spacer(Modifier.width(10.dp))
+            Text(
+                "$count",
+                style = MaterialTheme.typography.labelLarge,
+                color = MaterialTheme.colorScheme.onSecondaryContainer,
+                modifier = Modifier
+                    .clip(CircleShape)
+                    .background(MaterialTheme.colorScheme.secondaryContainer)
+                    .padding(horizontal = 10.dp, vertical = 3.dp)
+            )
         }
     }
 }

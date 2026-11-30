@@ -41,6 +41,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.sp
@@ -341,7 +342,21 @@ fun HomeScreen(
                     showSkeleton -> item(key = "skeleton") {
                         HomeSkeleton(Modifier.animateItem(fadeInSpec = tween(240), placementSpec = null, fadeOutSpec = tween(320)))
                     }
-                    else -> item(key = "bar-space") { Spacer(Modifier.height(150.dp)) }
+                    else -> item(key = "bar-space") { Spacer(Modifier.height(110.dp)) }
+                }
+
+                // the type filter (All / Movie / TvSeries ...) sits right under the hero, not in the top bar
+                if (!showSkeleton && providers.isNotEmpty()) {
+                    item(key = "filters") {
+                        FilterCapsule(
+                            api = provider,
+                            rows = rows,
+                            selected = selectedType,
+                            onSelect = { selectedType = it },
+                            overImage = false,
+                            modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 4.dp)
+                        )
+                    }
                 }
 
                 when {
@@ -397,7 +412,7 @@ fun HomeScreen(
                         }
 
                         itemsIndexed(visibleRows) { index, row ->
-                            Column {
+                            Column(Modifier.animateItem()) {
                                 SectionHeader(
                                     if (index == top10Index) "Top 10 • ${row.name}" else row.name,
                                     onSeeAll = { sheetRow = row }
@@ -407,7 +422,11 @@ fun HomeScreen(
                                     horizontalArrangement = Arrangement.spacedBy(if (index == top10Index) 4.dp else 10.dp)
                                 ) {
                                     if (index == top10Index && !row.horizontal) {
-                                        itemsIndexed(row.items.take(10)) { rank, card ->
+                                        val ranked = row.items
+                                            .filter { it.type.equals("Movie", true) }
+                                            .ifEmpty { row.items }
+                                            .take(10)
+                                        itemsIndexed(ranked) { rank, card ->
                                             val key = "${row.name}|${card.url}"
                                             Top10Card(rank + 1, card, ctx, key) { onOpenDetail(card, key) }
                                         }
@@ -450,54 +469,53 @@ fun HomeScreen(
             animationSpec = tween(250), label = "pillContent"
         )
 
+        // fully transparent bar: only its controls (each on its own Material 3 shape) float above the page
         Column(
             Modifier
                 .align(Alignment.TopStart)
                 .fillMaxWidth()
-                .then(
-                    if (LocalGlassMode.current != GlassMode.Off) {
-                        Modifier
-                            .glassSurface(
-                                state = listGlass,
-                                shape = androidx.compose.ui.graphics.RectangleShape,
-                                fallback = surface,
-                                tint = surface,
-                                rim = Color.Transparent,
-                                tintAlpha = 0.12f + 0.4f * (1f - scrim),
-                                blur = 20.dp
-                            )
-                            .drawBehind {
-                                drawRect(Brush.verticalGradient(listOf(Color.Black.copy(alpha = 0.6f * scrim), Color.Transparent)))
-                            }
-                    } else {
-                        Modifier.drawBehind {
-                            drawRect(Brush.verticalGradient(listOf(Color.Black.copy(alpha = 0.78f * scrim), Color.Transparent)))
-                            drawRect(surface.copy(alpha = 1f - scrim))
-                        }
-                    }
-                )
                 .statusBarsPadding()
         ) {
             Row(
                 Modifier.fillMaxWidth().padding(start = 16.dp, end = 8.dp).height(52.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
+                val shapeFill = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.82f)
+                // logo on a Material 3 cookie
+                Box(
+                    Modifier
+                        .size(42.dp)
+                        .background(shapeFill, BadgeShape.Cookie9.asShape()),
+                    contentAlignment = Alignment.Center
+                ) {
+                    androidx.compose.foundation.Image(
+                        painter = androidx.compose.ui.res.painterResource(com.primebox.R.drawable.prime_logo),
+                        contentDescription = null,
+                        modifier = Modifier.size(26.dp)
+                    )
+                }
+                Spacer(Modifier.width(8.dp))
+                // name on a rounded Material 3 pill
                 Text(
                     "PrimeBox",
-                    style = MaterialTheme.typography.titleLarge,
+                    style = MaterialTheme.typography.titleMedium,
                     fontWeight = FontWeight.Black,
                     fontStyle = FontStyle.Italic,
                     letterSpacing = 0.5.sp,
-                    color = content
+                    color = MaterialTheme.colorScheme.onSurface,
+                    modifier = Modifier
+                        .clip(CircleShape)
+                        .background(shapeFill)
+                        .padding(horizontal = 14.dp, vertical = 7.dp)
                 )
                 Spacer(Modifier.width(8.dp))
                 androidx.compose.material3.Surface(
                     shape = androidx.compose.foundation.shape.CircleShape,
-                    color = MaterialTheme.colorScheme.surfaceContainerHigh,
-                    modifier = Modifier.height(30.dp).clickable { onOpenSwitcher() }
+                    color = shapeFill,
+                    modifier = Modifier.height(34.dp).clickable { onOpenSwitcher() }
                 ) {
                     Row(
-                        Modifier.padding(horizontal = 10.dp),
+                        Modifier.padding(horizontal = 12.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Icon(
@@ -515,21 +533,21 @@ fun HomeScreen(
                     }
                 }
                 Spacer(Modifier.weight(1f))
-                IconButton(
-                    onClick = onOpenSettings,
-                    colors = IconButtonDefaults.iconButtonColors(contentColor = content)
+                Box(
+                    Modifier
+                        .size(44.dp)
+                        .clip(BadgeShape.Cookie6.asShape())
+                        .background(MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.9f))
+                        .clickable(onClick = onOpenSettings),
+                    contentAlignment = Alignment.Center
                 ) {
-                    Icon(Icons.Filled.Settings, contentDescription = "Settings")
+                    Icon(
+                        Icons.Filled.Settings,
+                        contentDescription = "Settings",
+                        tint = MaterialTheme.colorScheme.onPrimaryContainer
+                    )
                 }
             }
-            FilterCapsule(
-                api = provider,
-                rows = rows,
-                selected = selectedType,
-                onSelect = { selectedType = it },
-                overImage = !solidBar,
-                modifier = Modifier.padding(start = 16.dp, end = 16.dp, bottom = 10.dp)
-            )
         }
     }
 }
@@ -683,20 +701,19 @@ private fun HeroPager(items: List<Card>, ctx: SharedCtx?, modifier: Modifier = M
 /** "Top 10" tile: a large outlined rank numeral tucked behind the poster. */
 @Composable
 private fun Top10Card(rank: Int, card: Card, ctx: SharedCtx?, key: String, onClick: () -> Unit) {
-    Box(Modifier.height(168.dp)) {
+    Box(Modifier.width(112.dp)) {
+        PosterCard(card, onClick = onClick, width = 112.dp, ctx = ctx, sharedKey = key, showTitle = false)
+        // the rank sits on the poster, bottom-left, in a highlight colour with a soft shadow so it reads on any artwork
         Text(
             rank.toString(),
             style = MaterialTheme.typography.displayLarge.copy(
-                fontSize = 120.sp,
+                fontSize = 64.sp,
                 fontWeight = FontWeight.Black,
-                drawStyle = Stroke(width = 5f, join = StrokeJoin.Round)
+                fontStyle = FontStyle.Italic,
+                shadow = androidx.compose.ui.graphics.Shadow(Color.Black.copy(alpha = 0.85f), Offset(0f, 4f), 14f)
             ),
-            color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.85f),
-            modifier = Modifier.align(Alignment.BottomStart).offset(x = 2.dp, y = 14.dp)
-        )
-        PosterCard(
-            card, onClick = onClick, width = 112.dp, ctx = ctx, sharedKey = key, showTitle = false,
-            modifier = Modifier.align(Alignment.BottomEnd).padding(start = if (rank >= 10) 96.dp else 62.dp)
+            color = MaterialTheme.colorScheme.primary,
+            modifier = Modifier.align(Alignment.BottomStart).padding(start = 8.dp, bottom = 2.dp)
         )
     }
 }
@@ -799,6 +816,13 @@ private fun FilterCapsule(
 private fun rowPriority(name: String): Int {
     val n = name.lowercase()
     var score = 100
+    // content kind decides the order: movies, then anime, then web series
+    score += when {
+        n.contains("web series") || n.contains("webseries") || n.contains("web-series") ||
+            n.contains("tv show") || n.contains("tv series") || n.contains("series") -> 80
+        n.contains("anime") || n.contains("cartoon") || n.contains("donghua") -> 40
+        else -> 0
+    }
     if (n.contains("trending") || n.contains("top") || n.contains("popular") || n.contains("hot")) score -= 40
     if (n.contains("new") || n.contains("latest") || n.contains("recent") || n.contains("release")) score -= 20
     if (n.contains("hindi")) score -= 16

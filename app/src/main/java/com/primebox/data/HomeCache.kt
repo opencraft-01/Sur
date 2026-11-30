@@ -33,6 +33,7 @@ object HomeCache {
                             .put("poster", card.poster ?: "")
                             .put("type", card.type ?: "")
                             .put("quality", card.quality ?: "")
+                            .put("lang", card.lang ?: "")
                             .put("api", card.api ?: "")
                     )
                 }
@@ -80,7 +81,8 @@ object HomeCache {
                             poster = o.optString("poster").ifBlank { null },
                             type = o.optString("type").ifBlank { null },
                             quality = o.optString("quality").ifBlank { null },
-                            api = o.optString("api").ifBlank { null }
+                            api = o.optString("api").ifBlank { null },
+                            lang = o.optString("lang").ifBlank { null }
                         )
                     )
                 }

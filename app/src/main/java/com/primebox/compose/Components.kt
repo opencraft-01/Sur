@@ -72,7 +72,14 @@ fun Modifier.sharedPoster(ctx: SharedCtx?, key: String?): Modifier =
     if (ctx == null || key == null) this else with(ctx.st) {
         this@sharedPoster.sharedElement(
             sharedContentState = rememberSharedContentState(key = key),
-            animatedVisibilityScope = ctx.av
+            animatedVisibilityScope = ctx.av,
+            // a calm, slightly damped spring: no bounce, no snap at the end
+            boundsTransform = { _, _ ->
+                androidx.compose.animation.core.spring(
+                    dampingRatio = 0.86f,
+                    stiffness = 380f
+                )
+            }
         )
     }
 
@@ -170,6 +177,36 @@ fun QualityBadge(text: String, modifier: Modifier = Modifier, glass: GlassState?
     }
 }
 
+/** Slanted-edge label shape: the cut edge faces the poster centre, the outer corner follows the card. */
+private fun slantShape(cutOnLeft: Boolean, slant: Float = 0.5f) = androidx.compose.foundation.shape.GenericShape { size, _ ->
+    val cut = size.height * slant
+    if (cutOnLeft) {
+        moveTo(cut, 0f); lineTo(size.width, 0f); lineTo(size.width, size.height); lineTo(0f, size.height)
+    } else {
+        moveTo(0f, 0f); lineTo(size.width, 0f); lineTo(size.width - cut, size.height); lineTo(0f, size.height)
+    }
+    close()
+}
+
+/** Language of the title's source in the poster's top corner: "HINDI", "TAMIL", "MULTILINGUAL"… */
+@Composable
+fun LanguageBadge(lang: String?, modifier: Modifier = Modifier, cutOnLeft: Boolean = true) {
+    if (lang.isNullOrBlank()) return
+    val key = lang.trim().lowercase().substringBefore('-')
+    val text = if (key == "multi" || key == "all") "MULTILINGUAL" else com.primebox.ext.Languages.name(lang).uppercase()
+    Text(
+        text,
+        style = MaterialTheme.typography.labelSmall,
+        fontWeight = androidx.compose.ui.text.font.FontWeight.Bold,
+        color = MaterialTheme.colorScheme.onPrimary,
+        maxLines = 1,
+        modifier = modifier
+            .clip(slantShape(cutOnLeft))
+            .background(MaterialTheme.colorScheme.primary)
+            .padding(start = if (cutOnLeft) 14.dp else 6.dp, end = if (cutOnLeft) 6.dp else 14.dp, top = 3.dp, bottom = 3.dp)
+    )
+}
+
 /** Portrait poster (2:3) with the title underneath. `width == null` fills the parent (grids). */
 @Composable
 fun PosterCard(
@@ -195,6 +232,7 @@ fun PosterCard(
                 if (!card.quality.isNullOrBlank()) {
                     QualityBadge(card.quality, Modifier.align(Alignment.TopStart).padding(6.dp), gs)
                 }
+                LanguageBadge(card.lang, Modifier.align(Alignment.TopEnd))
             }
         }
         if (showTitle) {
@@ -248,6 +286,7 @@ fun LandscapeCard(
                 if (!card.quality.isNullOrBlank()) {
                     QualityBadge(card.quality, Modifier.align(Alignment.TopEnd).padding(6.dp), gs)
                 }
+                LanguageBadge(card.lang, Modifier.align(Alignment.TopStart), cutOnLeft = false)
             }
         }
         Text(

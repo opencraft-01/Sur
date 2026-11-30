@@ -4,7 +4,9 @@ package com.primebox.compose
 
 import android.os.Build
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
@@ -23,6 +25,8 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
@@ -144,7 +148,7 @@ fun SettingsScreen(
         labelMedium = base.labelMedium.copy(fontSize = 9.sp),
         labelSmall = base.labelSmall.copy(fontSize = 8.5.sp)
     )
-    MaterialTheme(colorScheme = MaterialTheme.colorScheme, typography = compact, shapes = MaterialTheme.shapes) {
+    MaterialTheme(colorScheme = settingsScheme(MaterialTheme.colorScheme), typography = compact, shapes = MaterialTheme.shapes) {
         SettingsScreenContent(
             themeMode, onThemeChange, dynamicColor, onDynamicColorChange,
             onShowUpdate, onOpenExtensions, onOpenLog, onBack
@@ -217,14 +221,30 @@ private fun SettingsScreenContent(
         ) {
             HeroCard(extensionCount, providers.size, themeMode, Modifier.riseIn(0))
 
-            Row(Modifier.fillMaxWidth().riseIn(1), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            Row(Modifier.fillMaxWidth().riseIn(1), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 QuickTile(
-                    label = if (themeMode == 2) "Light" else "Dark",
-                    icon = if (themeMode == 2) Icons.Filled.LightMode else Icons.Filled.DarkMode,
-                    shape = BadgeShape.Sunny, tone = Tone.Primary, modifier = Modifier.weight(1f)
-                ) { onThemeChange(if (themeMode == 2) 1 else 2) }
-                QuickTile("Sources", Icons.Filled.Extension, BadgeShape.Cookie9, Tone.Tertiary, Modifier.weight(1f), onOpenExtensions)
-                QuickTile("Glass", Icons.Filled.BlurOn, BadgeShape.Clover4, Tone.Secondary, Modifier.weight(1f)) {
+                    label = "Theme",
+                    value = when (themeMode) { 1 -> "Light"; 2 -> "Dark"; else -> "System" },
+                    icon = when (themeMode) {
+                        1 -> Icons.Filled.LightMode
+                        2 -> Icons.Filled.DarkMode
+                        else -> Icons.Filled.SettingsBrightness
+                    },
+                    shape = BadgeShape.Sunny, tone = Tone.Primary, active = themeMode != 0,
+                    modifier = Modifier.weight(1f)
+                ) { onThemeChange((themeMode + 1) % 3) }
+                QuickTile(
+                    label = "Sources", value = "$extensionCount installed", icon = Icons.Filled.Extension,
+                    shape = BadgeShape.Cookie9, tone = Tone.Tertiary, active = false,
+                    modifier = Modifier.weight(1f), onClick = onOpenExtensions
+                )
+                QuickTile(
+                    label = "Glass",
+                    value = when (GlassPrefs.mode) { GlassMode.Off -> "Off"; GlassMode.Frosted -> "Frosted"; else -> "Liquid" },
+                    icon = Icons.Filled.BlurOn,
+                    shape = BadgeShape.Clover4, tone = Tone.Secondary, active = GlassPrefs.mode != GlassMode.Off,
+                    modifier = Modifier.weight(1f)
+                ) {
                     GlassPrefs.set(
                         when (GlassPrefs.mode) {
                             GlassMode.Off -> GlassMode.Frosted
@@ -235,106 +255,8 @@ private fun SettingsScreenContent(
                 }
             }
 
-            // ------------------------------------------------------------------ Sources
-            Category("Sources", Icons.Filled.Extension, BadgeShape.Cookie9, Tone.Primary, 1) {
-                row {
-                    ListItem(
-                        headlineContent = { Text("Manage extensions") },
-                        supportingContent = {
-                            Text("$extensionCount installed  •  ${providers.size} sources. Add repositories, install or remove.")
-                        },
-                        leadingContent = { RowBadge(Icons.Filled.Extension) },
-                        trailingContent = { Icon(Icons.Filled.ChevronRight, contentDescription = null) },
-                        colors = ListItemDefaults.colors(containerColor = TransparentRow),
-                        modifier = Modifier.clickable(onClick = onOpenExtensions)
-                    )
-                }
-                row {
-                    Column {
-                        val arrow by animateFloatAsState(
-                            if (pickerOpen) 180f else 0f,
-                            spring(dampingRatio = 0.7f, stiffness = 400f),
-                            label = "pickerArrow"
-                        )
-                        ListItem(
-                            headlineContent = { Text("Content source") },
-                            supportingContent = {
-                                Text(if (providerMode == "all") "All sources together" else providerMode)
-                            },
-                            leadingContent = { RowBadge(Icons.Filled.Layers) },
-                            trailingContent = {
-                                Icon(Icons.Filled.ExpandMore, contentDescription = null, modifier = Modifier.rotate(arrow))
-                            },
-                            colors = ListItemDefaults.colors(containerColor = TransparentRow),
-                            modifier = Modifier.clickable { pickerOpen = !pickerOpen }
-                        )
-                        AnimatedVisibility(
-                            visible = pickerOpen,
-                            enter = expandVertically(spring(dampingRatio = 0.85f, stiffness = 400f)) + fadeIn(),
-                            exit = shrinkVertically() + fadeOut()
-                        ) {
-                            Column {
-                                HorizontalDivider(Modifier.padding(horizontal = 16.dp), color = MaterialTheme.colorScheme.outlineVariant)
-                                SourceChoice(
-                                    title = "All sources together",
-                                    subtitle = "Home, search and details use every installed extension",
-                                    selected = providerMode == "all",
-                                    leading = {
-                                        Icon(Icons.Filled.Layers, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
-                                    }
-                                ) {
-                                    Providers.setMode("all")
-                                    providerMode = "all"
-                                }
-                                providers.forEach { api ->
-                                    val icon = remember(api) { ExtensionManager.iconFor(api) }
-                                    SourceChoice(
-                                        title = api.name,
-                                        subtitle = "Only this extension  •  ${Languages.chip(api.lang)}",
-                                        selected = providerMode == api.name,
-                                        leading = {
-                                            if (!icon.isNullOrBlank()) {
-                                                coil.compose.AsyncImage(
-                                                    model = icon,
-                                                    contentDescription = null,
-                                                    modifier = Modifier.size(28.dp).clip(RoundedCornerShape(8.dp))
-                                                )
-                                            } else {
-                                                Text(
-                                                    api.name.take(1).uppercase(),
-                                                    style = MaterialTheme.typography.titleMedium,
-                                                    color = MaterialTheme.colorScheme.primary
-                                                )
-                                            }
-                                        }
-                                    ) {
-                                        Providers.setMode(api.name)
-                                        providerMode = api.name
-                                    }
-                                }
-                                Spacer(Modifier.height(8.dp))
-                            }
-                        }
-                    }
-                }
-            }
-
             // --------------------------------------------------------------- Appearance
             Category("Appearance", Icons.Filled.Palette, BadgeShape.Clover4, Tone.Tertiary, 2) {
-                row {
-                    ChoiceRow(
-                        title = "Theme",
-                        supporting = "Switch between light and dark, or follow the system",
-                        icon = Icons.Filled.SettingsBrightness,
-                        options = listOf(
-                            FlowToggleOption(0, "System", Icons.Filled.SettingsBrightness),
-                            FlowToggleOption(1, "Light", Icons.Filled.LightMode),
-                            FlowToggleOption(2, "Dark", Icons.Filled.DarkMode)
-                        ),
-                        selected = themeMode,
-                        onSelected = onThemeChange
-                    )
-                }
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
                     row {
                         SwitchRow(
@@ -524,97 +446,153 @@ private fun SettingsScreenContent(
 
 // ---------------------------------------------------------------------------- pieces
 
-/** App summary at the top: the app mark on a cookie, name, version and three live counters. */
+/** App summary: a big cookie mark over soft decorative shapes, name, version and three counters. */
 @Composable
 private fun HeroCard(extensions: Int, sources: Int, themeMode: Int, modifier: Modifier = Modifier) {
     Surface(
         shape = MaterialTheme.shapes.extraLarge,
-        color = MaterialTheme.colorScheme.primaryContainer,
-        contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
+        color = MaterialTheme.colorScheme.surfaceContainerHigh,
         modifier = modifier.fillMaxWidth()
     ) {
-        Column(Modifier.padding(20.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Box(
-                    Modifier
-                        .size(68.dp)
-                        .background(MaterialTheme.colorScheme.primary, MaterialShapes.Cookie12Sided.toShape()),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Icon(
-                        Icons.Filled.PlayArrow,
-                        contentDescription = null,
-                        tint = MaterialTheme.colorScheme.onPrimary,
-                        modifier = Modifier.size(36.dp)
+        Box(Modifier.clip(MaterialTheme.shapes.extraLarge)) {
+            // decorative M3 shapes, tonal and quiet
+            Box(
+                Modifier
+                    .align(Alignment.TopEnd)
+                    .offset(x = 46.dp, y = (-46).dp)
+                    .size(170.dp)
+                    .background(MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.55f), MaterialShapes.Cookie12Sided.toShape())
+            )
+            Box(
+                Modifier
+                    .align(Alignment.TopEnd)
+                    .offset(x = (-70).dp, y = 70.dp)
+                    .size(54.dp)
+                    .background(MaterialTheme.colorScheme.tertiaryContainer.copy(alpha = 0.6f), MaterialShapes.Clover4Leaf.toShape())
+            )
+            Column(Modifier.padding(20.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    // the app logo itself, no background plate
+                    androidx.compose.foundation.Image(
+                        painter = androidx.compose.ui.res.painterResource(com.primebox.R.drawable.prime_logo),
+                        contentDescription = "PrimeBox",
+                        modifier = Modifier.size(72.dp)
+                    )
+                    Spacer(Modifier.width(14.dp))
+                    Column {
+                        Text(
+                            "PrimeBox",
+                            style = MaterialTheme.typography.headlineMedium,
+                            fontSize = 30.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = MaterialTheme.colorScheme.onSurface
+                        )
+                        Spacer(Modifier.height(6.dp))
+                        Text(
+                            "Version ${BuildConfig.VERSION_NAME}  \u2022  build ${BuildConfig.VERSION_CODE}",
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier
+                                .clip(CircleShape)
+                                .background(MaterialTheme.colorScheme.surfaceContainerHighest)
+                                .padding(horizontal = 12.dp, vertical = 5.dp)
+                        )
+                    }
+                }
+                Spacer(Modifier.height(18.dp))
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(2.dp)) {
+                    HeroStat("$extensions", "Extensions", Icons.Filled.Extension, BadgeShape.Cookie6, Tone.Secondary, 0, Modifier.weight(1f))
+                    HeroStat("$sources", "Sources", Icons.Filled.Layers, BadgeShape.Clover4, Tone.Tertiary, 1, Modifier.weight(1f))
+                    HeroStat(
+                        when (themeMode) { 1 -> "Light"; 2 -> "Dark"; else -> "Auto" }, "Theme",
+                        Icons.Filled.Palette, BadgeShape.Sunny, Tone.Primary, 2, Modifier.weight(1f)
                     )
                 }
-                Spacer(Modifier.width(16.dp))
-                Column {
-                    Text("PrimeBox", style = MaterialTheme.typography.headlineMedium, fontSize = 26.sp, fontWeight = FontWeight.Bold)
-                    Text(
-                        "Version ${BuildConfig.VERSION_NAME}  \u2022  build ${BuildConfig.VERSION_CODE}",
-                        style = MaterialTheme.typography.bodyMedium
-                    )
-                }
-            }
-            Spacer(Modifier.height(18.dp))
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                HeroStat("$extensions", "Extensions", Modifier.weight(1f))
-                HeroStat("$sources", "Sources", Modifier.weight(1f))
-                HeroStat(
-                    when (themeMode) { 1 -> "Light"; 2 -> "Dark"; else -> "Auto" },
-                    "Theme",
-                    Modifier.weight(1f)
-                )
             }
         }
     }
 }
 
 @Composable
-private fun HeroStat(value: String, label: String, modifier: Modifier = Modifier) {
-    Column(
-        modifier
-            .clip(RoundedCornerShape(20.dp))
-            .background(MaterialTheme.colorScheme.surface.copy(alpha = 0.55f))
-            .padding(vertical = 12.dp),
-        horizontalAlignment = Alignment.CenterHorizontally
-    ) {
-        Text(value, style = MaterialTheme.typography.titleLarge, fontSize = 18.sp, fontWeight = FontWeight.Bold)
-        Text(label, style = MaterialTheme.typography.labelMedium)
-    }
-}
-
-/** A quick action: a shaped icon over a label that squeezes on a spring while pressed. */
-@Composable
-private fun QuickTile(
+private fun HeroStat(
+    value: String,
     label: String,
     icon: ImageVector,
     shape: BadgeShape,
     tone: Tone,
+    position: Int,
+    modifier: Modifier = Modifier
+) {
+    val big = 22.dp
+    val small = 6.dp
+    val cornerShape = when (position) {
+        0 -> RoundedCornerShape(big, small, small, big)
+        2 -> RoundedCornerShape(small, big, big, small)
+        else -> RoundedCornerShape(small)
+    }
+    Column(
+        modifier
+            .clip(cornerShape)
+            .background(MaterialTheme.colorScheme.surfaceContainer)
+            .padding(vertical = 12.dp),
+        horizontalAlignment = Alignment.CenterHorizontally
+    ) {
+        ShapedIcon(icon, shape, tone, size = 34.dp, iconSize = 18.dp, index = position + 2)
+        Spacer(Modifier.height(8.dp))
+        Text(value, style = MaterialTheme.typography.titleLarge, fontSize = 18.sp, fontWeight = FontWeight.Bold)
+        Text(label, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    }
+}
+
+/**
+ * A quick setting: a shaped icon, its name and its current value. An active tile fills with the
+ * secondary container. It squeezes on a spring while pressed.
+ */
+@Composable
+private fun QuickTile(
+    label: String,
+    value: String,
+    icon: ImageVector,
+    shape: BadgeShape,
+    tone: Tone,
+    active: Boolean,
     modifier: Modifier = Modifier,
     onClick: () -> Unit
 ) {
     val interaction = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
     val pressed by interaction.collectIsPressedAsState()
-    val scale by animateFloatAsState(if (pressed) 0.94f else 1f, spring(dampingRatio = 0.55f, stiffness = 500f), label = "quickPress")
+    val scale by animateFloatAsState(if (pressed) 0.95f else 1f, spring(dampingRatio = 0.55f, stiffness = 500f), label = "quickPress")
+    val container by androidx.compose.animation.animateColorAsState(
+        if (active) MaterialTheme.colorScheme.secondaryContainer else MaterialTheme.colorScheme.surfaceContainerHigh,
+        label = "quickContainer"
+    )
     Surface(
-        shape = MaterialTheme.shapes.large,
-        color = MaterialTheme.colorScheme.surfaceContainerHigh,
+        shape = MaterialTheme.shapes.extraLarge,
+        color = container,
         modifier = modifier
             .graphicsLayer { scaleX = scale; scaleY = scale }
-            .clip(MaterialTheme.shapes.large)
+            .clip(MaterialTheme.shapes.extraLarge)
             .clickable(interactionSource = interaction, indication = null, onClick = onClick)
     ) {
-        Column(Modifier.padding(vertical = 14.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-            ShapedIcon(icon, shape, tone, size = 44.dp, iconSize = 22.dp)
-            Spacer(Modifier.height(8.dp))
-            Text(label, style = MaterialTheme.typography.labelLarge, maxLines = 1)
+        Column(Modifier.padding(14.dp)) {
+            ShapedIcon(icon, shape, tone, size = 46.dp, iconSize = 24.dp)
+            Spacer(Modifier.height(22.dp))
+            Text(label, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, maxLines = 1)
+            Text(
+                value,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 1,
+                overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis
+            )
         }
     }
 }
 
-/** One settings category: a big bold title with its shaped icon, then that category's settings. */
+/**
+ * One settings category as a single card: the big bold title with its shaped icon on top, then that
+ * category's settings under it, separated by thin inset dividers.
+ */
 @Composable
 private fun Category(
     title: String,
@@ -624,12 +602,55 @@ private fun Category(
     index: Int,
     build: SegmentScope.() -> Unit
 ) {
-    Column(Modifier.fillMaxWidth().riseIn(index).padding(top = 12.dp)) {
-        CategoryHeader(title, icon, shape, tone, index = index, titleSize = 24.sp)
-        androidx.compose.runtime.CompositionLocalProvider(LocalCategoryStyle provides CategoryStyle(shape, tone)) {
-            SegmentedGroup(build = build)
+    val rows = SegmentScope().apply(build).rows
+    Surface(
+        shape = RoundedCornerShape(32.dp),
+        color = MaterialTheme.colorScheme.surfaceContainer,
+        modifier = Modifier.fillMaxWidth().riseIn(index).padding(top = 6.dp)
+    ) {
+        Column(Modifier.padding(bottom = 8.dp).animateContentSize(spring(dampingRatio = 0.85f, stiffness = 500f))) {
+            CategoryHeader(
+                title, icon, shape, tone,
+                modifier = Modifier.padding(start = 12.dp, end = 12.dp, top = 12.dp),
+                index = index, titleSize = 24.sp
+            )
+            androidx.compose.runtime.CompositionLocalProvider(LocalCategoryStyle provides CategoryStyle(shape, tone)) {
+                rows.forEachIndexed { i, row ->
+                    if (i > 0) {
+                        HorizontalDivider(
+                            Modifier.padding(start = 70.dp, end = 20.dp),
+                            color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f)
+                        )
+                    }
+                    row()
+                }
+            }
         }
     }
+}
+
+/**
+ * The settings page uses a deeper, slightly blue-violet dark palette (near-black page, raised cards).
+ * Light mode is left alone. The blend follows the theme switch, so it cross-fades with the rest.
+ */
+@Composable
+private fun settingsScheme(base: androidx.compose.material3.ColorScheme): androidx.compose.material3.ColorScheme {
+    val dark = base.background.luminance() < 0.5f
+    val t by animateFloatAsState(
+        if (dark) 1f else 0f,
+        androidx.compose.animation.core.tween(560, easing = androidx.compose.animation.core.FastOutSlowInEasing),
+        label = "settingsDark"
+    )
+    fun mix(from: Color, to: Long) = androidx.compose.ui.graphics.lerp(from, Color(to), t)
+    return base.copy(
+        background = mix(base.background, 0xFF15151D),
+        surface = mix(base.surface, 0xFF15151D),
+        surfaceContainerLowest = mix(base.surfaceContainerLowest, 0xFF101016),
+        surfaceContainerLow = mix(base.surfaceContainerLow, 0xFF1A1A22),
+        surfaceContainer = mix(base.surfaceContainer, 0xFF1F1F29),
+        surfaceContainerHigh = mix(base.surfaceContainerHigh, 0xFF282833),
+        surfaceContainerHighest = mix(base.surfaceContainerHighest, 0xFF32323F)
+    )
 }
 
 @Composable

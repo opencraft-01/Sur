@@ -212,11 +212,19 @@ fun PrimeBoxRoot(
                     targetState = current,
                     label = "route",
                     transitionSpec = {
+                        // the poster flies between screens (shared element); the page behind it eases in with a
+                        // soft scale so open and close feel like one continuous motion
+                        val settle = androidx.compose.animation.core.CubicBezierEasing(0.05f, 0.7f, 0.1f, 1f)
                         when {
-                            // the poster flies between screens (shared element), so the page itself only fades
-                            targetState is Route.Detail -> fadeIn(tween(260)) togetherWith fadeOut(tween(160))
+                            targetState is Route.Detail ->
+                                (fadeIn(tween(340, easing = settle)) +
+                                    androidx.compose.animation.scaleIn(tween(420, easing = settle), initialScale = 0.94f)) togetherWith
+                                    fadeOut(tween(180))
 
-                            initialState is Route.Detail -> fadeIn(tween(240)) togetherWith fadeOut(tween(180))
+                            initialState is Route.Detail ->
+                                fadeIn(tween(300, easing = settle)) togetherWith
+                                    (fadeOut(tween(220)) +
+                                        androidx.compose.animation.scaleOut(tween(260, easing = settle), targetScale = 0.96f))
 
                             else -> fadeIn(tween(220)) togetherWith fadeOut(tween(120))
                         }
