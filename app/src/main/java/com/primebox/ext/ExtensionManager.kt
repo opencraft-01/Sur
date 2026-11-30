@@ -248,8 +248,31 @@ object ExtensionManager {
         }
     }
 
+    /**
+     * Some extensions bundle their own Kotlin runtime inside the .cs3. Loading the app's
+     * stdlib for those makes reflection fail with "Built-in class kotlin.Any is not found".
+     * For kotlin/kotlinx we therefore try the plugin dex first and fall back to the app.
+     */
+    private class PluginFirstClassLoader(
+        dexPath: String,
+        private val host: ClassLoader
+    ) : dalvik.system.BaseDexClassLoader(dexPath, null, null, host) {
+        override fun loadClass(name: String, resolve: Boolean): Class<*> {
+            if (name.startsWith("kotlin.") || name.startsWith("kotlinx.")) {
+                val own = try {
+                    findClass(name)
+                } catch (_: ClassNotFoundException) {
+                    null
+                }
+                if (own != null) return own
+                return host.loadClass(name)
+            }
+            return super.loadClass(name, resolve)
+        }
+    }
+
     private fun loadFrom(context: Context, original: File, dexFile: File, isLocal: Boolean) {
-        val loader = PathClassLoader(dexFile.absolutePath, context.classLoader)
+        val loader = PluginFirstClassLoader(dexFile.absolutePath, context.classLoader)
         val manifestText = loader.getResourceAsStream("manifest.json")
             ?.bufferedReader()?.use { it.readText() }
         if (manifestText.isNullOrBlank()) {
