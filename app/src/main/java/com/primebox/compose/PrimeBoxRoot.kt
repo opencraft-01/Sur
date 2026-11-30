@@ -179,6 +179,7 @@ fun PrimeBoxRoot(
             updateInfo = it
             return@LaunchedEffect
         }
+        kotlinx.coroutines.delay(1200)
         val info = Updater.check() ?: return@LaunchedEffect
         if (info.versionCode <= Updater.currentCode()) return@LaunchedEffect
         Store.lastPromptedUpdate = info.versionCode
