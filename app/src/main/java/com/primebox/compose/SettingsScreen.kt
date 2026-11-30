@@ -86,7 +86,6 @@ fun SettingsScreen(
     dynamicColor: Boolean,
     onDynamicColorChange: (Boolean) -> Unit,
     onShowUpdate: (Updater.Info) -> Unit,
-    onOpenLog: () -> Unit,
     onOpenExtensions: () -> Unit,
     onOpenLog: () -> Unit,
     onBack: () -> Unit
