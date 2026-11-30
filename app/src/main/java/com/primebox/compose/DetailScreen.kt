@@ -443,7 +443,7 @@ fun DetailScreen(
                                 contentPadding = PaddingValues(horizontal = 16.dp),
                                 horizontalArrangement = Arrangement.spacedBy(12.dp)
                             ) {
-                                androidx.compose.foundation.lazy.items(castList) { castEntry ->
+                                items(castList) { castEntry ->
                                     val actor = castEntry.actor
                                     Column(
                                         Modifier.width(92.dp),
