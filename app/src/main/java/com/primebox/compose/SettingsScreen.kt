@@ -88,6 +88,7 @@ fun SettingsScreen(
     onShowUpdate: (Updater.Info) -> Unit,
     onOpenLog: () -> Unit,
     onOpenExtensions: () -> Unit,
+    onOpenLog: () -> Unit,
     onBack: () -> Unit
 ) {
     // Settings deliberately uses a compact type scale so the whole list fits
@@ -117,6 +118,7 @@ fun SettingsScreen(
             onDynamicColorChange = onDynamicColorChange,
             onShowUpdate = onShowUpdate,
             onOpenExtensions = onOpenExtensions,
+            onOpenLog = onOpenLog,
             onBack = onBack
         )
     }
@@ -130,6 +132,7 @@ private fun SettingsScreenContent(
     onDynamicColorChange: (Boolean) -> Unit,
     onShowUpdate: (Updater.Info) -> Unit,
     onOpenExtensions: () -> Unit,
+    onOpenLog: () -> Unit,
     onBack: () -> Unit
 ) {
     val context = LocalContext.current
