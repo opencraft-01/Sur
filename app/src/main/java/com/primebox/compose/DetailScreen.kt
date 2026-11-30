@@ -175,12 +175,13 @@ fun DetailScreen(
         links = emptyList()
         linksLoading = true
         linksJob = scope.launch {
+            var failure: String? = null
             val collected = withContext(Dispatchers.IO) {
                 // extensions report links from several coroutines at once
                 val out = Collections.synchronizedList(ArrayList<ExtractorLink>())
                 repeat(2) { attempt ->
                     if (out.isEmpty()) {
-                        runCatching {
+                        val result = runCatching {
                             withTimeout(25_000) {
                                 api.loadLinks(
                                     data = data,
@@ -189,6 +190,9 @@ fun DetailScreen(
                                     callback = { link -> out.add(link) }
                                 )
                             }
+                        }
+                        result.exceptionOrNull()?.let { error ->
+                            failure = error.message?.take(160) ?: error.javaClass.simpleName
                         }
                         ensureActive()
                         if (out.isEmpty() && attempt == 0) delay(150)
@@ -199,7 +203,8 @@ fun DetailScreen(
             links = collected
             linksLoading = false
             if (collected.isEmpty()) {
-                linksError = "No playable source found"
+                linksError = failure?.let { "No source returned a link — $it" }
+                    ?: "No playable source found — the site returned no links for this title"
                 autoPlay = false
             } else {
                 linkCache[data] = collected
