@@ -234,10 +234,20 @@ object ExtensionManager {
         return false
     }
 
-    /**
-     * Loads the extension but always resolves Kotlin and CloudStream library classes from
-     * the app itself. Extensions built against a different stdlib would otherwise fail with
-     * errors like "Built-in class kotlin.Any is not found".
+    /** Turns class-loading failures into something a user can act on. */
+    private fun friendlyFailure(t: Throwable): String {
+        val message = t.message.orEmpty()
+        return when {
+            message.contains("kotlin.Any") || message.contains("Built-in class") ->
+                "built for a different Kotlin/CloudStream version — ask the repo owner for an updated .cs3"
+            t is ClassNotFoundException || t is NoClassDefFoundError ->
+                "missing library class (${message.take(60)})"
+            t is NoSuchMethodError ->
+                "uses a newer library API (${message.take(60)})"
+            else -> "${t.javaClass.simpleName}: ${message.take(90)}"
+        }
+    }
+
      */
 
     private fun loadFrom(context: Context, original: File, dexFile: File, isLocal: Boolean) {
