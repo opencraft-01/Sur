@@ -239,40 +239,9 @@ object ExtensionManager {
      * the app itself. Extensions built against a different stdlib would otherwise fail with
      * errors like "Built-in class kotlin.Any is not found".
      */
-    private class HostFirstClassLoader(
-        dexPath: String,
-        private val host: ClassLoader
-    ) : dalvik.system.BaseDexClassLoader(dexPath, null, null, host) {
-        override fun loadClass(name: String, resolve: Boolean): Class<*> {
-            if (name.startsWith("kotlin.") || name.startsWith("kotlinx.") ||
-                name.startsWith("com.lagradost.") || name.startsWith("com.primebox.")
-            ) {
-                try {
-                    return host.loadClass(name)
-                } catch (_: ClassNotFoundException) {
-                    // extension ships its own copy of a library helper
-                }
-            }
-            return super.loadClass(name, resolve)
-        }
-    }
-
-    /** Turns class-loading failures into something a user can act on. */
-    private fun friendlyFailure(t: Throwable): String {
-        val message = t.message.orEmpty()
-        return when {
-            message.contains("kotlin.Any") || message.contains("Built-in class") ->
-                "built for a different CloudStream version — ask the repo owner for an updated .cs3"
-            t is ClassNotFoundException || t is NoClassDefFoundError ->
-                "missing library class (${message.take(60)}) — the extension needs a newer PrimeBox"
-            t is NoSuchMethodError ->
-                "uses a newer library API (${message.take(60)})"
-            else -> "${t.javaClass.simpleName}: ${message.take(90)}"
-        }
-    }
 
     private fun loadFrom(context: Context, original: File, dexFile: File, isLocal: Boolean) {
-        val loader = HostFirstClassLoader(dexFile.absolutePath, context.classLoader)
+        val loader = PathClassLoader(dexFile.absolutePath, context.classLoader)
         val manifestText = loader.getResourceAsStream("manifest.json")
             ?.bufferedReader()?.use { it.readText() }
         if (manifestText.isNullOrBlank()) {
