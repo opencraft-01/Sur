@@ -105,6 +105,7 @@ sealed interface Route {
     data object Search : Route
     data object Extensions : Route
     data object Settings : Route
+    data object Log : Route
     data class Detail(
         val url: String,
         val name: String,
@@ -255,12 +256,15 @@ fun PrimeBoxRoot(
                                 onBack = { pop() }
                             )
 
+                            is Route.Log -> LogScreen(onBack = { pop() })
+
                             is Route.Extensions -> ExtensionsScreen(onBack = {
                                 refreshKey++
                                 pop()
                             })
 
                             is Route.Settings -> SettingsScreen(
+                                onOpenLog = { push(Route.Log) },
                                 themeMode = themeMode,
                                 onThemeChange = onThemeChange,
                                 dynamicColor = dynamicColor,

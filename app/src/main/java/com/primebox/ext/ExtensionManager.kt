@@ -150,6 +150,7 @@ object ExtensionManager {
     private val logLines = mutableListOf<String>()
 
     fun log(line: String) {
+        com.primebox.data.DevLog.log("EXT", line)
         val stamp = java.text.SimpleDateFormat("HH:mm:ss", java.util.Locale.US).format(java.util.Date())
         synchronized(logLines) {
             logLines.add("$stamp  $line")

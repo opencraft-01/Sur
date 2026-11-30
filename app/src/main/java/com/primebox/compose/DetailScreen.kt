@@ -200,6 +200,18 @@ fun DetailScreen(
                 }
                 out.toList().sortedByDescending { it.quality }
             }
+            com.primebox.data.DevLog.log(
+                "LINKS",
+                if (collected.isEmpty()) "no links for ${sourcesFor ?: data} (failure=$failure)"
+                else "${collected.size} link(s) for $data: " +
+                    collected.joinToString(", ") { "${it.name} ${it.quality}p" }
+            )
+            com.primebox.data.DevLog.log(
+                "LINKS",
+                if (collected.isEmpty()) "no links for $data" + (failure?.let { " — $it" } ?: "")
+                else "${collected.size} link(s) for $data: " +
+                    collected.joinToString(", ") { "${it.name} ${it.quality}p" }
+            )
             links = collected
             linksLoading = false
             if (collected.isEmpty()) {

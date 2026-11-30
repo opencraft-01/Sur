@@ -36,6 +36,8 @@ import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.CleaningServices
 import androidx.compose.material.icons.filled.DeleteSweep
 import androidx.compose.material.icons.filled.Image
+import androidx.compose.material.icons.filled.BugReport
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.SystemUpdate
 import androidx.compose.material3.CircularProgressIndicator
@@ -84,6 +86,7 @@ fun SettingsScreen(
     dynamicColor: Boolean,
     onDynamicColorChange: (Boolean) -> Unit,
     onShowUpdate: (Updater.Info) -> Unit,
+    onOpenLog: () -> Unit,
     onOpenExtensions: () -> Unit,
     onBack: () -> Unit
 ) {
@@ -397,6 +400,20 @@ private fun SettingsScreenContent(
                                 }
                             }
                         }
+                    )
+                }
+            }
+
+            item { Header("Developer", Icons.Filled.BugReport) }
+            item {
+                SettingsGroup {
+                    ListItem(
+                        headlineContent = { Text("Developer log") },
+                        supportingContent = { Text("Live log of providers, sources, downloads and crashes") },
+                        leadingContent = { Icon(Icons.Filled.BugReport, contentDescription = null) },
+                        trailingContent = { Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = null) },
+                        colors = transparent,
+                        modifier = Modifier.clickable { onOpenLog() }
                     )
                 }
             }

@@ -23,6 +23,8 @@ class PrimeApp : Application(), ImageLoaderFactory {
     override fun onCreate() {
         super.onCreate()
         Store.init(this)
+        com.primebox.data.DevLog.installCrashHandler()
+        com.primebox.data.DevLog.log("APP", "PrimeBox ${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE}) starting")
         CloudStreamApp.init(this)
         CloudStreamApp.appContext = this
 
