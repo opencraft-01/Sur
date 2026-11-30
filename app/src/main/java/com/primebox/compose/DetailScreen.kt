@@ -434,7 +434,7 @@ fun DetailScreen(
 
 
                 // ---- cast ----
-                val castList = loaded.cast.orEmpty()
+                val castList = loaded.actors.orEmpty()
                 if (castList.isNotEmpty()) {
                     item {
                         Column {
@@ -443,7 +443,8 @@ fun DetailScreen(
                                 contentPadding = PaddingValues(horizontal = 16.dp),
                                 horizontalArrangement = Arrangement.spacedBy(12.dp)
                             ) {
-                                androidx.compose.foundation.lazy.items(castList) { actor ->
+                                androidx.compose.foundation.lazy.items(castList) { castEntry ->
+                                    val actor = castEntry.actor
                                     Column(
                                         Modifier.width(92.dp),
                                         horizontalAlignment = Alignment.CenterHorizontally
@@ -479,7 +480,7 @@ fun DetailScreen(
                                             overflow = TextOverflow.Ellipsis,
                                             textAlign = TextAlign.Center
                                         )
-                                        val role = actor.role
+                                        val role = castEntry.roleString ?: castEntry.role?.name
                                         if (!role.isNullOrBlank()) {
                                             Text(
                                                 role,
