@@ -11,9 +11,16 @@ object Providers {
     private fun keyOf(api: MainAPI): String =
         "${api.javaClass.name}|${api.sourcePlugin ?: ""}"
 
+    /** Choosing a source saves it and makes it the extension the app uses. */
     fun select(api: MainAPI) {
         Store.activeProvider = api.name
         Store.activeProviderKey = keyOf(api)
+        Store.providerMode = keyOf(api)
+    }
+
+    /** Back to every installed source at once. */
+    fun selectAll() {
+        Store.providerMode = "all"
     }
 
     /**

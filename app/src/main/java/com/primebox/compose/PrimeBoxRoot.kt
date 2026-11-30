@@ -442,6 +442,15 @@ private fun ExtensionSwitcher(onPick: () -> Unit, onManage: () -> Unit) {
             )
         }
 
+        FilledTonalButton(
+            onClick = {
+                Providers.selectAll()
+                onPick()
+            },
+            modifier = Modifier.fillMaxWidth().padding(top = 10.dp),
+            shape = RoundedCornerShape(20.dp)
+        ) { Text("All sources together") }
+
         // a bounded height keeps every extension reachable inside the sheet
         LazyColumn(
             modifier = Modifier.fillMaxWidth().heightIn(max = 430.dp).padding(top = 10.dp),

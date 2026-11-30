@@ -9,6 +9,8 @@ import androidx.compose.animation.animateContentSize
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -426,6 +428,70 @@ fun DetailScreen(
                                 overflow = TextOverflow.Ellipsis
                             )
                             TextButton(onClick = { expanded = !expanded }) { Text(if (expanded) "Show less" else "Show more") }
+                        }
+                    }
+                }
+
+
+                // ---- cast ----
+                val castList = loaded.cast.orEmpty()
+                if (castList.isNotEmpty()) {
+                    item {
+                        Column {
+                            SectionHeader("Cast")
+                            androidx.compose.foundation.lazy.LazyRow(
+                                contentPadding = PaddingValues(horizontal = 16.dp),
+                                horizontalArrangement = Arrangement.spacedBy(12.dp)
+                            ) {
+                                androidx.compose.foundation.lazy.items(castList) { actor ->
+                                    Column(
+                                        Modifier.width(92.dp),
+                                        horizontalAlignment = Alignment.CenterHorizontally
+                                    ) {
+                                        if (!actor.image.isNullOrBlank()) {
+                                            coil.compose.AsyncImage(
+                                                model = actor.image,
+                                                contentDescription = actor.name,
+                                                contentScale = androidx.compose.ui.layout.ContentScale.Crop,
+                                                modifier = Modifier
+                                                    .size(80.dp)
+                                                    .clip(androidx.compose.foundation.shape.CircleShape)
+                                            )
+                                        } else {
+                                            Box(
+                                                Modifier
+                                                    .size(80.dp)
+                                                    .clip(androidx.compose.foundation.shape.CircleShape)
+                                                    .background(MaterialTheme.colorScheme.surfaceContainerHigh),
+                                                contentAlignment = Alignment.Center
+                                            ) {
+                                                Text(
+                                                    actor.name.take(1),
+                                                    style = MaterialTheme.typography.titleLarge
+                                                )
+                                            }
+                                        }
+                                        Spacer(Modifier.height(6.dp))
+                                        Text(
+                                            actor.name,
+                                            style = MaterialTheme.typography.labelMedium,
+                                            maxLines = 2,
+                                            overflow = TextOverflow.Ellipsis,
+                                            textAlign = TextAlign.Center
+                                        )
+                                        val role = actor.role
+                                        if (!role.isNullOrBlank()) {
+                                            Text(
+                                                role,
+                                                style = MaterialTheme.typography.labelSmall,
+                                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis
+                                            )
+                                        }
+                                    }
+                                }
+                            }
                         }
                     }
                 }

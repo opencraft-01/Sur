@@ -17,6 +17,7 @@ class CloudStreamApp {
         private var prefs: SharedPreferences? = null
 
         fun init(context: Context) {
+            appContext = context.applicationContext
             if (prefs == null) {
                 prefs = context.applicationContext
                     .getSharedPreferences("extension_storage", Context.MODE_PRIVATE)
@@ -62,6 +63,10 @@ class CloudStreamApp {
         fun showToast(message: String) {
             Toast.makeText(appContext, message, Toast.LENGTH_SHORT).show()
         }
+
+        /** Newer extensions call this to reach the host Context. */
+        fun getContext(): Context =
+            appContext ?: throw IllegalStateException("CloudStreamApp.init was never called")
 
         internal var appContext: Context? = null
     }
