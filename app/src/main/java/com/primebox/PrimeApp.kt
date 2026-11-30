@@ -44,7 +44,7 @@ class PrimeApp : Application(), ImageLoaderFactory {
         runCatching { Store.ensureDefaultRepos(ExtensionManager.PRESETS.map { it.url }) }
         Thread {
             runCatching { ExtensionManager.loadAll(this) }
-            if (!Store.hindiPreinstalled) {
+            if (false && !Store.hindiPreinstalled) {
                 val installed = runCatching {
                     kotlinx.coroutines.runBlocking { ExtensionManager.preinstallHindi(this@PrimeApp) }
                 }.getOrDefault(0)

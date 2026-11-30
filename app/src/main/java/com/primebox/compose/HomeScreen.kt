@@ -490,6 +490,30 @@ fun HomeScreen(
                     letterSpacing = 0.5.sp,
                     color = content
                 )
+                Spacer(Modifier.width(8.dp))
+                androidx.compose.material3.Surface(
+                    shape = androidx.compose.foundation.shape.CircleShape,
+                    color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                    modifier = Modifier.height(30.dp).clickable { onOpenSwitcher() }
+                ) {
+                    Row(
+                        Modifier.padding(horizontal = 10.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Icon(
+                            Icons.Filled.Layers,
+                            contentDescription = "Change source",
+                            modifier = Modifier.size(14.dp)
+                        )
+                        Spacer(Modifier.width(5.dp))
+                        Text(
+                            "Source",
+                            maxLines = 1,
+                            style = MaterialTheme.typography.labelMedium,
+                            fontWeight = FontWeight.Bold
+                        )
+                    }
+                }
                 Spacer(Modifier.weight(1f))
                 IconButton(
                     onClick = onOpenSettings,
