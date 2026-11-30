@@ -22,7 +22,17 @@ import com.primebox.compose.PrimeBoxTheme
 import com.primebox.data.Store
 
 /** Single activity host. Every screen is a Jetpack Compose destination styled with Material 3. */
-class MainActivity : ComponentActivity() {
+class MainActivity : androidx.appcompat.app.AppCompatActivity() {
+
+    override fun onResume() {
+        super.onResume()
+        com.lagradost.cloudstream3.CloudStreamApp.setActivity(this)
+    }
+
+    override fun onPause() {
+        com.lagradost.cloudstream3.CloudStreamApp.setActivity(null)
+        super.onPause()
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)

@@ -66,7 +66,14 @@ class CloudStreamApp {
 
         /** Newer extensions call this to reach the host Context. */
         fun getContext(): Context =
-            appContext ?: throw IllegalStateException("CloudStreamApp.init was never called")
+            currentActivity?.get() ?: appContext
+            ?: throw IllegalStateException("CloudStreamApp.init was never called")
+
+        internal var currentActivity: java.lang.ref.WeakReference<android.app.Activity>? = null
+
+        fun setActivity(activity: android.app.Activity?) {
+            currentActivity = activity?.let { java.lang.ref.WeakReference(it) }
+        }
 
         internal var appContext: Context? = null
     }
