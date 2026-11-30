@@ -191,7 +191,7 @@ fun DetailScreen(
                             }
                         }
                         ensureActive()
-                        if (out.isEmpty() && attempt == 0) delay(400)
+                        if (out.isEmpty() && attempt == 0) delay(150)
                     }
                 }
                 out.toList().sortedByDescending { it.quality }
@@ -232,7 +232,13 @@ fun DetailScreen(
         detailCache[url] = value
         response = value
         // prefetch sources for a movie so Watch now is instant (not on metered data saver)
-        if (value is MovieLoadResponse && !Net.shouldSaveData(context)) fetchLinks(value.dataUrl)
+        val prefetchData = when (value) {
+            is MovieLoadResponse -> value.dataUrl
+            is TvSeriesLoadResponse -> value.episodes.firstOrNull()?.data
+            is AnimeLoadResponse -> value.episodes.values.flatten().firstOrNull()?.data
+            else -> null
+        }
+        if (prefetchData != null) fetchLinks(prefetchData)
     }
 
     // ---- derived data ----

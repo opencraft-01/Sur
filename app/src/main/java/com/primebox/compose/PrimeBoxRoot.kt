@@ -251,7 +251,7 @@ fun PrimeBoxRoot(
                                     push(Route.Detail(card.url, card.name, card.poster, card.api, key))
                                 },
                                 onOpenExtensions = { push(Route.Extensions) },
-                                onBack = { selectTab(0) }
+                                onBack = { pop() }
                             )
 
                             is Route.Extensions -> ExtensionsScreen(onBack = {

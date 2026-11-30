@@ -116,6 +116,8 @@ fun PosterArt(
 ) {
     Box(modifier.background(MaterialTheme.colorScheme.surfaceContainerHighest)) {
         if (!poster.isNullOrBlank()) {
+            // a new url restarts composition, so every change fades in again
+            androidx.compose.runtime.key(poster) {
             SubcomposeAsyncImage(
                 model = ImageRequest.Builder(LocalContext.current)
                     .data(poster)
@@ -127,6 +129,7 @@ fun PosterArt(
                 loading = { Box(Modifier.fillMaxSize().shimmer()) },
                 error = { TitleFallback(title, showTitleFallback) }
             )
+            }
         } else {
             TitleFallback(title, showTitleFallback)
         }
