@@ -36,6 +36,7 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.delay
 
@@ -128,7 +129,8 @@ fun CategoryHeader(
     shape: BadgeShape,
     tone: Tone,
     modifier: Modifier = Modifier,
-    index: Int = -1
+    index: Int = -1,
+    titleSize: TextUnit = TextUnit.Unspecified
 ) {
     Row(
         modifier.fillMaxWidth().padding(start = 8.dp, end = 8.dp, top = 8.dp, bottom = 12.dp),
@@ -139,6 +141,7 @@ fun CategoryHeader(
         Text(
             title,
             style = MaterialTheme.typography.headlineSmall,
+            fontSize = titleSize,
             fontWeight = FontWeight.Bold,
             color = MaterialTheme.colorScheme.onSurface
         )
