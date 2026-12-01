@@ -202,32 +202,33 @@ fun HomeScreen(
                 async(Dispatchers.IO) {
                     gate.withPermit {
                         runCatching {
-                            // some providers only answer on a specific main page entry, so try
-                            // every one of them until rows come back
+                            // Ask the extension for everything it can give: every main page
+                            // entry, and the first PAGES pages of each, then merge the rows so
+                            // each one is as full as the provider allows.
+                            val PAGES = 3
                             val pages = api.mainPage.ifEmpty { listOf(MainPageData("", "", false)) }
-                            val collected = ArrayList<HomeCache.Row>()
-                            // CloudStream shows every row of every main page entry, so collect
-                            // them all instead of stopping at the first entry that answers
+                            val byName = LinkedHashMap<String, HomeCache.Row>()
                             for (page in pages) {
-                                val response = runCatching {
-                                    withTimeout(15_000) {
-                                        api.getMainPage(1, MainPageRequest(page.name, page.data, page.horizontalImages))
-                                    }
-                                }.getOrNull() ?: continue
-                                response.items.forEach { list ->
-                                    val cards = list.list.map { Card.from(it) }.distinctBy { it.url }
-                                    if (cards.isNotEmpty()) {
-                                        collected.add(
-                                            HomeCache.Row(
-                                                name = if (multi) "${api.name}  •  ${list.name}" else list.name,
-                                                items = cards,
-                                                horizontal = list.isHorizontalImages
-                                            )
-                                        )
+                                for (number in 1..PAGES) {
+                                    val response = runCatching {
+                                        withTimeout(15_000) {
+                                            api.getMainPage(number, MainPageRequest(page.name, page.data, page.horizontalImages))
+                                        }
+                                    }.getOrNull() ?: continue
+                                    response.items.forEach { list ->
+                                        val cards = list.list.map { Card.from(it) }
+                                        if (cards.isEmpty()) return@forEach
+                                        val name = if (multi) "${api.name}  •  ${list.name}" else list.name
+                                        val existing = byName[name]
+                                        byName[name] = if (existing == null) {
+                                            HomeCache.Row(name, cards.distinctBy { it.url }, list.isHorizontalImages)
+                                        } else {
+                                            existing.copy(items = (existing.items + cards).distinctBy { it.url })
+                                        }
                                     }
                                 }
                             }
-                            api.name to collected.distinctBy { it.name }
+                            api.name to byName.values.toList()
                         }.getOrDefault(api.name to emptyList())
                     }
                 }
