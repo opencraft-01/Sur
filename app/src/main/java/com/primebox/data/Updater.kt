@@ -235,61 +235,20 @@ object Updater {
         onProgress: (Progress) -> Unit
     ): File? = withContext(Dispatchers.IO) {
         runCatching {
-            val dir = apkDir(context)
-            // only ever keep the APK for the version being downloaded
-            dir.listFiles()?.forEach { if (it.name != "PrimeBox-${info.versionCode}.apk") it.delete() }
+            val dir = File(context.cacheDir, "updates").apply { mkdirs() }
+            dir.listFiles()?.forEach { it.delete() }
             val target = File(dir, "PrimeBox-${info.versionCode}.apk")
-            val request = Request.Builder().url(info.apkUrl).header("User-Agent", "PrimeBox").build()
-            client.newCall(request).execute().use { response ->
-                if (!response.isSuccessful) error("HTTP ${response.code}")
-                val body = response.body ?: error("empty body")
-                val total = body.contentLength()
-                body.byteStream().use { input ->
-                    target.outputStream().use { output ->
-                        val buffer = ByteArray(128 * 1024)
-                        var written = 0L
-                        var windowStart = System.currentTimeMillis()
-                        var windowBytes = 0L
-                        var speed = 0L
-                        var lastPercent = -1
-                        while (true) {
-                            val read = input.read(buffer)
-                            if (read <= 0) break
-                            output.write(buffer, 0, read)
-                            written += read
-                            windowBytes += read
-                            val now = System.currentTimeMillis()
-                            val elapsed = now - windowStart
-                            if (elapsed >= 400) {
-                                speed = windowBytes * 1000L / elapsed
-                                windowStart = now
-                                windowBytes = 0L
-                            }
-                            val percent = if (total > 0) ((written * 100) / total).toInt() else 0
-                            if (percent != lastPercent) {
-                                lastPercent = percent
-                                onProgress(Progress(percent, written, if (total > 0) total else written, speed))
-                            }
-                        }
-                        onProgress(Progress(100, written, if (total > 0) total else written, speed))
-                    }
+            RocketDownload.download(
+                url = info.apkUrl,
+                target = target,
+                connections = 6,
+                headers = mapOf("User-Agent" to "PrimeBox"),
+                onProgress = { p ->
+                    onProgress(Progress(p.percent, p.downloaded, p.total, p.bytesPerSecond))
                 }
-            }
+            )
+            if (target.length() < 1024L) error("empty download")
             target
-        }.onFailure { Log.e(TAG, "download failed", it) }.getOrNull()
-    }
-
-    /** Opens the system package installer for the downloaded APK. */
-    fun install(context: Context, file: File): Boolean {
-        return runCatching {
-            val uri: Uri = FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", file)
-            val intent = Intent(Intent.ACTION_VIEW).apply {
-                setDataAndType(uri, "application/vnd.android.package-archive")
-                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-            }
-            context.startActivity(intent)
-            true
-        }.onFailure { Log.e(TAG, "install failed", it) }.getOrDefault(false)
+        }.getOrNull()
     }
 }
