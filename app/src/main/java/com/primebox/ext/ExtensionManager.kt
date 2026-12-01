@@ -237,6 +237,15 @@ object ExtensionManager {
 
     /** Turns class-loading failures into something a user can act on. */
     private fun friendlyFailure(t: Throwable): String {
+        // reflection hides the real error one level down
+        val root = when (t) {
+            is java.lang.reflect.InvocationTargetException -> t.targetException ?: t
+            is ExceptionInInitializerError -> t.cause ?: t
+            else -> t
+        }
+        if (root !== t) {
+            return "${root.javaClass.simpleName}: ${root.message?.take(140) ?: "(no message)"}"
+        }
         val message = t.message.orEmpty()
         return when {
             message.contains("kotlin.Any") || message.contains("Built-in class") ->

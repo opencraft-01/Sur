@@ -69,6 +69,9 @@ class CloudStreamApp {
             currentActivity?.get() ?: appContext
             ?: throw IllegalStateException("CloudStreamApp.init was never called")
 
+        /** CloudStream exposes the running activity; extensions use it for WebViews and dialogs. */
+        fun getActivity(): android.app.Activity? = currentActivity?.get()
+
         internal var currentActivity: java.lang.ref.WeakReference<android.app.Activity>? = null
 
         fun setActivity(activity: android.app.Activity?) {
