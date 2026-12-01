@@ -77,6 +77,23 @@ private tailrec fun Context.findActivity(): Activity? = when (this) {
  * Inline player (YouTube style): opens at the top, the chrome stays visible and
  * fullscreen always has an exit control (plus system back).
  */
+
+/** A downloaded file can carry the wrong extension; read its magic bytes instead. */
+private fun sniffMime(url: String): String {
+    if (!url.startsWith("file://") && !url.startsWith("/")) return MimeTypes.VIDEO_MP4
+    val file = runCatching { java.io.File(java.net.URI(url)) }.getOrNull() ?: return MimeTypes.VIDEO_MP4
+    val head = ByteArray(16)
+    runCatching { file.inputStream().use { it.read(head) } }
+    val text = String(head, Charsets.ISO_8859_1)
+    return when {
+        text.startsWith("#EXTM3U") -> MimeTypes.APPLICATION_M3U8
+        head[0] == 0x47.toByte() -> MimeTypes.VIDEO_MP2T
+        head[0] == 0x1A.toByte() && head[1] == 0x45.toByte() -> MimeTypes.VIDEO_MATROSKA
+        text.length >= 8 && text.substring(4, 8) == "ftyp" -> MimeTypes.VIDEO_MP4
+        else -> MimeTypes.VIDEO_MP4
+    }
+}
+
 @Composable
 fun PlayerScreen(
     url: String,
@@ -115,7 +132,7 @@ fun PlayerScreen(
             .apply {
                 // downloaded HLS is one concatenated MPEG-TS file: tell ExoPlayer so it does not have to sniff
                 val item = if (uri.toString().endsWith(".ts", ignoreCase = true)) {
-                    MediaItem.Builder().setUri(uri).setMimeType(MimeTypes.VIDEO_MP2T).build()
+                    MediaItem.Builder().setUri(uri).setMimeType(sniffMime(url)).build()
                 } else {
                     MediaItem.fromUri(uri)
                 }

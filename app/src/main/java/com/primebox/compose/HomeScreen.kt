@@ -263,8 +263,16 @@ fun HomeScreen(
             !n.contains("series") && !n.contains("cartoon") &&
                 !n.contains("anime") && !n.contains("tv show") && !n.contains("tv series")
         }
-        val fromRows = movieRows.flatMap { it.items }.filter { it.type.equals("Movie", true) }
-        val anyMovie = visibleRows.flatMap { it.items }.filter { it.type.equals("Movie", true) }
+        // providers often leave `type` empty, so a film from a film row still counts
+        fun isFilm(rowName: String, type: String?): Boolean {
+            if (type.equals("Movie", true)) return true
+            if (!type.isNullOrBlank()) return false
+            val n = rowName.lowercase()
+            return !n.contains("series") && !n.contains("cartoon") &&
+                !n.contains("anime") && !n.contains("tv")
+        }
+        val fromRows = movieRows.flatMap { row -> row.items.filter { isFilm(row.name, it.type) } }
+        val anyMovie = visibleRows.flatMap { row -> row.items.filter { isFilm(row.name, it.type) } }
         val pool = (fromRows.ifEmpty { anyMovie }).distinctBy { it.url }
         if (pool.isEmpty()) emptyList()
         else (0 until minOf(8, pool.size)).map { pool[(it + reload * 3) % pool.size] }
