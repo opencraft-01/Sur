@@ -51,6 +51,7 @@ object Updater {
     fun currentName(): String = BuildConfig.VERSION_NAME
 
     suspend fun check(): Info? = withContext(Dispatchers.IO) {
+        DevLog.log("UPDATE", "checking the latest release")
         runCatching {
             val request = Request.Builder()
                 .url(API)
@@ -253,6 +254,7 @@ object Updater {
     }
     /** Hands the downloaded APK to the system installer. */
     fun install(context: Context, file: File): Boolean = runCatching {
+        DevLog.log("UPDATE", "opening installer for ${file.name}")
         val uri = FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", file)
         val intent = Intent(Intent.ACTION_VIEW).apply {
             setDataAndType(uri, "application/vnd.android.package-archive")

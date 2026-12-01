@@ -36,6 +36,7 @@ object SourceHealth {
 
     /** Runs the check sequentially so a slow site cannot starve the others. */
     suspend fun testAll() {
+        com.primebox.data.DevLog.log("HEALTH", "testing every installed source")
         if (running) return
         running = true
         results.clear()
@@ -53,6 +54,7 @@ object SourceHealth {
                 }
             }
             val failure: String? = outcome.getOrNull() ?: outcome.exceptionOrNull()?.let { human(it) }
+            com.primebox.data.DevLog.log("HEALTH", "${api.name}: " + (reason ?: "ok"))
             results.add(
                 Result(
                     provider = api,

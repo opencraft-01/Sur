@@ -224,6 +224,10 @@ fun HomeScreen(
         }
         loading = false
         refreshing = false
+        com.primebox.data.DevLog.log(
+            "HOME",
+            "providers: " + (fetched.joinToString(", ") { it.first + "=" + it.second.size } )
+        )
         val merged = fetched.flatMap { it.second }.sortedBy { rowPriority(it.name) }
         if (merged.isEmpty()) {
             if (rows.isEmpty()) error = "No extension returned content — check your connection or the sources"

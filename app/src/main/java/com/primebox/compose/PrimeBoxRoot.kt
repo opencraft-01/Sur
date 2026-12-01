@@ -41,6 +41,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Close
@@ -469,10 +470,7 @@ private fun ExtensionSwitcher(onPick: () -> Unit, onManage: () -> Unit) {
             modifier = Modifier.fillMaxWidth().heightIn(max = 430.dp).padding(top = 10.dp),
             verticalArrangement = Arrangement.spacedBy(6.dp)
         ) {
-            items(
-                items = filtered,
-                key = { api -> api.javaClass.name + "|" + (api.sourcePlugin ?: api.name) }
-            ) { api ->
+            itemsIndexed(filtered) { index, api ->
                 SourceRow(api = api, onClick = {
                     Providers.select(api)
                     onPick()
