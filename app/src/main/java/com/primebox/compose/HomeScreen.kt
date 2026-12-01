@@ -202,18 +202,26 @@ fun HomeScreen(
                 async(Dispatchers.IO) {
                     gate.withPermit {
                         runCatching {
-                            val page = api.mainPage.firstOrNull() ?: MainPageData("", "", false)
-                            val response = withTimeout(15_000) {
-                                api.getMainPage(1, MainPageRequest(page.name, page.data, page.horizontalImages))
-                            } ?: return@runCatching api.name to emptyList<HomeCache.Row>()
-                            val rows = response.items.mapNotNull { list ->
-                                val cards = list.list.map { Card.from(it) }.distinctBy { it.url }
-                                if (cards.isEmpty()) null
-                                else HomeCache.Row(
-                                    name = if (multi) "${api.name}  •  ${list.name}" else list.name,
-                                    items = cards,
-                                    horizontal = list.isHorizontalImages
-                                )
+                            // some providers only answer on a specific main page entry, so try
+                            // every one of them until rows come back
+                            val pages = api.mainPage.ifEmpty { listOf(MainPageData("", "", false)) }
+                            var rows: List<HomeCache.Row> = emptyList()
+                            for (page in pages) {
+                                val response = runCatching {
+                                    withTimeout(15_000) {
+                                        api.getMainPage(1, MainPageRequest(page.name, page.data, page.horizontalImages))
+                                    }
+                                }.getOrNull() ?: continue
+                                rows = response.items.mapNotNull { list ->
+                                    val cards = list.list.map { Card.from(it) }.distinctBy { it.url }
+                                    if (cards.isEmpty()) null
+                                    else HomeCache.Row(
+                                        name = if (multi) "${api.name}  •  ${list.name}" else list.name,
+                                        items = cards,
+                                        horizontal = list.isHorizontalImages
+                                    )
+                                }
+                                if (rows.isNotEmpty()) break
                             }
                             api.name to rows
                         }.getOrDefault(api.name to emptyList())
@@ -335,7 +343,7 @@ fun HomeScreen(
             ) {
                 // the loading state is ONE skeleton of the whole page; it fades out as the real rows fade in
                 val showSkeleton = (providers.isEmpty() && !extensionsReady) ||
-                    (providers.isNotEmpty() && loading && rows.isEmpty())
+                    (providers.isNotEmpty() && (loading || refreshing) && rows.isEmpty())
                 when {
                     heroItems.isNotEmpty() -> item(key = "hero") {
                         HeroPager(
