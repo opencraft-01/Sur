@@ -232,6 +232,36 @@ object Downloader {
             if (!target.exists() || target.length() < 1024L) {
                 throw IllegalStateException("empty download (0 bytes)")
             }
+            // a saved file that is not a real video container can never play, so reject it
+            // here instead of letting the player fail with a generic IO error
+            val head = ByteArray(16)
+            runCatching { target.inputStream().use { it.read(head) } }
+            val magic = String(head, Charsets.ISO_8859_1)
+            val isMp4 = magic.substring(4, 8) == "ftyp"
+            val isTs = head[0] == 0x47.toByte()
+            val isMkv = head[0] == 0x1A.toByte() && head[1] == 0x45.toByte()
+            val isPlaylist = magic.startsWith("#EXTM3U")
+            com.primebox.data.DevLog.log(
+                "DL", "finished ${item.title}: ${target.length()} bytes, head=" +
+                    magic.take(8).replace("\u0000", ".")
+            )
+            if (isPlaylist) {
+                // the link was a playlist, not a media file: keep it and play it as HLS
+                target.renameTo(File(target.parentFile, target.nameWithoutExtension + ".m3u8"))
+                val hls = File(target.parentFile, target.nameWithoutExtension + ".m3u8")
+                update(item.id) {
+                    it.copy(
+                        state = State.DONE, progress = 100, filePath = hls.absolutePath,
+                        bytes = hls.length(), totalBytes = hls.length(),
+                        speed = 0L, indeterminate = false, error = null
+                    )
+                }
+                return
+            }
+            if (!isMp4 && !isTs && !isMkv) {
+                runCatching { target.delete() }
+                throw IllegalStateException("the server did not send a video file")
+            }
             update(item.id) {
                 it.copy(
                     state = State.DONE, progress = 100, filePath = target.absolutePath,
