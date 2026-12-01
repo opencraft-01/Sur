@@ -228,7 +228,12 @@ fun HomeScreen(
                                     }
                                 }
                             }
-                            api.name to byName.values.toList()
+                            val seen = HashSet<String>()
+                            val uniqueRows = byName.values.mapNotNull { row ->
+                                val items = row.items.filter { seen.add(it.url) }
+                                if (items.isEmpty()) null else row.copy(items = items)
+                            }
+                            api.name to uniqueRows
                         }.getOrDefault(api.name to emptyList())
                     }
                 }
@@ -241,7 +246,14 @@ fun HomeScreen(
             "HOME",
             "providers: " + (fetched.joinToString(", ") { it.first + "=" + it.second.size } )
         )
+        val seenUrls = HashSet<String>()
+        val seenRows = HashSet<String>()
         val merged = fetched.flatMap { it.second }
+            .filter { seenRows.add(it.name.trim().lowercase()) }
+            .mapNotNull { row ->
+                val items = row.items.filter { seenUrls.add(it.url) }
+                if (items.isEmpty()) null else row.copy(items = items)
+            }
         if (merged.isEmpty()) {
             if (rows.isEmpty()) error = "No extension returned content — check your connection or the sources"
             else snackbar.showSnackbar("Couldn't refresh — showing saved content")
