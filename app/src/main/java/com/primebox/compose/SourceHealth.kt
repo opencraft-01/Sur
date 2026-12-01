@@ -54,7 +54,7 @@ object SourceHealth {
                 }
             }
             val failure: String? = outcome.getOrNull() ?: outcome.exceptionOrNull()?.let { human(it) }
-            com.primebox.data.DevLog.log("HEALTH", "${api.name}: " + (reason ?: "ok"))
+            com.primebox.data.DevLog.log("HEALTH", "${api.name}: " + (failure ?: "ok"))
             results.add(
                 Result(
                     provider = api,
