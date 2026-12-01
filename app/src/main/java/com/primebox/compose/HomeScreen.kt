@@ -236,7 +236,7 @@ fun HomeScreen(
             "HOME",
             "providers: " + (fetched.joinToString(", ") { it.first + "=" + it.second.size } )
         )
-        val merged = fetched.flatMap { it.second }.sortedBy { rowPriority(it.name) }
+        val merged = fetched.flatMap { it.second }
         if (merged.isEmpty()) {
             if (rows.isEmpty()) error = "No extension returned content — check your connection or the sources"
             else snackbar.showSnackbar("Couldn't refresh — showing saved content")
@@ -256,28 +256,6 @@ fun HomeScreen(
     }
     // rotate the hero window on every reload so the banners change instead of repeating.
     // distinctBy keeps page keys unique, which the pager now relies on.
-    val heroItems = remember(visibleRows, reload) {
-        // the hero carousel is films only: no series, no cartoons, no anime
-        val movieRows = visibleRows.filter { row ->
-            val n = row.name.lowercase()
-            !n.contains("series") && !n.contains("cartoon") &&
-                !n.contains("anime") && !n.contains("tv show") && !n.contains("tv series")
-        }
-        // providers often leave `type` empty, so a film from a film row still counts
-        fun isFilm(rowName: String, type: String?): Boolean {
-            if (type.equals("Movie", true)) return true
-            if (!type.isNullOrBlank()) return false
-            val n = rowName.lowercase()
-            return !n.contains("series") && !n.contains("cartoon") &&
-                !n.contains("anime") && !n.contains("tv")
-        }
-        val fromRows = movieRows.flatMap { row -> row.items.filter { isFilm(row.name, it.type) } }
-        val anyMovie = visibleRows.flatMap { row -> row.items.filter { isFilm(row.name, it.type) } }
-        val pool = (fromRows.ifEmpty { anyMovie }).distinctBy { it.url }
-        if (pool.isEmpty()) emptyList()
-        else (0 until minOf(8, pool.size)).map { pool[(it + reload * 3) % pool.size] }
-    }
-
     val continueWatching = remember(refreshKey) {
         Store.history().take(12).map { Card(it.title, it.url, it.poster, null, null, it.provider) }
     }
@@ -366,61 +344,17 @@ fun HomeScreen(
                 val showSkeleton = (providers.isEmpty() && !extensionsReady) ||
                     (providers.isNotEmpty() && (loading || refreshing) && rows.isEmpty())
                 when {
-                    heroItems.isNotEmpty() -> item(key = "hero") {
-                        HeroPager(
-                            heroItems, ctx,
-                            modifier = Modifier.animateItem(fadeInSpec = tween(520), placementSpec = null, fadeOutSpec = tween(200))
-                        ) { card, key -> onOpenDetail(card, key) }
-                    }
-                    showSkeleton -> item(key = "skeleton") {
-                        HomeSkeleton(Modifier.animateItem(fadeInSpec = tween(240), placementSpec = null, fadeOutSpec = tween(320)))
-                    }
-                    else -> item(key = "bar-space") { Spacer(Modifier.height(110.dp)) }
-                }
+                    showSkeleton -> item(key = "skeleton") { SkeletonRow() }
 
-                // the type filter (All / Movie / TvSeries ...) sits right under the hero, not in the top bar
-                if (!showSkeleton && providers.isNotEmpty()) {
-                    item(key = "filters") {
-                        FilterCapsule(
-                            api = provider,
-                            rows = rows,
-                            selected = selectedType,
-                            onSelect = { selectedType = it },
-                            overImage = false,
-                            modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 4.dp)
-                        )
-                    }
-                }
-
-                when {
-                    showSkeleton -> Unit
-
-                    providers.isEmpty() -> item {
-                        EmptyState(
-                            icon = Icons.Filled.Extension,
-                            title = "No extension yet",
-                            body = "Add a repository or import a .cs3 file, then pick a source.",
-                            actionLabel = "Open extensions",
-                            onAction = onOpenExtensions
-                        )
-                    }
-
-                    error != null && rows.isEmpty() -> item {
-                        EmptyState(
-                            icon = Icons.Filled.CloudOff,
-                            title = "Could not load",
-                            body = error.orEmpty(),
-                            actionLabel = "Retry",
-                            onAction = { reload++ }
-                        )
-                    }
-
-                    visibleRows.isEmpty() -> item {
-                        EmptyState(
-                            icon = Icons.Filled.VideoLibrary,
-                            title = "Nothing here",
-                            body = "This source returned no titles for the selected filter."
-                        )
+                    visibleRows.isEmpty() -> item(key = "empty") {
+                        Box(Modifier.fillMaxWidth().padding(24.dp)) {
+                            Text(
+                                if (providers.isEmpty()) "Install an extension to fill this screen"
+                                else "No rows came back — pull down to refresh",
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
                     }
 
                     else -> {
