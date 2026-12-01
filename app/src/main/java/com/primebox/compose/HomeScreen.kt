@@ -257,9 +257,17 @@ fun HomeScreen(
     // rotate the hero window on every reload so the banners change instead of repeating.
     // distinctBy keeps page keys unique, which the pager now relies on.
     val heroItems = remember(visibleRows, reload) {
-        val pool = visibleRows.flatMap { it.items }.distinctBy { it.url }
+        // the hero carousel is films only: no series, no cartoons, no anime
+        val movieRows = visibleRows.filter { row ->
+            val n = row.name.lowercase()
+            !n.contains("series") && !n.contains("cartoon") &&
+                !n.contains("anime") && !n.contains("tv show") && !n.contains("tv series")
+        }
+        val fromRows = movieRows.flatMap { it.items }.filter { it.type.equals("Movie", true) }
+        val anyMovie = visibleRows.flatMap { it.items }.filter { it.type.equals("Movie", true) }
+        val pool = (fromRows.ifEmpty { anyMovie }).distinctBy { it.url }
         if (pool.isEmpty()) emptyList()
-        else (0 until minOf(6, pool.size)).map { pool[(it + reload * 3) % pool.size] }
+        else (0 until minOf(8, pool.size)).map { pool[(it + reload * 3) % pool.size] }
     }
 
     val continueWatching = remember(refreshKey) {
