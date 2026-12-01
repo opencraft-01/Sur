@@ -232,7 +232,12 @@ fun PosterCard(
                 if (!card.quality.isNullOrBlank()) {
                     QualityBadge(card.quality, Modifier.align(Alignment.TopStart).padding(6.dp), gs)
                 }
-                LanguageBadge(card.lang, Modifier.align(Alignment.TopEnd))
+                val audioTag = if (card.name.contains("hindi", true)) "Hindi" else "Multi"
+                QualityBadge(
+                    audioTag,
+                    Modifier.align(Alignment.TopEnd).padding(6.dp),
+                    gs
+                )
             }
         }
         if (showTitle) {
