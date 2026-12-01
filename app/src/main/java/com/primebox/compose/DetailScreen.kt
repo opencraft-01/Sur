@@ -191,10 +191,10 @@ fun DetailScreen(
             val collected = withContext(Dispatchers.IO) {
                 // extensions report links from several coroutines at once
                 val out = Collections.synchronizedList(ArrayList<ExtractorLink>())
-                repeat(2) { attempt ->
+                repeat(1) { attempt ->
                     if (out.isEmpty()) {
                         val result = runCatching {
-                            withTimeout(25_000) {
+                            withTimeout(15_000) {
                                 api.loadLinks(
                                     data = data,
                                     isCasting = false,
@@ -210,7 +210,8 @@ fun DetailScreen(
                         if (out.isEmpty() && attempt == 0) delay(150)
                     }
                 }
-                out.toList().sortedByDescending { it.quality }
+                out.filterNot { it.name.contains("dash", true) || it.url.contains(".mpd", true) }
+                    .sortedByDescending { it.quality }
             }
             com.primebox.data.DevLog.log(
                 "LINKS",
@@ -442,13 +443,10 @@ fun DetailScreen(
                         ) { watchNow() },
                         extras = listOf(
                             FlowAction(Icons.Filled.Download, "Download") {
-                                val ready = linkCache[primaryData()]
-                                if (!ready.isNullOrEmpty()) requestDownload(ready.first())
-                                else {
-                                    autoPlay = false
-                                    showSources = true
-                                    fetchLinks(primaryData())
-                                }
+                                // open the quality list so the user picks what to download
+                                autoPlay = false
+                                showSources = true
+                                fetchLinks(primaryData())
                             },
                             FlowAction(Icons.Filled.Share, "Share") {
                                 val send = Intent(Intent.ACTION_SEND).apply {
