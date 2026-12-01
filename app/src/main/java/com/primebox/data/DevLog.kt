@@ -18,9 +18,21 @@ object DevLog {
     /** Observable so the log screen updates as lines arrive. */
     val lines = mutableStateListOf<String>()
 
-    @Synchronized
+    // Compose reads this list on the main thread, so writes are marshalled there too;
+    // otherwise a line can stay invisible until something else triggers recomposition.
+    private val main = android.os.Handler(android.os.Looper.getMainLooper())
+
     fun log(tag: String, message: String) {
         val line = "${time.format(Date())}  $tag  $message"
+        if (android.os.Looper.myLooper() == android.os.Looper.getMainLooper()) {
+            append(line)
+        } else {
+            main.post { append(line) }
+        }
+    }
+
+    @Synchronized
+    private fun append(line: String) {
         lines.add(line)
         if (lines.size > MAX_LINES) {
             repeat(lines.size - MAX_LINES) { lines.removeAt(0) }
