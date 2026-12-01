@@ -205,25 +205,29 @@ fun HomeScreen(
                             // some providers only answer on a specific main page entry, so try
                             // every one of them until rows come back
                             val pages = api.mainPage.ifEmpty { listOf(MainPageData("", "", false)) }
-                            var rows: List<HomeCache.Row> = emptyList()
+                            val collected = ArrayList<HomeCache.Row>()
+                            // CloudStream shows every row of every main page entry, so collect
+                            // them all instead of stopping at the first entry that answers
                             for (page in pages) {
                                 val response = runCatching {
                                     withTimeout(15_000) {
                                         api.getMainPage(1, MainPageRequest(page.name, page.data, page.horizontalImages))
                                     }
                                 }.getOrNull() ?: continue
-                                rows = response.items.mapNotNull { list ->
+                                response.items.forEach { list ->
                                     val cards = list.list.map { Card.from(it) }.distinctBy { it.url }
-                                    if (cards.isEmpty()) null
-                                    else HomeCache.Row(
-                                        name = if (multi) "${api.name}  •  ${list.name}" else list.name,
-                                        items = cards,
-                                        horizontal = list.isHorizontalImages
-                                    )
+                                    if (cards.isNotEmpty()) {
+                                        collected.add(
+                                            HomeCache.Row(
+                                                name = if (multi) "${api.name}  •  ${list.name}" else list.name,
+                                                items = cards,
+                                                horizontal = list.isHorizontalImages
+                                            )
+                                        )
+                                    }
                                 }
-                                if (rows.isNotEmpty()) break
                             }
-                            api.name to rows
+                            api.name to collected.distinctBy { it.name }
                         }.getOrDefault(api.name to emptyList())
                     }
                 }
