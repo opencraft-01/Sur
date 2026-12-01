@@ -367,9 +367,16 @@ fun HomeScreen(
         PullToRefreshBox(
             isRefreshing = refreshing,
             onRefresh = {
-                // a pull to refresh drops the cached rows so the next fetch is live
-                runCatching { HomeCache.save(context, providerName, emptyList()) }
-                com.primebox.data.DevLog.log("HOME", "refresh: cache cleared")
+                val online = runCatching { Net.isOnline(context) }.getOrDefault(false)
+                if (online) {
+                    // real refresh: drop the cache, clear the screen so the skeleton shows,
+                    // then fetch fresh rows and cache those
+                    runCatching { HomeCache.save(context, providerName, emptyList()) }
+                    rows = emptyList()
+                    com.primebox.data.DevLog.log("HOME", "refresh: cache cleared, fetching fresh")
+                } else {
+                    com.primebox.data.DevLog.log("HOME", "refresh: offline, keeping cached rows")
+                }
                 reload++
             },
             modifier = Modifier.fillMaxSize()
@@ -381,7 +388,7 @@ fun HomeScreen(
             ) {
                 // the loading state is ONE skeleton of the whole page; it fades out as the real rows fade in
                 val showSkeleton = (providers.isEmpty() && !extensionsReady) ||
-                    (providers.isNotEmpty() && (loading || refreshing) && rows.isEmpty())
+                    (providers.isNotEmpty() && (loading || refreshing))
                 when {
                     heroItems.isNotEmpty() -> item(key = "hero") {
                         HeroPager(
