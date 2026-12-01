@@ -430,13 +430,13 @@ object ExtensionManager {
     /** Known-good repositories offered as one-tap presets. */
     /** PrimeBox Hindi pack: every Hindi extension in this repository is pre-installed. */
     const val HINDI_REPO_URL =
-        "https://raw.githubusercontent.com/mdtt63729-ui/primebox-extensions/main/plugins.json"
+        "https://raw.githubusercontent.com/mdtt63729-ui/TestPlugins-by-aos/builds/plugins.json"
 
     /** Names the app must always have available (matched case-insensitively). */
     val REQUIRED_HINDI = listOf("MovieBox", "VegaMovies", "HDhub4u", "GokuHD")
 
     /** The only extensions PrimeBox installs by itself. */
-    val KEEP_PREINSTALLED = listOf("MovieBoxProvider", "AnimeDekhoProvider")
+    val KEEP_PREINSTALLED = listOf("FilmyZillaProvider")
 
     private val OLD_HINDI_PACK = listOf(
         "AllMovieLandProvider", "AniVortex", "Animedubhindi", "Animesalt", "Cinefreak",
@@ -673,7 +673,7 @@ object ExtensionManager {
                 val info = runCatching { fetchRepo(repoUrl) }.getOrNull() ?: continue
                 for (plugin in info.plugins) {
                     val have = installedVersions[plugin.internalName]
-                    val needsUpdate = have == null || plugin.version > have
+                    val needsUpdate = have != null && plugin.version > have
                     if (!needsUpdate) continue
                     onProgress(plugin.name)
                     val (ok, _) = install(context, plugin)

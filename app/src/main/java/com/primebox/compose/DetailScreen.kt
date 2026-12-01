@@ -435,7 +435,6 @@ fun DetailScreen(
                             if (linksLoading) "Finding sources…" else "Watch now"
                         ) { watchNow() },
                         extras = listOf(
-                            FlowAction(Icons.Filled.Search, "All sources") { showAllSources = true },
                             FlowAction(Icons.Filled.Download, "Download") {
                                 val ready = linkCache[primaryData()]
                                 if (!ready.isNullOrEmpty()) requestDownload(ready.first())
