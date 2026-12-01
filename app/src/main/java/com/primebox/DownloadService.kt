@@ -35,7 +35,7 @@ class DownloadService : Service() {
 
         return NotificationCompat.Builder(this, CHANNEL)
             .setSmallIcon(R.mipmap.ic_launcher)
-            .setContentTitle(item?.name ?: "PrimeBox download")
+            .setContentTitle(item?.title ?: "PrimeBox download")
             .setContentText(
                 if (item == null) "Preparing…"
                 else "$percent%  •  $speedMb MB/s  •  $doneMb / $totalMb MB"
