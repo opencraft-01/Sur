@@ -94,7 +94,10 @@ fun PlayerScreen(
     var retryTick by remember(url) { mutableIntStateOf(0) }
 
     val player = remember(url, retryTick) {
-        val requestHeaders = HashMap(headers)
+        // a downloaded file must be opened as a plain local file: network headers on a
+        // file:// uri make ExoPlayer fail with ERROR_CODE_IO_UNSPECIFIED
+        val isLocalFile = url.startsWith("file://") || url.startsWith("/")
+        val requestHeaders = HashMap(if (isLocalFile) emptyMap() else headers)
         if (!referer.isNullOrBlank()) requestHeaders["Referer"] = referer
         val factory = DefaultHttpDataSource.Factory()
             .setUserAgent(UA)
