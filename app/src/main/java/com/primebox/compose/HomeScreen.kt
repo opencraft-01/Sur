@@ -335,7 +335,7 @@ fun HomeScreen(
             isRefreshing = refreshing,
             onRefresh = {
                 // a pull to refresh drops the cached rows so the next fetch is live
-                runCatching { HomeCache.save(context, providerKey, emptyList()) }
+                runCatching { HomeCache.save(context, providerName, emptyList()) }
                 com.primebox.data.DevLog.log("HOME", "refresh: cache cleared")
                 reload++
             },
