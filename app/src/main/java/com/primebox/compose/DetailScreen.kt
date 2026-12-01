@@ -224,6 +224,12 @@ fun DetailScreen(
                 else "${collected.size} link(s) for $data: " +
                     collected.joinToString(", ") { "${it.name} ${it.quality}p" }
             )
+            // MovieBox answers with one playable stream: start it without a quality list
+            val directPlay = provider?.name?.contains("MovieBox", true) == true
+            if (directPlay && collected.isNotEmpty() && !linksLoading) {
+                com.primebox.data.DevLog.log("LINKS", "direct play: ${collected.first().name}")
+                playLink(collected.first())
+            }
             links = collected
             linksLoading = false
             if (collected.isEmpty()) {

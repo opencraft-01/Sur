@@ -333,7 +333,12 @@ fun HomeScreen(
     Box(Modifier.fillMaxSize()) {
         PullToRefreshBox(
             isRefreshing = refreshing,
-            onRefresh = { reload++ },
+            onRefresh = {
+                // a pull to refresh drops the cached rows so the next fetch is live
+                runCatching { HomeCache.save(context, providerKey, emptyList()) }
+                com.primebox.data.DevLog.log("HOME", "refresh: cache cleared")
+                reload++
+            },
             modifier = Modifier.fillMaxSize()
         ) {
             LazyColumn(
