@@ -177,7 +177,21 @@ fun PlayerScreen(
     }
 
     // system back exits fullscreen first
-    BackHandler { if (fullscreen) fullscreen = false else onBack() }
+    BackHandler {
+        val activity = context as? android.app.Activity
+        val pip = activity != null && android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.O
+        if (pip) {
+            runCatching {
+                activity!!.enterPictureInPictureMode(
+                    android.app.PictureInPictureParams.Builder()
+                        .setAspectRatio(android.util.Rational(16, 9))
+                        .build()
+                )
+            }
+        } else {
+            onBack()
+        }
+    }
 
     Column(
         Modifier

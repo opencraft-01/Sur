@@ -127,6 +127,7 @@ object Downloader {
     }
 
     fun start(context: Context, item: Item) {
+        runCatching { com.primebox.DownloadService.start(context) }
         val appContext = context.applicationContext
         val existing = find(item.id)
         if (existing != null && existing.state != State.FAILED) return
