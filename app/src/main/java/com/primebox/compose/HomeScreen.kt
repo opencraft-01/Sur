@@ -344,7 +344,30 @@ fun HomeScreen(
                 val showSkeleton = (providers.isEmpty() && !extensionsReady) ||
                     (providers.isNotEmpty() && (loading || refreshing) && rows.isEmpty())
                 when {
-                    showSkeleton -> item(key = "skeleton") { SkeletonRow() }
+                    showSkeleton -> item(key = "skeleton") {
+                        Column(Modifier.fillMaxWidth().padding(16.dp)) {
+                            repeat(3) {
+                                Box(
+                                    Modifier
+                                        .fillMaxWidth(0.45f)
+                                        .height(18.dp)
+                                        .skeleton(androidx.compose.foundation.shape.RoundedCornerShape(9.dp))
+                                )
+                                Spacer(Modifier.height(10.dp))
+                                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                                    repeat(3) {
+                                        Box(
+                                            Modifier
+                                                .width(118.dp)
+                                                .height(177.dp)
+                                                .skeleton(androidx.compose.foundation.shape.RoundedCornerShape(12.dp))
+                                        )
+                                    }
+                                }
+                                Spacer(Modifier.height(22.dp))
+                            }
+                        }
+                    }
 
                     visibleRows.isEmpty() -> item(key = "empty") {
                         Box(Modifier.fillMaxWidth().padding(24.dp)) {
