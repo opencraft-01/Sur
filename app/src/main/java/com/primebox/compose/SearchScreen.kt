@@ -110,23 +110,35 @@ fun SearchScreen(
         loading = true
         error = null
         job = scope.launch {
-            val found = withContext(Dispatchers.IO) {
-                val gate = Semaphore(5)
-                val jobs = apis.map { api ->
-                    async(Dispatchers.IO) {
-                        gate.withPermit {
-                            runCatching {
-                                withTimeout(15_000) { api.search(q) }.orEmpty()
-                            }.getOrDefault(emptyList()).map { Card.from(it) }
+            try {
+                val found = withContext(Dispatchers.IO) {
+                    val gate = Semaphore(5)
+                    val jobs = apis.map { api ->
+                        async(Dispatchers.IO) {
+                            gate.withPermit {
+                                val outcome = runCatching {
+                                    withTimeout(25_000) { api.search(q) }.orEmpty()
+                                }
+                                com.primebox.data.DevLog.log(
+                                    "SEARCH",
+                                    api.name + " \"" + q + "\": " + (
+                                        outcome.exceptionOrNull()?.let { e -> "failed " + e.javaClass.simpleName }
+                                            ?: ((outcome.getOrNull()?.size ?: 0).toString() + " hit(s)")
+                                        )
+                                )
+                                outcome.getOrDefault(emptyList()).map { Card.from(it) }
+                            }
                         }
                     }
+                    jobs.awaitAll().flatten().distinctBy { it.url }
                 }
-                jobs.awaitAll().flatten().distinctBy { it.url }
+                searched = true
+                results = found
+                error = if (found.isEmpty()) "No source returned results for \"$q\"" else null
+            } finally {
+                // a cancelled search must never leave the spinner running
+                loading = false
             }
-            loading = false
-            searched = true
-            results = found
-            error = if (found.isEmpty()) "No source returned results for \"$q\"" else null
         }
     }
 
