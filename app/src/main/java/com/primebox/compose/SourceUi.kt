@@ -36,6 +36,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
@@ -285,6 +286,8 @@ fun languageOf(title: String): String? {
 /** A tiny flag drawn in code: India for Hindi, England for English, neutral otherwise. */
 @Composable
 fun LanguageFlag(language: String?, modifier: Modifier = Modifier) {
+    val neutral = MaterialTheme.colorScheme.surfaceContainerHighest
+    val dot = MaterialTheme.colorScheme.onSurfaceVariant
     Canvas(modifier.size(22.dp, 15.dp).clip(RoundedCornerShape(3.dp))) {
         when (language) {
             "Hindi" -> {
@@ -302,8 +305,8 @@ fun LanguageFlag(language: String?, modifier: Modifier = Modifier) {
                 drawRect(Color(0xFFC8102E), topLeft = Offset(size.width * 0.44f, 0f), size = Size(size.width / 9f, size.height))
             }
             else -> {
-                drawRect(MaterialTheme.colorScheme.surfaceContainerHighest)
-                drawCircle(MaterialTheme.colorScheme.onSurfaceVariant, radius = size.minDimension * 0.22f, center = center)
+                drawRect(neutral)
+                drawCircle(dot, radius = size.minDimension * 0.22f, center = center)
             }
         }
     }
