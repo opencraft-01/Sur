@@ -78,6 +78,7 @@ fun SearchScreen(
     val scope = rememberCoroutineScope()
     val keyboard = LocalSoftwareKeyboardController.current
     val focus = remember { FocusRequester() }
+    val keyboardController = androidx.compose.ui.platform.LocalSoftwareKeyboardController.current
 
     var query by rememberSaveable { mutableStateOf("") }
     var results by remember { mutableStateOf<List<Card>>(emptyList()) }
@@ -131,6 +132,7 @@ fun SearchScreen(
                         }
                     }
                     jobs.awaitAll().flatten().distinctBy { it.url }
+                        .sortedByDescending { it.api?.contains("MovieBox", true) == true }
                 }
                 searched = true
                 results = found
@@ -183,7 +185,10 @@ fun SearchScreen(
                         }
                     },
                     keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
-                    keyboardActions = KeyboardActions(onSearch = { runSearch(query) }),
+                    keyboardActions = KeyboardActions(onSearch = {
+                        runSearch(query)
+                        keyboardController?.hide()
+                    }),
                     modifier = Modifier.weight(1f).focusRequester(focus)
                 )
             }
