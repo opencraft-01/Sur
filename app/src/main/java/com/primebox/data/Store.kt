@@ -22,6 +22,10 @@ object Store {
         get() = sp.getString("user_name", "") ?: ""
         set(value) = sp.edit().putString("user_name", value.trim()).apply()
 
+    /** Only this exact name gets the full app: sources, source switching, developer log. */
+    val isAdmin: Boolean
+        get() = userName == "Manik@123"
+
     /** True once the first-run flow (name, welcome, adult-mode question) has been completed. */
     var onboarded: Boolean
         get() = sp.getBoolean("onboarded", false)

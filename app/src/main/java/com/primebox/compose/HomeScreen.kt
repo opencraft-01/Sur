@@ -580,6 +580,8 @@ fun HomeScreen(
                         .background(shapeFill)
                         .padding(horizontal = 14.dp, vertical = 7.dp)
                 )
+                // only the admin may change which source the home screen shows
+                if (com.primebox.data.Store.isAdmin) {
                 Spacer(Modifier.width(8.dp))
                 androidx.compose.material3.Surface(
                     shape = androidx.compose.foundation.shape.CircleShape,
@@ -603,6 +605,7 @@ fun HomeScreen(
                             fontWeight = FontWeight.Bold
                         )
                     }
+                }
                 }
                 Spacer(Modifier.weight(1f))
                 Box(

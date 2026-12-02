@@ -234,11 +234,13 @@ private fun SettingsScreenContent(
                     shape = BadgeShape.Sunny, tone = Tone.Primary, active = themeMode != 0,
                     modifier = Modifier.weight(1f)
                 ) { onThemeChange((themeMode + 1) % 3) }
-                QuickTile(
-                    label = "Sources", value = "$extensionCount installed", icon = Icons.Filled.Extension,
-                    shape = BadgeShape.Cookie9, tone = Tone.Tertiary, active = false,
-                    modifier = Modifier.weight(1f), onClick = onOpenExtensions
-                )
+                if (Store.isAdmin) {
+                    QuickTile(
+                        label = "Sources", value = "$extensionCount installed", icon = Icons.Filled.Extension,
+                        shape = BadgeShape.Cookie9, tone = Tone.Tertiary, active = false,
+                        modifier = Modifier.weight(1f), onClick = onOpenExtensions
+                    )
+                }
                 QuickTile(
                     label = "Glass",
                     value = when (GlassPrefs.mode) { GlassMode.Off -> "Off"; GlassMode.Frosted -> "Frosted"; else -> "Liquid" },
@@ -393,7 +395,7 @@ private fun SettingsScreenContent(
             }
 
             // ---------------------------------------------------------------- Developer
-            Category("Developer", Icons.Filled.BugReport, BadgeShape.Pentagon, Tone.Secondary, 5) {
+            if (Store.isAdmin) Category("Developer", Icons.Filled.BugReport, BadgeShape.Pentagon, Tone.Secondary, 5) {
                 row {
                     ListItem(
                         headlineContent = { Text("Developer log") },
