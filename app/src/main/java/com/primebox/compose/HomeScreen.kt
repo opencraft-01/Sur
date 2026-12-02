@@ -170,12 +170,22 @@ fun HomeScreen(
     var refreshing by remember { mutableStateOf(false) }
     var sheetRow by remember { mutableStateOf<HomeCache.Row?>(null) }
 
+    var lastProvider by remember { mutableStateOf<String?>(null) }
+
     LaunchedEffect(providerName, reload) {
         if (providers.isEmpty()) {
             loading = false
             return@LaunchedEffect
         }
-        val manual = reload != handledReload
+        // switching source wipes the screen and refetches, so the skeleton shows again
+        val switched = lastProvider != null && lastProvider != providerName
+        lastProvider = providerName
+        if (switched) {
+            rows = emptyList()
+            loading = true
+            com.primebox.data.DevLog.log("HOME", "source changed: " + providerName + ", refreshing")
+        }
+        val manual = reload != handledReload || switched
         handledReload = reload
 
         // disk cache is read off the main thread
@@ -186,7 +196,7 @@ fun HomeScreen(
         }
         val fresh = cached != null && cached.rows.isNotEmpty() &&
             System.currentTimeMillis() - cached.time < CACHE_TTL_MS
-        if (fresh && !manual) {
+        if (fresh && !manual && !switched) {
             loading = false
             return@LaunchedEffect
         }
