@@ -116,10 +116,17 @@ fun PlayerScreen(
         val isLocalFile = url.startsWith("file://") || url.startsWith("/")
         val requestHeaders = HashMap(if (isLocalFile) emptyMap() else headers)
         if (!referer.isNullOrBlank()) requestHeaders["Referer"] = referer
-        val factory = DefaultHttpDataSource.Factory()
-            .setUserAgent(UA)
-            .setDefaultRequestProperties(requestHeaders)
-            .setAllowCrossProtocolRedirects(true)
+        // an HTTP-only source cannot open a file:// uri, so downloaded files use the
+        // default source that understands files, content:// and assets
+        val factory: androidx.media3.datasource.DataSource.Factory =
+            if (isLocalFile) {
+                androidx.media3.datasource.DefaultDataSource.Factory(context)
+            } else {
+                DefaultHttpDataSource.Factory()
+                    .setUserAgent(UA)
+                    .setDefaultRequestProperties(requestHeaders)
+                    .setAllowCrossProtocolRedirects(true)
+            }
         // downloaded files arrive as plain paths
         val uri = when {
             url.contains("://") -> Uri.parse(url)
@@ -196,7 +203,8 @@ fun PlayerScreen(
     // system back exits fullscreen first
     BackHandler {
         val activity = context as? android.app.Activity
-        val pip = activity != null && android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.O
+        val playing = runCatching { player.isPlaying || player.playbackState == androidx.media3.common.Player.STATE_READY }.getOrDefault(false)
+        val pip = activity != null && playing && android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.O
         if (pip) {
             runCatching {
                 activity!!.enterPictureInPictureMode(

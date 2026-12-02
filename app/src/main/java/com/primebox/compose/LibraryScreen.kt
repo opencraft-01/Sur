@@ -22,6 +22,7 @@ import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.DeleteSweep
 import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.History
+import androidx.compose.material.icons.filled.VideoLibrary
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material3.AlertDialog
@@ -37,6 +38,8 @@ import androidx.compose.material3.Tab
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -67,12 +70,59 @@ fun LibraryScreen(
     var tab by remember { mutableIntStateOf(0) }
     var pendingDelete by remember { mutableStateOf<Downloader.Item?>(null) }
     var confirmClear by remember { mutableStateOf(false) }
+    var deviceVideos by remember { mutableStateOf<List<Pair<String, String>>>(emptyList()) }
+    var deviceAsked by remember { mutableStateOf(false) }
+
+    fun loadDeviceVideos() {
+        deviceVideos = com.primebox.data.LocalVideos.scan(context)
+    }
+
+    val permission = rememberLauncherForActivityResult(
+        androidx.activity.result.contract.ActivityResultContracts.RequestMultiplePermissions()
+    ) { loadDeviceVideos() }
 
     val glassState = rememberGlassState()
     var headerPx by remember { mutableIntStateOf(0) }
     val headerDp = with(androidx.compose.ui.platform.LocalDensity.current) { headerPx.toDp() }
     Box(Modifier.fillMaxSize()) {
     Column(Modifier.fillMaxSize().glassSource(glassState)) {
+        if (tab == 2) {
+            LaunchedEffect(Unit) {
+                if (!deviceAsked) {
+                    deviceAsked = true
+                    val needed = if (android.os.Build.VERSION.SDK_INT >= 33)
+                        arrayOf(android.Manifest.permission.READ_MEDIA_VIDEO)
+                    else arrayOf(android.Manifest.permission.READ_EXTERNAL_STORAGE)
+                    val granted = needed.all {
+                        androidx.core.content.ContextCompat.checkSelfPermission(context, it) ==
+                            android.content.pm.PackageManager.PERMISSION_GRANTED
+                    }
+                    if (granted) loadDeviceVideos() else permission.launch(needed)
+                }
+            }
+            if (deviceVideos.isEmpty()) {
+                EmptyState(
+                    modifier = Modifier.padding(top = headerDp),
+                    icon = Icons.Filled.VideoLibrary,
+                    title = "No videos found",
+                    body = "Allow storage access to list videos saved on this phone"
+                )
+            } else {
+                LazyColumn(
+                    contentPadding = PaddingValues(top = headerDp, bottom = 16.dp + LocalBarInset.current)
+                ) {
+                    items(deviceVideos) { (path, name) ->
+                        androidx.compose.material3.ListItem(
+                            headlineContent = { Text(name, maxLines = 1) },
+                            supportingContent = { Text(path.substringAfterLast('/')) },
+                            leadingContent = { Icon(Icons.Filled.VideoLibrary, contentDescription = null) },
+                            modifier = Modifier.clickable { onPlayLocal(File(path), name) }
+                        )
+                        HorizontalDivider()
+                    }
+                }
+            }
+        }
         if (tab == 0) {
             if (downloads.isEmpty()) {
                 EmptyState(
@@ -152,7 +202,8 @@ fun LibraryScreen(
         FlowConnectedToggleGroup(
             options = listOf(
                 FlowToggleOption(0, "Downloads (${downloads.size})", Icons.Filled.Download),
-                FlowToggleOption(1, "History (${history.size})", Icons.Filled.History)
+                FlowToggleOption(1, "History (${history.size})", Icons.Filled.History),
+                FlowToggleOption(2, "Device", Icons.Filled.VideoLibrary)
             ),
             selected = tab,
             onSelected = { tab = it },
