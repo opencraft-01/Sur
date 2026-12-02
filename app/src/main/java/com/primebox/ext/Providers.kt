@@ -37,7 +37,12 @@ object Providers {
     fun enabled(): List<MainAPI> {
         val list = all()
         val mode = Store.providerMode
-        if (mode.isBlank() || mode == "all") return list
+        if (mode.isBlank()) {
+            // the home screen opens on MovieBox unless the user picked something else
+            val main = list.firstOrNull { it.name.contains("MovieBox", true) } ?: list.first()
+            return listOf(main)
+        }
+        if (mode == "all") return list
         val match = list.firstOrNull { keyOf(it) == mode } ?: list.firstOrNull { it.name == mode }
         return match?.let { listOf(it) } ?: list
     }

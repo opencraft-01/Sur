@@ -73,6 +73,11 @@ object Store {
     // ----------------------------------------------------------- repositories
 
     /** True once the bundled Hindi extensions have been installed. */
+    /** Set once the AOS repository pack has been installed. */
+    var preinstalledV2: Boolean
+        get() = sp.getBoolean("preinstalled_v2", false)
+        set(value) = sp.edit().putBoolean("preinstalled_v2", value).apply()
+
     var hindiPreinstalled: Boolean
         get() = sp.getBoolean("hindi_preinstalled", false)
         set(value) = sp.edit().putBoolean("hindi_preinstalled", value).apply()

@@ -436,7 +436,7 @@ object ExtensionManager {
     val REQUIRED_HINDI = listOf("MovieBox", "VegaMovies", "HDhub4u", "GokuHD")
 
     /** The only extensions PrimeBox installs by itself. */
-    val KEEP_PREINSTALLED = listOf("MovieBoxProvider")
+    val KEEP_PREINSTALLED = emptyList<String>()
 
     private val OLD_HINDI_PACK = listOf(
         "AllMovieLandProvider", "AniVortex", "Animedubhindi", "Animesalt", "Cinefreak",
@@ -455,18 +455,14 @@ object ExtensionManager {
     suspend fun preinstallHindi(context: Context): Int = withContext(Dispatchers.IO) {
         val plugins = runCatching { fetchPluginsOnly(HINDI_REPO_URL) }.getOrNull().orEmpty()
         if (plugins.isEmpty()) return@withContext 0
+        // start clean: every previously pre-installed extension goes away
         extensionDir(context).listFiles()?.forEach { file ->
-            val name = file.nameWithoutExtension
-            if (OLD_HINDI_PACK.any { it.equals(name, true) } &&
-                KEEP_PREINSTALLED.none { it.equals(name, true) }
-            ) {
-                runCatching { file.delete() }
-            }
+            runCatching { file.delete() }
         }
+        synchronized(loadedMap) { loadedMap.clear() }
 
-        val wanted = plugins.filter { plugin ->
-            KEEP_PREINSTALLED.any { it.equals(plugin.internalName, true) }
-        }
+        // then install everything the repository offers
+        val wanted = plugins
         val existing = synchronized(loadedMap) { loadedMap.keys.map { File(it).nameWithoutExtension } }
         var installed = 0
         for (plugin in wanted) {
