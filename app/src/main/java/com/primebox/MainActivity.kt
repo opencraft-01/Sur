@@ -64,18 +64,20 @@ class MainActivity : androidx.appcompat.app.AppCompatActivity() {
                     com.primebox.compose.LocalReduceMotion provides com.primebox.compose.rememberReduceMotion()
                 ) {
                 Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
-                    PrimeBoxRoot(
-                        themeMode = themeMode,
-                        onThemeChange = {
-                            Store.themeMode = it
-                            themeMode = it
-                        },
-                        dynamicColor = dynamicColor,
-                        onDynamicColorChange = {
-                            Store.dynamicColor = it
-                            dynamicColor = it
-                        }
-                    )
+                    com.primebox.compose.OnboardingHost {
+                        PrimeBoxRoot(
+                            themeMode = themeMode,
+                            onThemeChange = {
+                                Store.themeMode = it
+                                themeMode = it
+                            },
+                            dynamicColor = dynamicColor,
+                            onDynamicColorChange = {
+                                Store.dynamicColor = it
+                                dynamicColor = it
+                            }
+                        )
+                    }
                 }
                 }
             }

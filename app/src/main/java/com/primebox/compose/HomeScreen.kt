@@ -264,9 +264,14 @@ fun HomeScreen(
         withContext(Dispatchers.IO) { HomeCache.save(context, providerName, merged) }
     }
 
-    val visibleRows = remember(rows, selectedType) {
+    val adultOn = Store.adultMode
+    val visibleRows = remember(rows, selectedType, adultOn) {
         val type = selectedType
-        if (type == null) rows else rows.mapNotNull { row ->
+        val safe = if (adultOn) rows else rows.mapNotNull { row ->
+            val kept = row.items.filter { !Store.isAdult(it.name) }
+            if (kept.isEmpty()) null else row.copy(items = kept)
+        }
+        if (type == null) safe else safe.mapNotNull { row ->
             val filtered = row.items.filter { it.type.equals(type, true) }
             if (filtered.isEmpty()) null else row.copy(items = filtered)
         }

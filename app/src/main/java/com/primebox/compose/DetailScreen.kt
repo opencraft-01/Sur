@@ -144,6 +144,8 @@ fun DetailScreen(
     var linksLoading by remember { mutableStateOf(false) }
     var linksError by remember { mutableStateOf<String?>(null) }
     var autoPlay by remember { mutableStateOf(false) }
+    // true when the sheet was opened from the Download button: rows then show a thumbnail and are tapped to download
+    var downloadMode by remember { mutableStateOf(false) }
     var linksJob by remember { mutableStateOf<Job?>(null) }
     var dlLink by remember { mutableStateOf<ExtractorLink?>(null) }
 
@@ -332,6 +334,7 @@ fun DetailScreen(
     fun watchNow() {
         val data = primaryData()
         autoPlay = false
+        downloadMode = false
         showSources = true
         fetchLinks(data)
     }
@@ -439,12 +442,14 @@ fun DetailScreen(
                     FlowActionButtonGroup(
                         primary = FlowAction(
                             Icons.Filled.PlayArrow,
-                            if (linksLoading) "Finding sources…" else "Watch now"
+                            if (linksLoading) "Finding sources…" else "Watch now",
+                            loading = linksLoading
                         ) { watchNow() },
                         extras = listOf(
                             FlowAction(Icons.Filled.Download, "Download") {
                                 // open the quality list so the user picks what to download
                                 autoPlay = false
+                                downloadMode = true
                                 showSources = true
                                 fetchLinks(primaryData())
                             },
@@ -658,6 +663,7 @@ fun DetailScreen(
                             modifier = Modifier.clickable {
                                 selectedEpisode = episode
                                 autoPlay = false
+                                downloadMode = false
                                 showSources = true
                                 fetchLinks(episode.data)
                             }
@@ -705,7 +711,7 @@ fun DetailScreen(
             GlassWindowBlur()
             Column(Modifier.padding(horizontal = 16.dp).padding(bottom = 24.dp)) {
                 SourceHeader(
-                    title = "Sources",
+                    title = if (downloadMode) "Download" else "Sources",
                     subtitle = selectedEpisode?.takeIf { loaded !is MovieLoadResponse }?.let { it.name ?: "Episode ${it.episode ?: ""}" }
                         ?: displayTitle,
                     status = when {
@@ -743,7 +749,19 @@ fun DetailScreen(
                     verticalArrangement = Arrangement.spacedBy(2.dp)
                 ) {
                     links.forEachIndexed { i, link ->
-                        SourceRow(
+                        if (downloadMode) {
+                            DownloadSourceRow(
+                                poster = poster,
+                                title = displayTitle,
+                                detail = listOfNotNull(link.name, provider?.name).joinToString("  \u2022  "),
+                                lang = provider?.lang,
+                                quality = link.quality,
+                                index = i,
+                                count = links.size,
+                                onClick = { requestDownload(link) },
+                                modifier = Modifier.riseIn(i, 16.dp)
+                            )
+                        } else SourceRow(
                             title = link.name,
                             supporting = listOfNotNull(provider?.name, link.type.name).joinToString("  \u2022  "),
                             quality = link.quality,

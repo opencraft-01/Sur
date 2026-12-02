@@ -20,7 +20,9 @@ import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialShapes
+import androidx.compose.material3.LoadingIndicator
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.animation.togetherWith
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.ToggleButton
@@ -142,7 +144,12 @@ fun <T> FlowConnectedToggleGroup(
 }
 
 /** One action of a [FlowActionButtonGroup]. */
-class FlowAction(val icon: ImageVector, val label: String, val onClick: () -> Unit)
+class FlowAction(
+    val icon: ImageVector,
+    val label: String,
+    val loading: Boolean = false,
+    val onClick: () -> Unit
+)
 
 /**
  * A page's main actions as one connected group: [primary] filled and wide, the [extras]
@@ -167,7 +174,26 @@ fun FlowActionButtonGroup(
             contentPadding = ButtonDefaults.contentPaddingFor(height),
             modifier = Modifier.weight(1f).heightIn(min = height)
         ) {
-            Icon(primary.icon, contentDescription = null, modifier = Modifier.size(ButtonDefaults.iconSizeFor(height)))
+            // while sources are being found the icon becomes the Material 3 (expressive) loading indicator
+            androidx.compose.animation.AnimatedContent(
+                targetState = primary.loading,
+                transitionSpec = {
+                    (androidx.compose.animation.fadeIn(androidx.compose.animation.core.tween(180)) +
+                        androidx.compose.animation.scaleIn(initialScale = 0.6f)) togetherWith
+                        (androidx.compose.animation.fadeOut(androidx.compose.animation.core.tween(120)) +
+                            androidx.compose.animation.scaleOut(targetScale = 0.6f))
+                },
+                label = "watchIcon"
+            ) { busy ->
+                if (busy) {
+                    LoadingIndicator(
+                        modifier = Modifier.size(ButtonDefaults.iconSizeFor(height) + 10.dp),
+                        color = MaterialTheme.colorScheme.onPrimary
+                    )
+                } else {
+                    Icon(primary.icon, contentDescription = null, modifier = Modifier.size(ButtonDefaults.iconSizeFor(height)))
+                }
+            }
             Spacer(Modifier.width(ButtonDefaults.iconSpacingFor(height)))
             Text(primary.label, style = ButtonDefaults.textStyleFor(height), maxLines = 1)
         }

@@ -15,6 +15,31 @@ object Store {
         sp = context.applicationContext.getSharedPreferences("primebox", Context.MODE_PRIVATE)
     }
 
+    // ------------------------------------------------------------------ profile / first run
+
+    /** The name shown in "Welcome to PrimeBox, <name>". Empty until the first-run page is done. */
+    var userName: String
+        get() = sp.getString("user_name", "") ?: ""
+        set(value) = sp.edit().putString("user_name", value.trim()).apply()
+
+    /** True once the first-run flow (name, welcome, adult-mode question) has been completed. */
+    var onboarded: Boolean
+        get() = sp.getBoolean("onboarded", false)
+        set(value) = sp.edit().putBoolean("onboarded", value).apply()
+
+    /** Adult mode: off hides titles that are clearly marked as adult content. */
+    var adultMode: Boolean
+        get() = sp.getBoolean("adult_mode", false)
+        set(value) = sp.edit().putBoolean("adult_mode", value).apply()
+
+    private val adultMarkers = Regex(
+        "(\\b18\\s*\\+|\\(18\\+\\)|\\[18\\+\\]|\\badult\\b|\\bnsfw\\b|\\bxxx\\b|\\berotic|\\bporn)",
+        RegexOption.IGNORE_CASE
+    )
+
+    /** Whether a title is clearly marked as adult content (by its name). */
+    fun isAdult(name: String?): Boolean = !name.isNullOrBlank() && adultMarkers.containsMatchIn(name)
+
     // ------------------------------------------------------------------ theme
 
     /** 0 = follow system, 1 = light, 2 = dark */

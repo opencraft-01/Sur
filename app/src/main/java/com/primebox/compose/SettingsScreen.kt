@@ -54,6 +54,7 @@ import androidx.compose.material.icons.filled.Palette
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.SettingsBrightness
 import androidx.compose.material.icons.filled.Speed
+import androidx.compose.material.icons.filled.Shield
 import androidx.compose.material.icons.filled.Storage
 import androidx.compose.material.icons.filled.SystemUpdate
 import androidx.compose.material.icons.filled.Verified
@@ -306,6 +307,19 @@ private fun SettingsScreenContent(
 
             // ------------------------------------------------------------ Data & storage
             Category("Data & storage", Icons.Filled.Storage, BadgeShape.Cookie6, Tone.Secondary, 3) {
+                row {
+                    var adult by remember { mutableStateOf(Store.adultMode) }
+                    SwitchRow(
+                        title = "Adult mode",
+                        supporting = "Off hides titles marked as adult content on Home and in search",
+                        icon = Icons.Filled.Shield,
+                        checked = adult,
+                        onChange = {
+                            adult = it
+                            Store.adultMode = it
+                        }
+                    )
+                }
                 row {
                     SwitchRow(
                         title = "Data saver",

@@ -135,7 +135,7 @@ fun SearchScreen(
                         .sortedByDescending { it.api?.contains("MovieBox", true) == true }
                 }
                 searched = true
-                results = found
+                results = if (Store.adultMode) found else found.filter { !Store.isAdult(it.name) }
                 error = if (found.isEmpty()) "No source returned results for \"$q\"" else null
             } finally {
                 // a cancelled search must never leave the spinner running

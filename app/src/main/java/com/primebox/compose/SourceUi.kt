@@ -311,3 +311,81 @@ fun LanguageFlag(language: String?, modifier: Modifier = Modifier) {
         }
     }
 }
+
+
+/** "4K", "8K", "1080p"... the label a download source shows on its thumbnail. */
+fun qualityLabel(quality: Int): String = when {
+    quality >= 4320 -> "8K"
+    quality >= 2160 -> "4K"
+    quality > 0 -> "${quality}p"
+    else -> "Auto"
+}
+
+/**
+ * One source in the Download list: a small thumbnail with the language in its top corner and the
+ * quality (4K / 8K / 1080p...) at its bottom, then the title and which source it comes from.
+ * Tapping it starts the download flow.
+ */
+@Composable
+fun DownloadSourceRow(
+    poster: String?,
+    title: String,
+    detail: String,
+    lang: String?,
+    quality: Int,
+    index: Int,
+    count: Int,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val rowShape = segmentShape(index, count, outer = 24.dp, inner = 6.dp)
+    Surface(
+        shape = rowShape,
+        color = MaterialTheme.colorScheme.surfaceContainer,
+        modifier = modifier.fillMaxWidth().clip(rowShape).clickable(onClick = onClick)
+    ) {
+        Row(Modifier.padding(10.dp), verticalAlignment = Alignment.CenterVertically) {
+            Box(Modifier.size(width = 64.dp, height = 96.dp).clip(MaterialTheme.shapes.medium)) {
+                PosterArt(poster, title, Modifier.fillMaxSize())
+                LanguageBadge(lang, Modifier.align(Alignment.TopEnd))
+                Text(
+                    qualityLabel(quality),
+                    style = MaterialTheme.typography.labelSmall,
+                    fontWeight = FontWeight.Bold,
+                    color = MaterialTheme.colorScheme.onTertiaryContainer,
+                    maxLines = 1,
+                    modifier = Modifier
+                        .align(Alignment.BottomStart)
+                        .padding(4.dp)
+                        .clip(CircleShape)
+                        .background(MaterialTheme.colorScheme.tertiaryContainer)
+                        .padding(horizontal = 7.dp, vertical = 2.dp)
+                )
+            }
+            Spacer(Modifier.width(14.dp))
+            Column(Modifier.weight(1f)) {
+                Text(
+                    title,
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.SemiBold,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis
+                )
+                Text(
+                    detail,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.padding(top = 4.dp)
+                )
+            }
+            Icon(
+                Icons.Filled.Download,
+                contentDescription = "Download",
+                tint = MaterialTheme.colorScheme.primary,
+                modifier = Modifier.padding(horizontal = 8.dp)
+            )
+        }
+    }
+}
