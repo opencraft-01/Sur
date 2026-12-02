@@ -115,14 +115,8 @@ fun SourceHeader(
             SpinningBadge(Icons.Filled.PlayArrow, BadgeShape.Cookie9, Tone.Primary, spin = loading)
             Spacer(Modifier.width(14.dp))
             Column(Modifier.weight(1f)) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    val language = languageOf(title)
-                    if (language != null) {
-                        LanguageFlag(language)
-                        Spacer(Modifier.width(6.dp))
-                    }
-                    Text(
-                        title,
+                Text(
+                    title,
                     style = MaterialTheme.typography.titleLarge,
                     fontWeight = FontWeight.Bold,
                     maxLines = 1,
@@ -217,50 +211,6 @@ fun QualityShape(quality: Int, modifier: Modifier = Modifier, size: Dp = 48.dp) 
 }
 
 /** One playable link as a row of a segmented group. */
-
-/** Reads the audio language out of a source name, e.g. "MovieBox Hindi Audio 1080p". */
-fun languageOf(title: String): String? {
-    val t = title.lowercase()
-    return when {
-        t.contains("hindi") -> "Hindi"
-        t.contains("tamil") -> "Tamil"
-        t.contains("telugu") -> "Telugu"
-        t.contains("kannada") -> "Kannada"
-        t.contains("malayalam") -> "Malayalam"
-        t.contains("bengali") || t.contains("bangla") -> "Bengali"
-        t.contains("english") || t.contains("original") -> "English"
-        else -> null
-    }
-}
-
-/** A tiny flag drawn in code: India for Hindi, England for English, neutral otherwise. */
-@Composable
-fun LanguageFlag(language: String?, modifier: Modifier = Modifier) {
-    val shape = RoundedCornerShape(3.dp)
-    Canvas(modifier.size(22.dp, 15.dp).clip(shape)) {
-        when (language) {
-            "Hindi" -> {
-                val h = size.height / 3f
-                drawRect(Color(0xFFFF9933), size = Size(size.width, h))
-                drawRect(Color.White, topLeft = Offset(0f, h), size = Size(size.width, h))
-                drawRect(Color(0xFF138808), topLeft = Offset(0f, h * 2), size = Size(size.width, h))
-                drawCircle(Color(0xFF000080), radius = h * 0.32f, center = center)
-            }
-            "English" -> {
-                drawRect(Color(0xFF012169))
-                drawRect(Color.White, size = Size(size.width, size.height / 4f), topLeft = Offset(0f, size.height * 0.375f))
-                drawRect(Color.White, size = Size(size.width / 4f, size.height), topLeft = Offset(size.width * 0.375f, 0f))
-                drawRect(Color(0xFFC8102E), size = Size(size.width, size.height / 9f), topLeft = Offset(0f, size.height * 0.44f))
-                drawRect(Color(0xFFC8102E), size = Size(size.width / 9f, size.height), topLeft = Offset(size.width * 0.44f, 0f))
-            }
-            else -> {
-                drawRect(MaterialTheme.colorScheme.surfaceContainerHighest)
-                drawCircle(MaterialTheme.colorScheme.onSurfaceVariant, radius = size.minDimension * 0.22f, center = center)
-            }
-        }
-    }
-}
-
 @Composable
 fun SourceRow(
     title: String,
@@ -302,7 +252,7 @@ fun SourceRow(
                     )
                 }
                 Text(
-                    listOfNotNull(languageOf(title), supporting).joinToString("  •  "),
+                    listOfNotNull(languageOf(title), supporting).joinToString("  \u2022  "),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     maxLines = 1,
@@ -313,6 +263,48 @@ fun SourceRow(
                 IconButton(onClick = onDownload) { Icon(Icons.Filled.Download, contentDescription = "Download") }
             }
             FilledTonalIconButton(onClick = onPlay) { Icon(Icons.Filled.PlayArrow, contentDescription = "Play") }
+        }
+    }
+}
+
+/** Reads the audio language out of a source name, e.g. "MovieBox Hindi Audio 1080p". */
+fun languageOf(title: String): String? {
+    val t = title.lowercase()
+    return when {
+        t.contains("hindi") -> "Hindi"
+        t.contains("tamil") -> "Tamil"
+        t.contains("telugu") -> "Telugu"
+        t.contains("kannada") -> "Kannada"
+        t.contains("malayalam") -> "Malayalam"
+        t.contains("bengali") || t.contains("bangla") -> "Bengali"
+        t.contains("english") || t.contains("original") -> "English"
+        else -> null
+    }
+}
+
+/** A tiny flag drawn in code: India for Hindi, England for English, neutral otherwise. */
+@Composable
+fun LanguageFlag(language: String?, modifier: Modifier = Modifier) {
+    Canvas(modifier.size(22.dp, 15.dp).clip(RoundedCornerShape(3.dp))) {
+        when (language) {
+            "Hindi" -> {
+                val h = size.height / 3f
+                drawRect(Color(0xFFFF9933), size = Size(size.width, h))
+                drawRect(Color.White, topLeft = Offset(0f, h), size = Size(size.width, h))
+                drawRect(Color(0xFF138808), topLeft = Offset(0f, h * 2), size = Size(size.width, h))
+                drawCircle(Color(0xFF000080), radius = h * 0.30f, center = center)
+            }
+            "English" -> {
+                drawRect(Color(0xFF012169))
+                drawRect(Color.White, topLeft = Offset(0f, size.height * 0.38f), size = Size(size.width, size.height / 4f))
+                drawRect(Color.White, topLeft = Offset(size.width * 0.38f, 0f), size = Size(size.width / 4f, size.height))
+                drawRect(Color(0xFFC8102E), topLeft = Offset(0f, size.height * 0.44f), size = Size(size.width, size.height / 9f))
+                drawRect(Color(0xFFC8102E), topLeft = Offset(size.width * 0.44f, 0f), size = Size(size.width / 9f, size.height))
+            }
+            else -> {
+                drawRect(MaterialTheme.colorScheme.surfaceContainerHighest)
+                drawCircle(MaterialTheme.colorScheme.onSurfaceVariant, radius = size.minDimension * 0.22f, center = center)
+            }
         }
     }
 }
