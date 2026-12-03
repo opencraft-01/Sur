@@ -385,10 +385,24 @@ fun PlayerScreen(
             val listener = object : androidx.media3.common.Player.Listener {
                 override fun onIsPlayingChanged(isPlaying: Boolean) {
                     runCatching {
+                        val reallyPlaying = isPlaying &&
+                            !player.hasError && player.duration > 0
                         activity.setPictureInPictureParams(
                             android.app.PictureInPictureParams.Builder()
                                 .setAspectRatio(android.util.Rational(16, 9))
-                                .setAutoEnterEnabled(isPlaying)
+                                .setAutoEnterEnabled(reallyPlaying)
+                                .build()
+                        )
+                    }
+                }
+
+                override fun onPlayerError(error: androidx.media3.common.PlaybackException) {
+                    // a broken file must not leave picture in picture armed
+                    runCatching {
+                        activity.setPictureInPictureParams(
+                            android.app.PictureInPictureParams.Builder()
+                                .setAspectRatio(android.util.Rational(16, 9))
+                                .setAutoEnterEnabled(false)
                                 .build()
                         )
                     }
@@ -401,7 +415,14 @@ fun PlayerScreen(
     // system back exits fullscreen first
     BackHandler {
         val activity = context as? android.app.Activity
-        val playing = runCatching { player.isPlaying || player.playbackState == androidx.media3.common.Player.STATE_READY }.getOrDefault(false)
+        val playing = runCatching {
+            // only a video that is actually running may shrink into the mini player;
+            // a failed or empty stream must simply close
+            !player.hasError &&
+                player.isPlaying &&
+                player.playbackState == androidx.media3.common.Player.STATE_READY &&
+                player.duration > 0
+        }.getOrDefault(false)
         val pip = activity != null && playing && android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.O
         if (pip) {
             runCatching {
