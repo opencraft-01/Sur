@@ -5,22 +5,40 @@ import com.primebox.data.Store
 
 object Providers {
 
-    /** Providers whose whole catalogue is adult content. */
-    private val adultProviderNames = setOf(
-        "cornhub", "eporner", "xhamster", "missav", "bestjavporn", "jav.guru",
-        "jav guru", "mxporn", "pornhub", "xvideos", "xnxx", "hentai"
+    /** Anything that marks a provider as adult-only, checked in several places. */
+    private val adultMarkers = listOf(
+        "corn", "porn", "xxx", "adult", "nsfw", "hentai", "jav", "sex",
+        "eporner", "xhamster", "missav", "mxporn", "xvideos", "xnxx",
+        "desiporn", "desi-porn", "erotic", "18plus", "18+"
     )
 
+    /**
+     * A provider is adult if its display name, its class name or the plugin file it
+     * came from carries one of the markers. Checking all three matters: the display
+     * name is often just "Hub" or "Desi", while the class keeps the real identity.
+     */
     private fun isAdultProvider(api: MainAPI): Boolean {
-        val n = api.name.lowercase()
-        return adultProviderNames.any { n.contains(it) }
+        val haystack = buildString {
+            append(api.name.lowercase())
+            append(' ')
+            append(api.javaClass.name.lowercase())
+            append(' ')
+            append((api.sourcePlugin ?: "").lowercase())
+        }
+        return adultMarkers.any { haystack.contains(it) }
     }
 
-    fun all(): List<MainAPI> = ExtensionManager.providers()
-        // with adult mode off these are never contacted at all, so the home screen
-        // stops firing dozens of pointless requests at startup
-        .filter { if (Store.adultMode) isAdultProvider(it) else !isAdultProvider(it) }
-        .sortedBy { it.name }
+    fun all(): List<MainAPI> {
+        val every = ExtensionManager.providers()
+        if (!Store.adultMode) {
+            // normal mode: the adult providers are never contacted at all
+            return every.filterNot { isAdultProvider(it) }.sortedBy { it.name }
+        }
+        val adult = every.filter { isAdultProvider(it) }.sortedBy { it.name }
+        // never leave the app with nothing to show: if no provider looks adult,
+        // fall back to the full list instead of an empty screen
+        return if (adult.isNotEmpty()) adult else every.sortedBy { it.name }
+    }
 
     /** Stable identity: provider class + the plugin file it came from. */
     private fun keyOf(api: MainAPI): String =
