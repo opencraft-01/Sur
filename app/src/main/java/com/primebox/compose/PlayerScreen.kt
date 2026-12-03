@@ -191,7 +191,7 @@ fun PlayerScreen(
     val player = remember(url, retryTick) {
         // a downloaded file must be opened as a plain local file: network headers on a
         // file:// uri make ExoPlayer fail with ERROR_CODE_IO_UNSPECIFIED
-        val isLocalFile = url.startsWith("file://") || url.startsWith("/")
+        val isLocalFile = url.startsWith("file://") || url.startsWith("/") || url.startsWith("content://")
         val requestHeaders = HashMap(if (isLocalFile) emptyMap() else headers)
         if (!referer.isNullOrBlank()) requestHeaders["Referer"] = referer
         // an HTTP-only source cannot open a file:// uri, so downloaded files use the

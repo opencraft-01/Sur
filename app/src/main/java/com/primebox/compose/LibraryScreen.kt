@@ -63,7 +63,8 @@ import java.io.File
 fun LibraryScreen(
     listState: LazyListState = rememberLazyListState(),
     onOpenDetail: (url: String, name: String, poster: String?, api: String?) -> Unit,
-    onPlayLocal: (File, String) -> Unit
+    onPlayLocal: (File, String) -> Unit,
+    onPlayUri: (String, String) -> Unit = { _, _ -> }
 ) {
     val context = LocalContext.current
     val downloads by Downloader.items.collectAsStateWithLifecycle()
@@ -123,7 +124,7 @@ fun LibraryScreen(
                             headlineContent = { Text(name, maxLines = 1) },
                             supportingContent = { Text(path.substringAfterLast('/')) },
                             leadingContent = { Icon(Icons.Filled.VideoLibrary, contentDescription = null) },
-                            modifier = Modifier.clickable { onPlayLocal(File(path), name) }
+                            modifier = Modifier.clickable { onPlayUri(path, name) }
                         )
                         HorizontalDivider()
                     }

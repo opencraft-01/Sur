@@ -276,6 +276,9 @@ fun PrimeBoxRoot(
                                 onOpenDetail = { url, name, poster, api ->
                                     push(Route.Detail(url, name, poster, api, "library|$url"))
                                 },
+                                onPlayUri = { uri, title ->
+                                    push(Route.Player(uri, null, title, "Device", emptyMap()))
+                                },
                                 onPlayLocal = { file, title ->
                                     push(Route.Player(android.net.Uri.fromFile(file).toString(), null, title, "Downloaded", emptyMap()))
                                 }

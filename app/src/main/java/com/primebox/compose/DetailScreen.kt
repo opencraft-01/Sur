@@ -776,7 +776,7 @@ fun DetailScreen(
                             )
                         } else SourceRow(
                             title = link.name,
-                            supporting = listOfNotNull(provider?.name, link.type.name).joinToString("  \u2022  "),
+                            supporting = link.type.name,
                             quality = link.quality,
                             index = i,
                             count = links.size,

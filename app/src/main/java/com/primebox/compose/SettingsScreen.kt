@@ -220,7 +220,14 @@ private fun SettingsScreenContent(
                 ),
             verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {
-            HeroCard(extensionCount, providers.size, themeMode, Modifier.riseIn(0))
+            // a normal user never sees how many extensions are installed
+            HeroCard(
+                if (Store.isAdmin) extensionCount else 0,
+                if (Store.isAdmin) providers.size else 0,
+                themeMode,
+                Modifier.riseIn(0),
+                showSources = Store.isAdmin
+            )
 
             Row(Modifier.fillMaxWidth().riseIn(1), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 QuickTile(
@@ -464,7 +471,13 @@ private fun SettingsScreenContent(
 
 /** App summary: a big cookie mark over soft decorative shapes, name, version and three counters. */
 @Composable
-private fun HeroCard(extensions: Int, sources: Int, themeMode: Int, modifier: Modifier = Modifier) {
+private fun HeroCard(
+    extensions: Int,
+    sources: Int,
+    themeMode: Int,
+    modifier: Modifier = Modifier,
+    showSources: Boolean = true
+) {
     Surface(
         shape = MaterialTheme.shapes.extraLarge,
         color = MaterialTheme.colorScheme.surfaceContainerHigh,
@@ -517,8 +530,12 @@ private fun HeroCard(extensions: Int, sources: Int, themeMode: Int, modifier: Mo
                 }
                 Spacer(Modifier.height(18.dp))
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(2.dp)) {
-                    HeroStat("$extensions", "Extensions", Icons.Filled.Extension, BadgeShape.Cookie6, Tone.Secondary, 0, Modifier.weight(1f))
-                    HeroStat("$sources", "Sources", Icons.Filled.Layers, BadgeShape.Clover4, Tone.Tertiary, 1, Modifier.weight(1f))
+                    if (Store.isAdmin) {
+                        HeroStat("$extensions", "Extensions", Icons.Filled.Extension, BadgeShape.Cookie6, Tone.Secondary, 0, Modifier.weight(1f))
+                    }
+                    if (showSources) {
+                        HeroStat("$sources", "Sources", Icons.Filled.Layers, BadgeShape.Clover4, Tone.Tertiary, 1, Modifier.weight(1f))
+                    }
                     HeroStat(
                         when (themeMode) { 1 -> "Light"; 2 -> "Dark"; else -> "Auto" }, "Theme",
                         Icons.Filled.Palette, BadgeShape.Sunny, Tone.Primary, 2, Modifier.weight(1f)
