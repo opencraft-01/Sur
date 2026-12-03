@@ -187,7 +187,15 @@ fun PrimeBoxRoot(
         if (index > 0) stack.add(tabs[index].route)
     }
 
-    BackHandler(enabled = stack.size > 1) { pop() }
+    // A single back press never closes the app: it walks back through the stack,
+    // then returns to Home, and only then does nothing (the app stays open).
+    BackHandler(enabled = true) {
+        when {
+            stack.size > 1 -> pop()
+            current != Route.Home -> selectTab(0)
+            else -> com.primebox.data.DevLog.log("NAV", "back at Home: staying in the app")
+        }
+    }
 
     // Silent update check, at most once a day and never on mobile data.
     LaunchedEffect(Unit) {
