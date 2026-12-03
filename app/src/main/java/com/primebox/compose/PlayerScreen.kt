@@ -386,7 +386,7 @@ fun PlayerScreen(
                 override fun onIsPlayingChanged(isPlaying: Boolean) {
                     runCatching {
                         val reallyPlaying = isPlaying &&
-                            !player.hasError && player.duration > 0
+                            player.playerError == null && player.duration > 0
                         activity.setPictureInPictureParams(
                             android.app.PictureInPictureParams.Builder()
                                 .setAspectRatio(android.util.Rational(16, 9))
@@ -418,7 +418,7 @@ fun PlayerScreen(
         val playing = runCatching {
             // only a video that is actually running may shrink into the mini player;
             // a failed or empty stream must simply close
-            !player.hasError &&
+            player.playerError == null &&
                 player.isPlaying &&
                 player.playbackState == androidx.media3.common.Player.STATE_READY &&
                 player.duration > 0
