@@ -40,6 +40,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -67,6 +68,11 @@ fun LibraryScreen(
     val context = LocalContext.current
     val downloads by Downloader.items.collectAsStateWithLifecycle()
     var history by remember { mutableStateOf(Store.history()) }
+    // one scroll state per tab, saved so Back returns to the exact row
+    val downloadsState = rememberSaveable(saver = LazyListState.Saver) { LazyListState() }
+    val historyState = rememberSaveable(saver = LazyListState.Saver) { LazyListState() }
+    val deviceState = rememberSaveable(saver = LazyListState.Saver) { LazyListState() }
+    val tabState = rememberSaveable { androidx.compose.runtime.mutableIntStateOf(0) }
     var tab by tabState
     var pendingDelete by remember { mutableStateOf<Downloader.Item?>(null) }
     var confirmClear by remember { mutableStateOf(false) }
@@ -81,11 +87,6 @@ fun LibraryScreen(
         androidx.activity.result.contract.ActivityResultContracts.RequestMultiplePermissions()
     ) { loadDeviceVideos() }
 
-    // one scroll state per tab, saved so Back returns to the exact row
-    val downloadsState = rememberSaveable(saver = LazyListState.Saver) { LazyListState() }
-    val historyState = rememberSaveable(saver = LazyListState.Saver) { LazyListState() }
-    val deviceState = rememberSaveable(saver = LazyListState.Saver) { LazyListState() }
-    val tabState = rememberSaveable { androidx.compose.runtime.mutableIntStateOf(0) }
     val glassState = rememberGlassState()
     var headerPx by remember { mutableIntStateOf(0) }
     val headerDp = with(androidx.compose.ui.platform.LocalDensity.current) { headerPx.toDp() }
