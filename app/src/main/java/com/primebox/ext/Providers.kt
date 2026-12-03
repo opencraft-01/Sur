@@ -19,7 +19,7 @@ object Providers {
     fun all(): List<MainAPI> = ExtensionManager.providers()
         // with adult mode off these are never contacted at all, so the home screen
         // stops firing dozens of pointless requests at startup
-        .filter { Store.adultMode || !isAdultProvider(it) }
+        .filter { if (Store.adultMode) isAdultProvider(it) else !isAdultProvider(it) }
         .sortedBy { it.name }
 
     /** Stable identity: provider class + the plugin file it came from. */

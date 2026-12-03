@@ -439,20 +439,33 @@ fun DetailScreen(
             if (loaded != null && settled) {
                 // ---- actions ----
                 item {
+                    // these providers stream nothing usable, so they only offer Download
+                    val playable = provider?.name?.let {
+                        it.contains("MovieBox", true) || it.contains("MaxQ", true)
+                    } ?: true
                     FlowActionButtonGroup(
-                        primary = FlowAction(
+                        primary = if (playable) FlowAction(
                             Icons.Filled.PlayArrow,
                             if (linksLoading) "Finding sources…" else "Watch now",
                             loading = linksLoading
-                        ) { watchNow() },
+                        ) { watchNow() } else FlowAction(
+                            Icons.Filled.Download,
+                            if (linksLoading) "Finding links…" else "Download",
+                            loading = linksLoading
+                        ) {
+                            autoPlay = false
+                            downloadMode = true
+                            showSources = true
+                            fetchLinks(primaryData())
+                        },
                         extras = listOf(
-                            FlowAction(Icons.Filled.Download, "Download") {
+                            *if (playable) arrayOf(FlowAction(Icons.Filled.Download, "Download") {
                                 // open the quality list so the user picks what to download
                                 autoPlay = false
                                 downloadMode = true
                                 showSources = true
                                 fetchLinks(primaryData())
-                            },
+                            }) else emptyArray(),
                             FlowAction(Icons.Filled.Share, "Share") {
                                 val send = Intent(Intent.ACTION_SEND).apply {
                                     type = "text/plain"

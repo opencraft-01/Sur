@@ -236,7 +236,7 @@ fun PlayerScreen(
             .apply {
                 val builder = MediaItem.Builder().setUri(uri)
                 val mime: String? = when {
-                    isLocalFile -> sniffMime(url)
+                    isLocalFile -> if (retryTick == 0) sniffMime(url) else null
                     type.equals("M3U8", true) -> MimeTypes.APPLICATION_M3U8
                     type.equals("DASH", true) -> MimeTypes.APPLICATION_MPD
                     else -> null
