@@ -90,6 +90,7 @@ import com.lagradost.cloudstream3.utils.ExtractorLinkType
 import com.primebox.data.Downloader
 import com.primebox.data.Net
 import com.primebox.data.Store
+import com.primebox.ext.ExtensionManager
 import com.primebox.ext.Providers
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
