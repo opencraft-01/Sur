@@ -368,6 +368,36 @@ fun PlayerScreen(
         }
     }
 
+    // keep picture in picture armed while the video is playing, so leaving the app
+    // (home button or back) shrinks it to the mini player
+    LaunchedEffect(player) {
+        val activity = context as? android.app.Activity ?: return@LaunchedEffect
+        if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.O) {
+            runCatching {
+                activity.setPictureInPictureParams(
+                    android.app.PictureInPictureParams.Builder()
+                        .setAspectRatio(android.util.Rational(16, 9))
+                        .build()
+                )
+            }
+        }
+        if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.S) {
+            val listener = object : androidx.media3.common.Player.Listener {
+                override fun onIsPlayingChanged(isPlaying: Boolean) {
+                    runCatching {
+                        activity.setPictureInPictureParams(
+                            android.app.PictureInPictureParams.Builder()
+                                .setAspectRatio(android.util.Rational(16, 9))
+                                .setAutoEnterEnabled(isPlaying)
+                                .build()
+                        )
+                    }
+                }
+            }
+            player.addListener(listener)
+        }
+    }
+
     // system back exits fullscreen first
     BackHandler {
         val activity = context as? android.app.Activity

@@ -130,6 +130,11 @@ private const val CACHE_TTL_MS = 30L * 60L * 1000L
 /** Rows per provider kept for the life of the process, so coming back from a detail page is instant. */
 private object HomeSession {
     val rows = HashMap<String, List<HomeCache.Row>>()
+    /** Horizontal scroll per row name, kept outside the route composition. */
+    val rowScroll = HashMap<String, androidx.compose.foundation.lazy.LazyListState>()
+
+    fun rowState(name: String): androidx.compose.foundation.lazy.LazyListState =
+        rowScroll.getOrPut(name) { androidx.compose.foundation.lazy.LazyListState() }
 }
 
 /**
@@ -468,6 +473,7 @@ fun HomeScreen(
                                 Column {
                                     SectionHeader("Continue Watching")
                                     LazyRow(
+                                        state = HomeSession.rowState("continue"),
                                         contentPadding = PaddingValues(horizontal = 16.dp),
                                         horizontalArrangement = Arrangement.spacedBy(12.dp)
                                     ) {
@@ -490,6 +496,7 @@ fun HomeScreen(
                                     onSeeAll = { sheetRow = row }
                                 )
                                 LazyRow(
+                                    state = HomeSession.rowState(row.name),
                                     contentPadding = PaddingValues(horizontal = 16.dp),
                                     horizontalArrangement = Arrangement.spacedBy(if (index == top10Index) 4.dp else 10.dp)
                                 ) {
