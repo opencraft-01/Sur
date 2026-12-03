@@ -182,6 +182,9 @@ fun HomeScreen(
             loading = false
             return@LaunchedEffect
         }
+        // extensions finish loading one by one, so the provider list changes several times
+        // in the first second; wait for it to settle instead of refetching each time
+        kotlinx.coroutines.delay(500)
         // switching source wipes the screen and refetches, so the skeleton shows again
         val switched = lastProvider != null && lastProvider != providerName
         lastProvider = providerName

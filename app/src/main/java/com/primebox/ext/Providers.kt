@@ -5,7 +5,22 @@ import com.primebox.data.Store
 
 object Providers {
 
-    fun all(): List<MainAPI> = ExtensionManager.providers().sortedBy { it.name }
+    /** Providers whose whole catalogue is adult content. */
+    private val adultProviderNames = setOf(
+        "cornhub", "eporner", "xhamster", "missav", "bestjavporn", "jav.guru",
+        "jav guru", "mxporn", "pornhub", "xvideos", "xnxx", "hentai"
+    )
+
+    private fun isAdultProvider(api: MainAPI): Boolean {
+        val n = api.name.lowercase()
+        return adultProviderNames.any { n.contains(it) }
+    }
+
+    fun all(): List<MainAPI> = ExtensionManager.providers()
+        // with adult mode off these are never contacted at all, so the home screen
+        // stops firing dozens of pointless requests at startup
+        .filter { Store.adultMode || !isAdultProvider(it) }
+        .sortedBy { it.name }
 
     /** Stable identity: provider class + the plugin file it came from. */
     private fun keyOf(api: MainAPI): String =
