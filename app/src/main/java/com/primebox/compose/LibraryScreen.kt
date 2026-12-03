@@ -22,7 +22,6 @@ import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.DeleteSweep
 import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.History
-import androidx.compose.material.icons.filled.VideoLibrary
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material3.AlertDialog
@@ -38,10 +37,9 @@ import androidx.compose.material3.Tab
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
-import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.saveable.rememberSaveable
-import kotlinx.coroutines.launch
+import androidx.compose.material.icons.filled.Share
+import androidx.compose.foundation.combinedClickable
+import android.widget.Toast
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -64,91 +62,21 @@ import java.io.File
 fun LibraryScreen(
     listState: LazyListState = rememberLazyListState(),
     onOpenDetail: (url: String, name: String, poster: String?, api: String?) -> Unit,
-    onPlayLocal: (File, String) -> Unit,
-    onPlayUri: (String, String) -> Unit = { _, _ -> }
+    onPlayLocal: (File, String) -> Unit
 ) {
     val context = LocalContext.current
     val downloads by Downloader.items.collectAsStateWithLifecycle()
     var history by remember { mutableStateOf(Store.history()) }
-    // one scroll state per tab, saved so Back returns to the exact row
-    val downloadsState = rememberSaveable(saver = LazyListState.Saver) { LazyListState() }
-    val historyState = rememberSaveable(saver = LazyListState.Saver) { LazyListState() }
-    val deviceState = rememberSaveable(saver = LazyListState.Saver) { LazyListState() }
-    val tabState = rememberSaveable { androidx.compose.runtime.mutableIntStateOf(0) }
-    var tab by tabState
+    var tab by remember { mutableIntStateOf(0) }
     var pendingDelete by remember { mutableStateOf<Downloader.Item?>(null) }
+    var menuFor by remember { mutableStateOf<Downloader.Item?>(null) }
     var confirmClear by remember { mutableStateOf(false) }
-    var deviceVideos by remember { mutableStateOf<List<Pair<String, String>>>(emptyList()) }
-    var deviceAsked by remember { mutableStateOf(false) }
-
-    fun loadDeviceVideos() {
-        deviceVideos = com.primebox.data.LocalVideos.scan(context)
-    }
-
-    val deviceScope = androidx.compose.runtime.rememberCoroutineScope()
-    var preparing by remember { mutableStateOf<String?>(null) }
-
-    val permission = rememberLauncherForActivityResult(
-        androidx.activity.result.contract.ActivityResultContracts.RequestMultiplePermissions()
-    ) { loadDeviceVideos() }
 
     val glassState = rememberGlassState()
     var headerPx by remember { mutableIntStateOf(0) }
     val headerDp = with(androidx.compose.ui.platform.LocalDensity.current) { headerPx.toDp() }
     Box(Modifier.fillMaxSize()) {
     Column(Modifier.fillMaxSize().glassSource(glassState)) {
-        if (tab == 2) {
-            LaunchedEffect(Unit) {
-                if (!deviceAsked) {
-                    deviceAsked = true
-                    val needed = if (android.os.Build.VERSION.SDK_INT >= 33)
-                        arrayOf(android.Manifest.permission.READ_MEDIA_VIDEO)
-                    else arrayOf(android.Manifest.permission.READ_EXTERNAL_STORAGE)
-                    val granted = needed.all {
-                        androidx.core.content.ContextCompat.checkSelfPermission(context, it) ==
-                            android.content.pm.PackageManager.PERMISSION_GRANTED
-                    }
-                    if (granted) loadDeviceVideos() else permission.launch(needed)
-                }
-            }
-            if (deviceVideos.isEmpty()) {
-                EmptyState(
-                    modifier = Modifier.padding(top = headerDp),
-                    icon = Icons.Filled.VideoLibrary,
-                    title = "No videos found",
-                    body = "Allow storage access to list videos saved on this phone"
-                )
-            } else {
-                LazyColumn(
-                    state = deviceState,
-                    contentPadding = PaddingValues(top = headerDp, bottom = 16.dp + LocalBarInset.current)
-                ) {
-                    items(deviceVideos) { (path, name) ->
-                        androidx.compose.material3.ListItem(
-                            headlineContent = { Text(name, maxLines = 1) },
-                            supportingContent = {
-                                Text(if (preparing == name) "Preparing…" else "Tap to play")
-                            },
-                            leadingContent = { Icon(Icons.Filled.VideoLibrary, contentDescription = null) },
-                            modifier = Modifier.clickable {
-                                if (preparing != null) return@clickable
-                                preparing = name
-                                deviceScope.launch {
-                                    // read through the resolver: some entries only hand back
-                                    // an empty stream when opened as a uri
-                                    val file = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
-                                        com.primebox.data.LocalVideos.materialize(context, path, name)
-                                    }
-                                    preparing = null
-                                    if (file != null) onPlayLocal(file, name) else onPlayUri(path, name)
-                                }
-                            }
-                        )
-                        HorizontalDivider()
-                    }
-                }
-            }
-        }
         if (tab == 0) {
             if (downloads.isEmpty()) {
                 EmptyState(
@@ -158,8 +86,9 @@ fun LibraryScreen(
                     body = "Open a title, load its sources and tap the download icon."
                 )
             } else {
-                LazyColumn(state = downloadsState, contentPadding = PaddingValues(top = headerDp, bottom = 16.dp + LocalBarInset.current)) {
+                LazyColumn(state = listState, contentPadding = PaddingValues(top = headerDp, bottom = 16.dp + LocalBarInset.current)) {
                     items(downloads, key = { it.id }) { item ->
+                        Column(Modifier.animateItem()) {
                         DownloadRow(
                             item = item,
                             onClick = {
@@ -170,8 +99,10 @@ fun LibraryScreen(
                                     Downloader.start(context, item)
                                 }
                             },
-                            onDelete = { pendingDelete = item }
+                            onDelete = { pendingDelete = item },
+                            onLongPress = { menuFor = item }
                         )
+                        }
                         HorizontalDivider()
                     }
                 }
@@ -185,7 +116,7 @@ fun LibraryScreen(
                     body = "Watch something and it shows up here."
                 )
             } else {
-                LazyColumn(state = historyState, contentPadding = PaddingValues(top = headerDp, bottom = 16.dp + LocalBarInset.current)) {
+                LazyColumn(state = listState, contentPadding = PaddingValues(top = headerDp, bottom = 16.dp + LocalBarInset.current)) {
                     items(history) { entry ->
                         ListItem(
                             headlineContent = { Text(entry.title, maxLines = 2, overflow = TextOverflow.Ellipsis) },
@@ -228,8 +159,7 @@ fun LibraryScreen(
         FlowConnectedToggleGroup(
             options = listOf(
                 FlowToggleOption(0, "Downloads (${downloads.size})", Icons.Filled.Download),
-                FlowToggleOption(1, "History (${history.size})", Icons.Filled.History),
-                FlowToggleOption(2, "Device", Icons.Filled.VideoLibrary)
+                FlowToggleOption(1, "History (${history.size})", Icons.Filled.History)
             ),
             selected = tab,
             onSelected = { tab = it },
@@ -237,6 +167,53 @@ fun LibraryScreen(
         )
 
     }
+    }
+
+    // long press on a download: play, delete, send
+    menuFor?.let { item ->
+        AlertDialog(
+            containerColor = glassSheetColor(MaterialTheme.colorScheme.surfaceContainerHigh),
+            onDismissRequest = { menuFor = null },
+            title = { GlassWindowBlur(); Text(item.title, maxLines = 2, overflow = TextOverflow.Ellipsis) },
+            text = {
+                Column {
+                    ListItem(
+                        headlineContent = { Text("Play") },
+                        leadingContent = { Icon(Icons.Filled.PlayArrow, contentDescription = null) },
+                        colors = ListItemDefaults.colors(containerColor = Color.Transparent),
+                        modifier = Modifier.clickable {
+                            menuFor = null
+                            val path = item.filePath
+                            if (item.state == Downloader.State.DONE && path != null && File(path).exists()) {
+                                onPlayLocal(File(path), item.title)
+                            } else if (item.state == Downloader.State.FAILED) {
+                                Downloader.start(context, item)
+                            }
+                        }
+                    )
+                    ListItem(
+                        headlineContent = { Text("Delete") },
+                        leadingContent = { Icon(Icons.Filled.Delete, contentDescription = null) },
+                        colors = ListItemDefaults.colors(containerColor = Color.Transparent),
+                        modifier = Modifier.clickable {
+                            menuFor = null
+                            pendingDelete = item
+                        }
+                    )
+                    ListItem(
+                        headlineContent = { Text("Send") },
+                        supportingContent = { Text("Coming soon") },
+                        leadingContent = { Icon(Icons.Filled.Share, contentDescription = null) },
+                        colors = ListItemDefaults.colors(containerColor = Color.Transparent),
+                        modifier = Modifier.clickable {
+                            menuFor = null
+                            Toast.makeText(context, "Send is coming soon", Toast.LENGTH_SHORT).show()
+                        }
+                    )
+                }
+            },
+            confirmButton = { TextButton(onClick = { menuFor = null }) { Text("Close") } }
+        )
     }
 
     pendingDelete?.let { item ->
@@ -282,7 +259,12 @@ private fun Thumb(poster: String?, title: String) {
 }
 
 @Composable
-private fun DownloadRow(item: Downloader.Item, onClick: () -> Unit, onDelete: () -> Unit) {
+private fun DownloadRow(
+    item: Downloader.Item,
+    onClick: () -> Unit,
+    onDelete: () -> Unit,
+    onLongPress: () -> Unit
+) {
     val running = item.state == Downloader.State.RUNNING || item.state == Downloader.State.QUEUED
     val unknown = item.indeterminate || item.totalBytes <= 0
     Column {
@@ -326,23 +308,13 @@ private fun DownloadRow(item: Downloader.Item, onClick: () -> Unit, onDelete: ()
                 }
             },
             leadingContent = { Thumb(item.poster, item.title) },
-            trailingContent = {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    if (item.state == Downloader.State.FAILED) {
-                        IconButton(onClick = onClick) { Icon(Icons.Filled.Refresh, contentDescription = "Retry") }
-                    }
-                    if (item.state == Downloader.State.DONE) {
-                        IconButton(onClick = onClick) {
-                            Icon(Icons.Filled.PlayArrow, contentDescription = "Play download", tint = MaterialTheme.colorScheme.primary)
-                        }
-                    }
-                    IconButton(onClick = onDelete) {
-                        Icon(Icons.Filled.Delete, contentDescription = if (running) "Cancel download" else "Delete download")
-                    }
-                }
-            },
+            // no play button any more: a tap plays, a long press opens the menu
+            trailingContent = null,
             colors = ListItemDefaults.colors(containerColor = Color.Transparent),
-            modifier = Modifier.clickable(onClick = onClick)
+            modifier = Modifier.combinedClickable(
+                onClick = onClick,
+                onLongClick = onLongPress
+            )
         )
     }
 }
