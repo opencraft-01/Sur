@@ -67,7 +67,7 @@ fun LibraryScreen(
     val context = LocalContext.current
     val downloads by Downloader.items.collectAsStateWithLifecycle()
     var history by remember { mutableStateOf(Store.history()) }
-    var tab by remember { mutableIntStateOf(0) }
+    var tab by tabState
     var pendingDelete by remember { mutableStateOf<Downloader.Item?>(null) }
     var confirmClear by remember { mutableStateOf(false) }
     var deviceVideos by remember { mutableStateOf<List<Pair<String, String>>>(emptyList()) }
@@ -81,6 +81,11 @@ fun LibraryScreen(
         androidx.activity.result.contract.ActivityResultContracts.RequestMultiplePermissions()
     ) { loadDeviceVideos() }
 
+    // one scroll state per tab, saved so Back returns to the exact row
+    val downloadsState = rememberSaveable(saver = LazyListState.Saver) { LazyListState() }
+    val historyState = rememberSaveable(saver = LazyListState.Saver) { LazyListState() }
+    val deviceState = rememberSaveable(saver = LazyListState.Saver) { LazyListState() }
+    val tabState = rememberSaveable { androidx.compose.runtime.mutableIntStateOf(0) }
     val glassState = rememberGlassState()
     var headerPx by remember { mutableIntStateOf(0) }
     val headerDp = with(androidx.compose.ui.platform.LocalDensity.current) { headerPx.toDp() }
@@ -109,6 +114,7 @@ fun LibraryScreen(
                 )
             } else {
                 LazyColumn(
+                    state = deviceState,
                     contentPadding = PaddingValues(top = headerDp, bottom = 16.dp + LocalBarInset.current)
                 ) {
                     items(deviceVideos) { (path, name) ->
@@ -132,7 +138,7 @@ fun LibraryScreen(
                     body = "Open a title, load its sources and tap the download icon."
                 )
             } else {
-                LazyColumn(state = listState, contentPadding = PaddingValues(top = headerDp, bottom = 16.dp + LocalBarInset.current)) {
+                LazyColumn(state = downloadsState, contentPadding = PaddingValues(top = headerDp, bottom = 16.dp + LocalBarInset.current)) {
                     items(downloads, key = { it.id }) { item ->
                         DownloadRow(
                             item = item,
@@ -159,7 +165,7 @@ fun LibraryScreen(
                     body = "Watch something and it shows up here."
                 )
             } else {
-                LazyColumn(state = listState, contentPadding = PaddingValues(top = headerDp, bottom = 16.dp + LocalBarInset.current)) {
+                LazyColumn(state = historyState, contentPadding = PaddingValues(top = headerDp, bottom = 16.dp + LocalBarInset.current)) {
                     items(history) { entry ->
                         ListItem(
                             headlineContent = { Text(entry.title, maxLines = 2, overflow = TextOverflow.Ellipsis) },

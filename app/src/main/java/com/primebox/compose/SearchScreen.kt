@@ -69,6 +69,17 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
 
+
+/** Holds the search screen state outside the route composition so Back restores it. */
+object SearchSession {
+    var query by mutableStateOf("")
+    var results by mutableStateOf<List<Card>>(emptyList())
+    var searched by mutableStateOf(false)
+    var error by mutableStateOf<String?>(null)
+    var noExtension by mutableStateOf(false)
+    val gridState = androidx.compose.foundation.lazy.grid.LazyGridState()
+}
+
 @Composable
 fun SearchScreen(
     onOpenDetail: (Card, String) -> Unit,
@@ -80,12 +91,12 @@ fun SearchScreen(
     val focus = remember { FocusRequester() }
     val keyboardController = androidx.compose.ui.platform.LocalSoftwareKeyboardController.current
 
-    var query by rememberSaveable { mutableStateOf("") }
-    var results by remember { mutableStateOf<List<Card>>(emptyList()) }
-    var searched by remember { mutableStateOf(false) }
+    var query by SearchSession::query
+    var results by SearchSession::results
+    var searched by SearchSession::searched
     var loading by remember { mutableStateOf(false) }
-    var error by remember { mutableStateOf<String?>(null) }
-    var noExtension by remember { mutableStateOf(false) }
+    var error by SearchSession::error
+    var noExtension by SearchSession::noExtension
     var recent by remember { mutableStateOf(Store.recentSearches()) }
     var job by remember { mutableStateOf<Job?>(null) }
 
