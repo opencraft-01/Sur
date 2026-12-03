@@ -84,6 +84,9 @@ fun LibraryScreen(
         deviceVideos = com.primebox.data.LocalVideos.scan(context)
     }
 
+    val deviceScope = androidx.compose.runtime.rememberCoroutineScope()
+    var preparing by remember { mutableStateOf<String?>(null) }
+
     val permission = rememberLauncherForActivityResult(
         androidx.activity.result.contract.ActivityResultContracts.RequestMultiplePermissions()
     ) { loadDeviceVideos() }
@@ -122,9 +125,23 @@ fun LibraryScreen(
                     items(deviceVideos) { (path, name) ->
                         androidx.compose.material3.ListItem(
                             headlineContent = { Text(name, maxLines = 1) },
-                            supportingContent = { Text(path.substringAfterLast('/')) },
+                            supportingContent = {
+                                Text(if (preparing == name) "Preparing…" else "Tap to play")
+                            },
                             leadingContent = { Icon(Icons.Filled.VideoLibrary, contentDescription = null) },
-                            modifier = Modifier.clickable { onPlayUri(path, name) }
+                            modifier = Modifier.clickable {
+                                if (preparing != null) return@clickable
+                                preparing = name
+                                deviceScope.launch {
+                                    // read through the resolver: some entries only hand back
+                                    // an empty stream when opened as a uri
+                                    val file = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                                        com.primebox.data.LocalVideos.materialize(context, path, name)
+                                    }
+                                    preparing = null
+                                    if (file != null) onPlayLocal(file, name) else onPlayUri(path, name)
+                                }
+                            }
                         )
                         HorizontalDivider()
                     }

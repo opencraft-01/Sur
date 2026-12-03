@@ -13,6 +13,23 @@ import android.provider.MediaStore
  */
 object LocalVideos {
 
+    /**
+     * Copies a content:// video into the app cache and returns the real file.
+     *
+     * Some MediaStore entries (cloud backed, Telegram, "pending" items) hand back a
+     * URI but an empty stream, which is why the player found no MP4 header. Reading
+     * through the resolver and writing a local copy fixes that.
+     */
+    fun materialize(context: Context, uri: String, name: String): java.io.File? = runCatching {
+        val dir = java.io.File(context.cacheDir, "device").apply { mkdirs() }
+        val out = java.io.File(dir, name.replace('/', '_'))
+        if (out.exists() && out.length() > 1024L) return@runCatching out
+        context.contentResolver.openInputStream(android.net.Uri.parse(uri))?.use { input ->
+            out.outputStream().use { output -> input.copyTo(output, 256 * 1024) }
+        } ?: return@runCatching null
+        if (out.length() > 1024L) out else null
+    }.getOrNull()
+
     fun scan(context: Context): List<Pair<String, String>> {
         val out = ArrayList<Pair<String, String>>()
         runCatching {
