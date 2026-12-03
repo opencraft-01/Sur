@@ -489,7 +489,8 @@ fun PlayerScreen(
                             OutlinedButton(onClick = { if (fullscreen) fullscreen = false; onBack() }) { Text("Choose another source") }
                             // some phone files are in a container the built-in player cannot parse;
                             // hand them to the system player instead of leaving a dead screen
-                            if (isLocalFile) {
+                            val localFile = url.startsWith("file://") || url.startsWith("/") || url.startsWith("content://")
+                            if (localFile) {
                                 OutlinedButton(onClick = {
                                     runCatching {
                                         val intent = android.content.Intent(android.content.Intent.ACTION_VIEW).apply {
