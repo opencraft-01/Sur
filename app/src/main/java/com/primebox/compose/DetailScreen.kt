@@ -123,7 +123,13 @@ fun DetailScreen(
     val scope = rememberCoroutineScope()
     val snackbar = remember { SnackbarHostState() }
     val provider: MainAPI? = remember(apiName) {
-        Providers.all().firstOrNull { it.name == apiName } ?: Providers.active()
+        // link extraction must never depend on the home screen's display filter:
+        // with adult mode on, Providers.all() only holds adult sources, so a title
+        // opened from another source would resolve to the wrong provider and find
+        // no links at all. Look through every installed provider first.
+        ExtensionManager.providers().firstOrNull { it.name == apiName }
+            ?: Providers.all().firstOrNull { it.name == apiName }
+            ?: Providers.active()
     }
 
     var response by remember { mutableStateOf<LoadResponse?>(detailCache[url]) }
