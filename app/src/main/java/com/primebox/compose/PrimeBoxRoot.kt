@@ -121,7 +121,9 @@ sealed interface Route {
         val referer: String?,
         val title: String,
         val source: String,
-        val headers: Map<String, String>
+        val headers: Map<String, String>,
+        /** ExtractorLinkType name (M3U8, DASH, VIDEO, ...) when known */
+        val type: String? = null
     ) : Route
 }
 
@@ -158,15 +160,29 @@ fun PrimeBoxRoot(
     val current = stack.last()
     val topLevel = tabs.any { it.route == current }
 
+    // every page change shows up in the Developer log immediately
+    LaunchedEffect(current) {
+        val name = when (current) {
+            is Route.Detail -> "Detail(${current.name})"
+            is Route.Player -> "Player(${current.title})"
+            else -> current.toString().substringBefore('(')
+        }
+        com.primebox.data.DevLog.screen = name
+        com.primebox.data.DevLog.log("NAV", "screen -> $name  (stack ${stack.size})")
+    }
+
     fun push(route: Route) {
+        com.primebox.data.DevLog.log("NAV", "push ${route.toString().substringBefore('(')}")
         stack.add(route)
     }
 
     fun pop() {
+        com.primebox.data.DevLog.log("NAV", "back from ${com.primebox.data.DevLog.screen}")
         if (stack.size > 1) stack.removeAt(stack.lastIndex)
     }
 
     fun selectTab(index: Int) {
+        com.primebox.data.DevLog.log("NAV", "tab ${tabs[index].label}")
         while (stack.size > 1) stack.removeAt(stack.lastIndex)
         if (index > 0) stack.add(tabs[index].route)
     }
@@ -298,7 +314,8 @@ fun PrimeBoxRoot(
                                             referer = link.referer,
                                             title = title,
                                             source = "${link.name}  •  ${link.quality}p",
-                                            headers = link.headers
+                                            headers = link.headers,
+                                            type = link.type.name
                                         )
                                     )
                                 }
@@ -310,6 +327,7 @@ fun PrimeBoxRoot(
                                 title = route.title,
                                 source = route.source,
                                 headers = route.headers,
+                                type = route.type,
                                 onBack = { pop() }
                             )
                         }

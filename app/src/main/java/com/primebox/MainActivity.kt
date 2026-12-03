@@ -24,12 +24,35 @@ import com.primebox.data.Store
 /** Single activity host. Every screen is a Jetpack Compose destination styled with Material 3. */
 class MainActivity : androidx.appcompat.app.AppCompatActivity() {
 
+    private var downX = 0f
+    private var downY = 0f
+
+    /** Every tap anywhere in the app becomes a log line, with the screen it happened on. */
+    override fun dispatchTouchEvent(ev: android.view.MotionEvent): Boolean {
+        runCatching {
+            when (ev.actionMasked) {
+                android.view.MotionEvent.ACTION_DOWN -> { downX = ev.x; downY = ev.y }
+                android.view.MotionEvent.ACTION_UP -> {
+                    val d = resources.displayMetrics.density
+                    val moved = Math.hypot((ev.x - downX).toDouble(), (ev.y - downY).toDouble()) / d
+                    val x = (ev.x / d).toInt()
+                    val y = (ev.y / d).toInt()
+                    if (moved < 12) com.primebox.data.DevLog.log("TAP", "tap ($x,$y)dp on ${com.primebox.data.DevLog.screen}")
+                    else com.primebox.data.DevLog.log("TAP", "swipe ${(ev.x - downX).toInt()},${(ev.y - downY).toInt()}px on ${com.primebox.data.DevLog.screen}")
+                }
+            }
+        }
+        return super.dispatchTouchEvent(ev)
+    }
+
     override fun onResume() {
         super.onResume()
         com.lagradost.cloudstream3.CloudStreamApp.setActivity(this)
+        com.primebox.data.DevLog.log("APP", "app in foreground")
     }
 
     override fun onPause() {
+        com.primebox.data.DevLog.log("APP", "app paused / background")
         com.lagradost.cloudstream3.CloudStreamApp.setActivity(null)
         super.onPause()
     }

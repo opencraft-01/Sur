@@ -33,6 +33,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -59,6 +60,13 @@ import androidx.media3.common.MimeTypes
 import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
 import androidx.media3.datasource.DefaultHttpDataSource
+import androidx.media3.exoplayer.DefaultLoadControl
+import androidx.media3.exoplayer.DefaultRenderersFactory
+import androidx.media3.exoplayer.analytics.AnalyticsListener
+import androidx.media3.exoplayer.DecoderReuseEvaluation
+import androidx.media3.exoplayer.mediacodec.MediaCodecSelector
+import androidx.media3.exoplayer.mediacodec.MediaCodecUtil
+import com.primebox.data.DevLog
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
 import androidx.media3.ui.PlayerView
@@ -81,17 +89,79 @@ private tailrec fun Context.findActivity(): Activity? = when (this) {
 /** A downloaded file can carry the wrong extension; read its magic bytes instead. */
 private fun sniffMime(url: String): String {
     if (!url.startsWith("file://") && !url.startsWith("/")) return MimeTypes.VIDEO_MP4
-    val file = runCatching { java.io.File(java.net.URI(url)) }.getOrNull() ?: return MimeTypes.VIDEO_MP4
+    val file = runCatching { if (url.startsWith("/")) File(url) else File(java.net.URI(url)) }.getOrNull() ?: return MimeTypes.VIDEO_MP4
     val head = ByteArray(16)
-    runCatching { file.inputStream().use { it.read(head) } }
+    val n = runCatching { file.inputStream().use { it.read(head) } }.getOrDefault(-1)
+    if (n < 8) return MimeTypes.VIDEO_MP4
     val text = String(head, Charsets.ISO_8859_1)
     return when {
         text.startsWith("#EXTM3U") -> MimeTypes.APPLICATION_M3U8
         head[0] == 0x47.toByte() -> MimeTypes.VIDEO_MP2T
         head[0] == 0x1A.toByte() && head[1] == 0x45.toByte() -> MimeTypes.VIDEO_MATROSKA
-        text.length >= 8 && text.substring(4, 8) == "ftyp" -> MimeTypes.VIDEO_MP4
+        text.substring(4, 8) == "ftyp" -> MimeTypes.VIDEO_MP4
+        text.startsWith("RIFF") -> MimeTypes.VIDEO_AVI
         else -> MimeTypes.VIDEO_MP4
     }
+}
+
+private fun hex(b: ByteArray, n: Int) = b.take(n).joinToString(" ") { "%02X".format(it) }
+
+/** Everything the log needs to know about the thing we are about to play. */
+private fun describeSource(url: String, type: String?, referer: String?, headers: Map<String, String>) {
+    val local = url.startsWith("file://") || url.startsWith("/")
+    if (local) {
+        val f = runCatching { if (url.startsWith("/")) File(url) else File(java.net.URI(url)) }.getOrNull()
+        if (f == null || !f.exists()) {
+            DevLog.log("PLAYER", "local file MISSING: ${f?.absolutePath ?: url}")
+        } else {
+            val head = ByteArray(16)
+            val n = runCatching { f.inputStream().use { it.read(head) } }.getOrDefault(-1)
+            DevLog.log(
+                "PLAYER",
+                "local file ${f.name}  ${f.length() / 1048576} MB  canRead=${f.canRead()}  first bytes: ${if (n > 0) hex(head, n) else "unreadable"}  mime=${sniffMime(url)}"
+            )
+            DevLog.log("PLAYER", "free storage ${f.parentFile?.usableSpace?.div(1048576)} MB")
+        }
+    } else {
+        val u = runCatching { Uri.parse(url) }.getOrNull()
+        DevLog.log("PLAYER", "stream host=${u?.host} path=${u?.path?.take(80)} type=${type ?: "unknown"}")
+        DevLog.log("PLAYER", "referer=${if (referer.isNullOrBlank()) "none" else Uri.parse(referer).host}  header keys=${headers.keys}")
+    }
+}
+
+/** A readable explanation for the most common ExoPlayer error codes. */
+private fun explain(e: PlaybackException): String {
+    val cause = generateSequence<Throwable>(e) { it.cause }.toList()
+    val http = cause.filterIsInstance<androidx.media3.datasource.HttpDataSource.InvalidResponseCodeException>().firstOrNull()
+    val hint = when {
+        http != null -> when (http.responseCode) {
+            401, 403 -> "The server refused access (HTTP ${http.responseCode}). The link probably needs other headers or has expired — pick another source."
+            404, 410 -> "The file was not found (HTTP ${http.responseCode}). The link has expired or was removed."
+            416 -> "The server rejected the range request (HTTP 416) — usually a very large file the server cannot seek in."
+            429 -> "Too many requests (HTTP 429). Wait a moment and retry."
+            in 500..599 -> "The video server had an error (HTTP ${http.responseCode}). Try again or choose another source."
+            else -> "HTTP ${http.responseCode} from the server."
+        }
+        e.errorCode == PlaybackException.ERROR_CODE_IO_NETWORK_CONNECTION_FAILED ||
+            e.errorCode == PlaybackException.ERROR_CODE_IO_NETWORK_CONNECTION_TIMEOUT ->
+            "Could not reach the video server (connection failed or timed out)."
+        e.errorCode == PlaybackException.ERROR_CODE_IO_FILE_NOT_FOUND -> "The file does not exist any more."
+        e.errorCode == PlaybackException.ERROR_CODE_IO_NO_PERMISSION -> "The app is not allowed to read this file."
+        e.errorCode == PlaybackException.ERROR_CODE_DECODER_INIT_FAILED ||
+            e.errorCode == PlaybackException.ERROR_CODE_DECODING_FAILED ||
+            e.errorCode == PlaybackException.ERROR_CODE_DECODING_FORMAT_EXCEEDS_CAPABILITIES ->
+            "This phone could not decode the video (codec / resolution too heavy, e.g. HEVC 10-bit, 4K or 8K)."
+        e.errorCode == PlaybackException.ERROR_CODE_DECODING_FORMAT_UNSUPPORTED -> "The video format is not supported on this phone."
+        e.errorCode == PlaybackException.ERROR_CODE_PARSING_CONTAINER_MALFORMED ||
+            e.errorCode == PlaybackException.ERROR_CODE_PARSING_CONTAINER_UNSUPPORTED ||
+            e.errorCode == PlaybackException.ERROR_CODE_PARSING_MANIFEST_MALFORMED ->
+            "The file is damaged, incomplete or is not a video (a download that was cut short, or an HTML error page)."
+        e.errorCode == PlaybackException.ERROR_CODE_BEHIND_LIVE_WINDOW -> "The stream moved on; retry."
+        else -> "The source may be offline or blocked."
+    }
+    val root = cause.last()
+    val rootText = if (root !== e) "\n${root.javaClass.simpleName}: ${root.message?.take(160)}" else ""
+    return "Playback failed\n${e.errorCodeName} (${e.errorCode})\n$hint$rootText"
 }
 
 @Composable
@@ -101,6 +171,7 @@ fun PlayerScreen(
     title: String,
     source: String,
     headers: Map<String, String>,
+    type: String? = null,
     onBack: () -> Unit
 ) {
     val context = LocalContext.current
@@ -109,6 +180,13 @@ fun PlayerScreen(
     var fullscreen by rememberSaveable { mutableStateOf(false) }
     var error by remember(url) { mutableStateOf<String?>(null) }
     var retryTick by remember(url) { mutableIntStateOf(0) }
+    // automatic retries (the first one switches to software decoders)
+    var autoRetries by remember(url) { mutableIntStateOf(0) }
+
+    LaunchedEffect(url) {
+        DevLog.log("PLAYER", "open \"$title\" from $source")
+        describeSource(url, type, referer, headers)
+    }
 
     val player = remember(url, retryTick) {
         // a downloaded file must be opened as a plain local file: network headers on a
@@ -126,6 +204,8 @@ fun PlayerScreen(
                     .setUserAgent(UA)
                     .setDefaultRequestProperties(requestHeaders)
                     .setAllowCrossProtocolRedirects(true)
+                    .setConnectTimeoutMs(30_000)
+                    .setReadTimeoutMs(30_000)
             }
         // downloaded files arrive as plain paths
         val uri = when {
@@ -133,17 +213,37 @@ fun PlayerScreen(
             url.startsWith("/") -> Uri.fromFile(File(url))
             else -> Uri.parse(url)
         }
-        ExoPlayer.Builder(context)
+        // from the second attempt on prefer software decoders: they play HEVC / 10-bit that
+        // a weak hardware decoder refuses
+        val software = retryTick > 0
+        val selector = MediaCodecSelector { mime, secure, tunneling ->
+            val all = MediaCodecUtil.getDecoderInfos(mime, secure, tunneling)
+            if (software) all.sortedBy { if (it.softwareOnly) 0 else 1 } else all
+        }
+        val renderers = DefaultRenderersFactory(context)
+            .setEnableDecoderFallback(true)
+            .setMediaCodecSelector(selector)
+            .setExtensionRendererMode(DefaultRenderersFactory.EXTENSION_RENDERER_MODE_ON)
+        // a big file must not be buffered whole: bounded buffers, no time-over-size priority
+        val loadControl = DefaultLoadControl.Builder()
+            .setBufferDurationsMs(30_000, 120_000, 2_500, 5_000)
+            .build()
+        DevLog.log("PLAYER", "building player (attempt ${retryTick + 1}, ${if (software) "software-first decoders" else "default decoders"})")
+        ExoPlayer.Builder(context, renderers)
             .setMediaSourceFactory(DefaultMediaSourceFactory(factory))
+            .setLoadControl(loadControl)
             .build()
             .apply {
-                // downloaded HLS is one concatenated MPEG-TS file: tell ExoPlayer so it does not have to sniff
-                val item = if (uri.toString().endsWith(".ts", ignoreCase = true)) {
-                    MediaItem.Builder().setUri(uri).setMimeType(sniffMime(url)).build()
-                } else {
-                    MediaItem.fromUri(uri)
+                val builder = MediaItem.Builder().setUri(uri)
+                val mime: String? = when {
+                    isLocalFile -> sniffMime(url)
+                    type.equals("M3U8", true) -> MimeTypes.APPLICATION_M3U8
+                    type.equals("DASH", true) -> MimeTypes.APPLICATION_MPD
+                    else -> null
                 }
-                setMediaItem(item)
+                if (mime != null) builder.setMimeType(mime)
+                DevLog.log("PLAYER", "media item mime=${mime ?: "auto"}")
+                setMediaItem(builder.build())
                 prepare()
                 playWhenReady = true
             }
@@ -152,12 +252,80 @@ fun PlayerScreen(
     DisposableEffect(player) {
         val listener = object : Player.Listener {
             override fun onPlayerError(e: PlaybackException) {
-                error = "Playback failed (${e.errorCodeName}). The source may be offline or blocked."
+                DevLog.logError("PLAYER", "ERROR ${e.errorCodeName} (${e.errorCode})", e)
+                if (autoRetries < 2) {
+                    autoRetries++
+                    DevLog.log("PLAYER", "auto retry $autoRetries/2")
+                    retryTick++
+                } else {
+                    error = explain(e)
+                }
+            }
+
+            override fun onPlaybackStateChanged(state: Int) {
+                val name = when (state) {
+                    Player.STATE_IDLE -> "IDLE"
+                    Player.STATE_BUFFERING -> "BUFFERING"
+                    Player.STATE_READY -> "READY"
+                    Player.STATE_ENDED -> "ENDED"
+                    else -> "?"
+                }
+                DevLog.log("PLAYER", "state $name  pos=${player.currentPosition / 1000}s  dur=${if (player.duration > 0) "${player.duration / 1000}s" else "unknown"}")
+            }
+
+            override fun onIsPlayingChanged(isPlaying: Boolean) {
+                DevLog.log("PLAYER", if (isPlaying) "playing" else "paused / stopped")
+            }
+
+            override fun onVideoSizeChanged(size: androidx.media3.common.VideoSize) {
+                DevLog.log("PLAYER", "video size ${size.width}x${size.height}")
+            }
+        }
+        val analytics = object : AnalyticsListener {
+            override fun onVideoDecoderInitialized(
+                eventTime: AnalyticsListener.EventTime, decoderName: String, initializedTimestampMs: Long, initializationDurationMs: Long
+            ) {
+                DevLog.log("PLAYER", "video decoder $decoderName (${initializationDurationMs} ms)")
+            }
+
+            override fun onAudioDecoderInitialized(
+                eventTime: AnalyticsListener.EventTime, decoderName: String, initializedTimestampMs: Long, initializationDurationMs: Long
+            ) {
+                DevLog.log("PLAYER", "audio decoder $decoderName")
+            }
+
+            override fun onVideoInputFormatChanged(
+                eventTime: AnalyticsListener.EventTime, format: androidx.media3.common.Format, decoderReuseEvaluation: DecoderReuseEvaluation?
+            ) {
+                DevLog.log("PLAYER", "video format ${format.sampleMimeType} ${format.width}x${format.height} codecs=${format.codecs} ${format.bitrate / 1000} kbps")
+            }
+
+            override fun onAudioInputFormatChanged(
+                eventTime: AnalyticsListener.EventTime, format: androidx.media3.common.Format, decoderReuseEvaluation: DecoderReuseEvaluation?
+            ) {
+                DevLog.log("PLAYER", "audio format ${format.sampleMimeType} ${format.channelCount}ch ${format.sampleRate} Hz")
+            }
+
+            override fun onLoadError(
+                eventTime: AnalyticsListener.EventTime,
+                loadEventInfo: androidx.media3.exoplayer.source.LoadEventInfo,
+                mediaLoadData: androidx.media3.exoplayer.source.MediaLoadData,
+                error: java.io.IOException,
+                wasCanceled: Boolean
+            ) {
+                DevLog.log("PLAYER", "load error on ${loadEventInfo.uri.host}${loadEventInfo.uri.path?.takeLast(40)}: ${error.javaClass.simpleName} ${error.message?.take(120)}")
+            }
+
+            override fun onDroppedVideoFrames(eventTime: AnalyticsListener.EventTime, droppedFrames: Int, elapsedMs: Long) {
+                if (droppedFrames > 20) DevLog.log("PLAYER", "dropped $droppedFrames frames in ${elapsedMs} ms (decoder too slow)")
             }
         }
         player.addListener(listener)
+        player.addAnalyticsListener(analytics)
         onDispose {
+            DevLog.log("PLAYER", "release player")
             player.removeListener(listener)
+            player.removeAnalyticsListener(analytics)
             player.release()
         }
     }
@@ -285,8 +453,9 @@ fun PlayerScreen(
                         verticalArrangement = Arrangement.Center
                     ) {
                         Text(message, color = Color.White, textAlign = TextAlign.Center, style = MaterialTheme.typography.bodyMedium)
+                        Text("Full details: Settings → Developer log", color = Color.White.copy(alpha = 0.6f), textAlign = TextAlign.Center, style = MaterialTheme.typography.labelSmall, modifier = Modifier.padding(top = 8.dp))
                         Row(Modifier.padding(top = 16.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                            Button(onClick = { error = null; retryTick++ }) { Text("Retry") }
+                            Button(onClick = { DevLog.log("PLAYER", "manual retry"); error = null; autoRetries = 0; retryTick++ }) { Text("Retry") }
                             OutlinedButton(onClick = { if (fullscreen) fullscreen = false; onBack() }) { Text("Choose another source") }
                         }
                     }

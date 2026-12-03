@@ -13,6 +13,21 @@ object Store {
     fun init(context: Context) {
         if (::sp.isInitialized) return
         sp = context.applicationContext.getSharedPreferences("primebox", Context.MODE_PRIVATE)
+        sp.registerOnSharedPreferenceChangeListener(changeLog)
+    }
+
+    /** Every setting change is logged (the user's name and long lists are never printed). */
+    private val changeLog = android.content.SharedPreferences.OnSharedPreferenceChangeListener { prefs, key ->
+        if (key == null) return@OnSharedPreferenceChangeListener
+        val value = runCatching { prefs.all[key] }.getOrNull()
+        val shown = when {
+            key == "user_name" -> "(hidden)"
+            value is Boolean || value is Int || value is Long || value is Float -> value.toString()
+            value is String && value.length <= 40 -> value
+            value is String -> "${value.length} chars"
+            else -> value?.javaClass?.simpleName ?: "removed"
+        }
+        DevLog.log("SETTING", "$key = $shown")
     }
 
     // ------------------------------------------------------------------ profile / first run

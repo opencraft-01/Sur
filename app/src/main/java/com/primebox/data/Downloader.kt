@@ -129,6 +129,7 @@ object Downloader {
     fun start(context: Context, item: Item) {
         runCatching { com.primebox.DownloadService.start(context) }
         val appContext = context.applicationContext
+        com.primebox.data.DevLog.log("DL", "start \"${item.title}\" type=${item.type} host=${runCatching { android.net.Uri.parse(item.url).host }.getOrNull()}")
         val existing = find(item.id)
         if (existing != null && existing.state != State.FAILED) return
 
@@ -144,6 +145,7 @@ object Downloader {
     }
 
     fun delete(item: Item) {
+        com.primebox.data.DevLog.log("DL", "delete \"${item.title}\"")
         // stop the transfer first so it cannot recreate the file or re-add the entry
         jobs.remove(item.id)?.cancel()
         calls.remove(item.id)?.cancel()
@@ -227,6 +229,7 @@ object Downloader {
     private fun run(context: Context, item: Item) {
         val target = File(dir(context), "${item.id}.${if (item.type == "M3U8") "ts" else "mp4"}")
         update(item.id) { it.copy(state = State.RUNNING, progress = 0) }
+        com.primebox.data.DevLog.log("DL", "running \"${item.title}\" -> ${target.name}  free space ${target.parentFile?.usableSpace?.div(1048576)} MB")
         try {
             if (item.type == "M3U8") downloadHls(item, target) else downloadDirect(item, target)
             if (!target.exists() || target.length() < 1024L) {
@@ -237,7 +240,10 @@ object Downloader {
             val head = ByteArray(16)
             runCatching { target.inputStream().use { it.read(head) } }
             val magic = String(head, Charsets.ISO_8859_1)
-            val isMp4 = magic.substring(4, 8) == "ftyp"
+            val atom = magic.substring(4, 8)
+            // an mp4 may also start with moov / mdat / free / wide / skip instead of ftyp
+            val isMp4 = atom == "ftyp" || atom == "moov" || atom == "mdat" || atom == "free" || atom == "wide" || atom == "skip" ||
+                magic.startsWith("RIFF")
             val isTs = head[0] == 0x47.toByte()
             val isMkv = head[0] == 0x1A.toByte() && head[1] == 0x45.toByte()
             val isPlaylist = magic.startsWith("#EXTM3U")
@@ -270,12 +276,14 @@ object Downloader {
                 )
             }
             Log.i(TAG, "downloaded ${item.title} -> ${target.absolutePath}")
+            com.primebox.data.DevLog.log("DL", "DONE \"${item.title}\" ${target.length() / 1048576} MB")
         } catch (t: Throwable) {
             if (find(item.id) == null) {
                 // deleted while running
                 runCatching { target.delete() }
             } else {
                 Log.e(TAG, "download failed: ${item.title}", t)
+                com.primebox.data.DevLog.logError("DL", "FAILED \"${item.title}\" at ${target.length() / 1048576} MB", t)
                 // the partial file is kept on purpose: a retry resumes from it
                 update(item.id) { it.copy(state = State.FAILED, speed = 0L, error = t.message) }
             }
@@ -367,6 +375,10 @@ object Downloader {
                                     }
                                 }
                             }
+                            // the server closed early: a short file would never play, so resume instead
+                            if (total > 0 && written < total) {
+                                throw java.io.IOException("connection ended early at $written of $total bytes")
+                            }
                         }
                     }
                 }
@@ -375,6 +387,7 @@ object Downloader {
                 lastError = t
                 if (find(item.id) == null) throw t
                 attempts++
+                com.primebox.data.DevLog.log("DL", "attempt $attempts/3 failed for \"${item.title}\": ${t.javaClass.simpleName} ${t.message}")
                 if (attempts >= 3) break
                 Thread.sleep(600L * attempts)
             }

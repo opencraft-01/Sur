@@ -66,6 +66,38 @@ object Languages {
 
     fun chip(api: MainAPI): String = chip(api.lang)
 
+    private val titleWords = listOf(
+        "hindi" to "hi", "tamil" to "ta", "telugu" to "te", "malayalam" to "ml", "kannada" to "kn",
+        "bengali" to "bn", "bangla" to "bn", "marathi" to "mr", "gujarati" to "gu", "punjabi" to "pa",
+        "urdu" to "ur", "english" to "en", "korean" to "ko", "japanese" to "ja", "chinese" to "zh",
+        "spanish" to "es", "french" to "fr", "german" to "de", "russian" to "ru", "arabic" to "ar",
+        "turkish" to "tr", "thai" to "th", "indonesian" to "id"
+    )
+    private val bracketed = Regex("[\\[(]([^\\])]+)[\\])]")
+    private val dubbed = Regex("\\b(" + titleWords.joinToString("|") { it.first } + ")\\s+(dubbed|dub|audio|version)\\b")
+
+    /**
+     * The language a title says it is in, e.g. "Anbil Avan [Hindi]" -> "hi", "[Hindi + English]" -> "multi".
+     * Reads the [brackets] / (parentheses) of the title (or "Hindi Dubbed" style words); null when the title
+     * does not say. A title like "The English Patient" is therefore never mistaken for English audio.
+     */
+    fun fromTitle(title: String?): String? {
+        if (title.isNullOrBlank()) return null
+        val t = title.lowercase(Locale.US)
+        val groups = bracketed.findAll(t).map { it.groupValues[1] }.toList()
+        val scope = if (groups.isNotEmpty()) groups.joinToString(" ") else {
+            dubbed.find(t)?.let { return titleWords.first { w -> w.first == it.groupValues[1] }.second }
+            return if (Regex("\\b(multi audio|dual audio|multi language)\\b").containsMatchIn(t)) "multi" else null
+        }
+        if (Regex("\\b(multi|dual audio|multi audio)\\b").containsMatchIn(scope)) return "multi"
+        val hits = titleWords.filter { Regex("\\b" + it.first + "\\b").containsMatchIn(scope) }.map { it.second }.distinct()
+        return when {
+            hits.size >= 2 -> "multi"
+            hits.size == 1 -> hits[0]
+            else -> null
+        }
+    }
+
     fun isIndian(lang: String?): Boolean =
         base(lang) in setOf("hi", "bn", "ta", "te", "ml", "kn", "mr", "gu", "pa", "or", "as", "ur", "sa")
 }

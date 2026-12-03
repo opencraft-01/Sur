@@ -21,7 +21,7 @@ data class Card(
             type = item.type?.name,
             quality = item.quality?.name,
             api = item.apiName,
-            lang = runCatching {
+            lang = com.primebox.ext.Languages.fromTitle(item.name) ?: runCatching {
                 com.primebox.ext.ExtensionManager.providers().firstOrNull { it.name == item.apiName }?.lang
             }.getOrNull()
         )

@@ -13,7 +13,10 @@ import java.util.Locale
 object DevLog {
 
     private const val MAX_LINES = 3000
-    private val time = SimpleDateFormat("HH:mm:ss.SSS", Locale.US)
+    private val time = ThreadLocal.withInitial { SimpleDateFormat("HH:mm:ss.SSS", Locale.US) }
+
+    /** The screen the user is on right now; set by the root composable, shown in tap lines. */
+    @Volatile var screen: String = "-"
 
     /** Observable so the log screen updates as lines arrive. */
     val lines = mutableStateListOf<String>()
@@ -23,7 +26,8 @@ object DevLog {
     private val main = android.os.Handler(android.os.Looper.getMainLooper())
 
     fun log(tag: String, message: String) {
-        val line = "${time.format(Date())}  $tag  $message"
+        val line = "${time.get()!!.format(Date())}  $tag  $message"
+        runCatching { android.util.Log.d("PrimeBox/$tag", message) }
         if (android.os.Looper.myLooper() == android.os.Looper.getMainLooper()) {
             append(line)
         } else {
@@ -37,6 +41,19 @@ object DevLog {
         if (lines.size > MAX_LINES) {
             repeat(lines.size - MAX_LINES) { lines.removeAt(0) }
         }
+    }
+
+    /** Throwable as a few readable lines (cause chain, top stack frames). */
+    fun logError(tag: String, what: String, t: Throwable) {
+        log(tag, "$what: ${t.javaClass.simpleName}: ${t.message}")
+        var c = t.cause
+        var depth = 0
+        while (c != null && depth < 4) {
+            log(tag, "  caused by ${c.javaClass.name}: ${c.message}")
+            c = c.cause
+            depth++
+        }
+        t.stackTrace.take(4).forEach { log(tag, "    at $it") }
     }
 
     fun clear() = synchronized(this) { lines.clear() }

@@ -155,12 +155,15 @@ fun DetailScreen(
 
     val loaded = response
     val displayTitle = loaded?.name ?: title
+    // the language the TITLE says ("[Hindi]"); sources and thumbnails show this, never a guess from a link name
+    val titleLangCode = com.primebox.ext.Languages.fromTitle(displayTitle) ?: com.primebox.ext.Languages.fromTitle(title)
 
     fun say(message: String) {
         scope.launch { snackbar.showSnackbar(message) }
     }
 
     fun playLink(link: ExtractorLink) {
+        com.primebox.data.DevLog.log("DETAIL", "play \"$displayTitle\" via ${link.name} ${link.quality}p type=${link.type.name} host=${runCatching { android.net.Uri.parse(link.url).host }.getOrNull()}")
         Store.addHistory(
             Store.HistoryEntry(
                 title = displayTitle,
@@ -218,12 +221,6 @@ fun DetailScreen(
             com.primebox.data.DevLog.log(
                 "LINKS",
                 if (collected.isEmpty()) "no links for ${sourcesFor ?: data} (failure=$failure)"
-                else "${collected.size} link(s) for $data: " +
-                    collected.joinToString(", ") { "${it.name} ${it.quality}p" }
-            )
-            com.primebox.data.DevLog.log(
-                "LINKS",
-                if (collected.isEmpty()) "no links for $data" + (failure?.let { " — $it" } ?: "")
                 else "${collected.size} link(s) for $data: " +
                     collected.joinToString(", ") { "${it.name} ${it.quality}p" }
             )
@@ -299,6 +296,7 @@ fun DetailScreen(
     }
 
     fun download(link: ExtractorLink) {
+        com.primebox.data.DevLog.log("DETAIL", "download confirmed: ${link.name} ${link.quality}p type=${link.type.name}")
         if (link.type == ExtractorLinkType.MAGNET || link.type == ExtractorLinkType.TORRENT) {
             say("Torrent downloads are not supported")
             return
@@ -322,6 +320,7 @@ fun DetailScreen(
 
     /** Opens the confirm sheet (thumbnail, name, size) instead of downloading blindly. */
     fun requestDownload(link: ExtractorLink) {
+        com.primebox.data.DevLog.log("DETAIL", "download tapped: ${link.name} ${link.quality}p")
         if (link.type == ExtractorLinkType.MAGNET || link.type == ExtractorLinkType.TORRENT) {
             say("Torrent downloads are not supported")
             return
@@ -332,6 +331,7 @@ fun DetailScreen(
 
     /** Opens the quality list; playback only starts when the user taps a quality. */
     fun watchNow() {
+        com.primebox.data.DevLog.log("DETAIL", "Watch now tapped for \"$displayTitle\"")
         val data = primaryData()
         autoPlay = false
         downloadMode = false
@@ -754,7 +754,7 @@ fun DetailScreen(
                                 poster = poster,
                                 title = displayTitle,
                                 detail = listOfNotNull(link.name, provider?.name).joinToString("  \u2022  "),
-                                lang = provider?.lang,
+                                lang = titleLangCode ?: provider?.lang,
                                 quality = link.quality,
                                 index = i,
                                 count = links.size,
@@ -769,7 +769,9 @@ fun DetailScreen(
                             count = links.size,
                             onPlay = { playLink(link) },
                             onDownload = { requestDownload(link) },
-                            modifier = Modifier.riseIn(i, 16.dp)
+                            modifier = Modifier.riseIn(i, 16.dp),
+                            language = titleLangCode?.let { com.primebox.ext.Languages.name(it) }
+                                ?: provider?.lang?.let { com.primebox.ext.Languages.name(it) }
                         )
                     }
                 }

@@ -25,6 +25,11 @@ class PrimeApp : Application(), ImageLoaderFactory {
         Store.init(this)
         com.primebox.data.DevLog.installCrashHandler()
         com.primebox.data.DevLog.log("APP", "PrimeBox ${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE}) starting")
+        com.primebox.data.DevLog.log(
+            "APP",
+            "device ${android.os.Build.MANUFACTURER} ${android.os.Build.MODEL}, Android ${android.os.Build.VERSION.RELEASE} (API ${android.os.Build.VERSION.SDK_INT}), " +
+                "heap ${Runtime.getRuntime().maxMemory() / 1048576} MB, free storage ${runCatching { filesDir.usableSpace / 1048576 }.getOrDefault(-1)} MB"
+        )
         CloudStreamApp.init(this)
         CloudStreamApp.appContext = this
 
@@ -41,6 +46,9 @@ class PrimeApp : Application(), ImageLoaderFactory {
         )
 
         Downloader.init(this)
+
+        // log every HTTP request the extensions make (host + path only, never the query string)
+        runCatching { installNetworkLog() }
 
         runCatching { com.primebox.data.Updater.restorePending(this) }
         runCatching { Store.ensureDefaultRepos(ExtensionManager.PRESETS.map { it.url }) }
@@ -92,5 +100,25 @@ class PrimeApp : Application(), ImageLoaderFactory {
     private companion object {
         const val IMAGE_UA =
             "Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0 Mobile Safari/537.36"
+    }
+
+    private fun installNetworkLog() {
+        val logger = okhttp3.Interceptor { chain ->
+            val req = chain.request()
+            val where = "${req.method} ${req.url.host}${req.url.encodedPath.take(80)}"
+            val t0 = System.currentTimeMillis()
+            try {
+                val res = chain.proceed(req)
+                com.primebox.data.DevLog.log("NET", "${res.code} $where  ${System.currentTimeMillis() - t0} ms")
+                res
+            } catch (e: Exception) {
+                com.primebox.data.DevLog.log("NET", "FAIL $where  ${e.javaClass.simpleName}: ${e.message}  ${System.currentTimeMillis() - t0} ms")
+                throw e
+            }
+        }
+        com.lagradost.cloudstream3.app.baseClient = com.lagradost.cloudstream3.app.baseClient.newBuilder().addInterceptor(logger).build()
+        runCatching {
+            com.lagradost.cloudstream3.insecureApp.baseClient = com.lagradost.cloudstream3.insecureApp.baseClient.newBuilder().addInterceptor(logger).build()
+        }
     }
 }

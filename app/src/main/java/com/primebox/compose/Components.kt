@@ -232,7 +232,12 @@ fun PosterCard(
                 if (!card.quality.isNullOrBlank()) {
                     QualityBadge(card.quality, Modifier.align(Alignment.TopStart).padding(6.dp), gs)
                 }
-                val audioTag = if (card.name.contains("hindi", true)) "Hindi" else "Multi"
+                val titleLang = com.primebox.ext.Languages.fromTitle(card.name)
+                val audioTag = when (titleLang) {
+                    null -> if (card.name.contains("hindi", true)) "Hindi" else "Multi"
+                    "multi" -> "Multi"
+                    else -> com.primebox.ext.Languages.name(titleLang)
+                }
                 QualityBadge(
                     audioTag,
                     Modifier.align(Alignment.TopEnd).padding(6.dp),
@@ -291,7 +296,7 @@ fun LandscapeCard(
                 if (!card.quality.isNullOrBlank()) {
                     QualityBadge(card.quality, Modifier.align(Alignment.TopEnd).padding(6.dp), gs)
                 }
-                LanguageBadge(card.lang, Modifier.align(Alignment.TopStart), cutOnLeft = false)
+                LanguageBadge(com.primebox.ext.Languages.fromTitle(card.name) ?: card.lang, Modifier.align(Alignment.TopStart), cutOnLeft = false)
             }
         }
         Text(

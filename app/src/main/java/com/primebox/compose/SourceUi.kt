@@ -222,7 +222,9 @@ fun SourceRow(
     onPlay: () -> Unit,
     modifier: Modifier = Modifier,
     onDownload: (() -> Unit)? = null,
-    compact: Boolean = false
+    compact: Boolean = false,
+    /** The title's language (from "[Hindi]" in the title). Every row shows this, not a guess from the link name. */
+    language: String? = null
 ) {
     Surface(
         shape = segmentShape(index, count, outer = 24.dp, inner = 6.dp),
@@ -240,7 +242,6 @@ fun SourceRow(
             Spacer(Modifier.width(14.dp))
             Column(Modifier.weight(1f)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    val language = languageOf(title)
                     if (language != null) {
                         LanguageFlag(language)
                         Spacer(Modifier.width(6.dp))
@@ -253,7 +254,7 @@ fun SourceRow(
                     )
                 }
                 Text(
-                    listOfNotNull(languageOf(title), supporting).joinToString("  \u2022  "),
+                    listOfNotNull(language, supporting).joinToString("  \u2022  "),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     maxLines = 1,

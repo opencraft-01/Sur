@@ -299,7 +299,8 @@ fun MultiSourceSheet(
                                             index = i,
                                             count = hit.links.size,
                                             onPlay = { onPlay(link, title) },
-                                            compact = true
+                                            compact = true,
+                                            language = com.primebox.ext.Languages.fromTitle(title)?.let { com.primebox.ext.Languages.name(it) }
                                         )
                                     }
                                 }
