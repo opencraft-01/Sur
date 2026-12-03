@@ -487,6 +487,20 @@ fun PlayerScreen(
                         Row(Modifier.padding(top = 16.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                             Button(onClick = { DevLog.log("PLAYER", "manual retry"); error = null; autoRetries = 0; retryTick++ }) { Text("Retry") }
                             OutlinedButton(onClick = { if (fullscreen) fullscreen = false; onBack() }) { Text("Choose another source") }
+                            // some phone files are in a container the built-in player cannot parse;
+                            // hand them to the system player instead of leaving a dead screen
+                            if (isLocalFile) {
+                                OutlinedButton(onClick = {
+                                    runCatching {
+                                        val intent = android.content.Intent(android.content.Intent.ACTION_VIEW).apply {
+                                            setDataAndType(Uri.parse(url), "video/*")
+                                            addFlags(android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                                            addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)
+                                        }
+                                        context.startActivity(intent)
+                                    }
+                                }) { Text("Open with…") }
+                            }
                         }
                     }
                 }
