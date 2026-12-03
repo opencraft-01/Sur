@@ -40,6 +40,8 @@ import androidx.compose.material3.TopAppBar
 import androidx.compose.material.icons.filled.Share
 import androidx.compose.foundation.combinedClickable
 import android.widget.Toast
+import androidx.compose.material.icons.filled.VideoLibrary
+import kotlinx.coroutines.launch
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -62,7 +64,8 @@ import java.io.File
 fun LibraryScreen(
     listState: LazyListState = rememberLazyListState(),
     onOpenDetail: (url: String, name: String, poster: String?, api: String?) -> Unit,
-    onPlayLocal: (File, String) -> Unit
+    onPlayLocal: (File, String) -> Unit,
+    onPlayUri: (String, String) -> Unit = { _, _ -> }
 ) {
     val context = LocalContext.current
     val downloads by Downloader.items.collectAsStateWithLifecycle()
@@ -70,6 +73,18 @@ fun LibraryScreen(
     var tab by remember { mutableIntStateOf(0) }
     var pendingDelete by remember { mutableStateOf<Downloader.Item?>(null) }
     var menuFor by remember { mutableStateOf<Downloader.Item?>(null) }
+    var deviceVideos by remember { mutableStateOf<List<Pair<String, String>>>(emptyList()) }
+    var deviceAsked by remember { mutableStateOf(false) }
+    var preparing by remember { mutableStateOf<String?>(null) }
+    val deviceScope = androidx.compose.runtime.rememberCoroutineScope()
+
+    fun loadDeviceVideos() {
+        deviceVideos = com.primebox.data.LocalVideos.scan(context)
+    }
+
+    val videoPermission = androidx.activity.compose.rememberLauncherForActivityResult(
+        androidx.activity.result.contract.ActivityResultContracts.RequestMultiplePermissions()
+    ) { loadDeviceVideos() }
     var confirmClear by remember { mutableStateOf(false) }
 
     val glassState = rememberGlassState()
@@ -77,6 +92,57 @@ fun LibraryScreen(
     val headerDp = with(androidx.compose.ui.platform.LocalDensity.current) { headerPx.toDp() }
     Box(Modifier.fillMaxSize()) {
     Column(Modifier.fillMaxSize().glassSource(glassState)) {
+        if (tab == 2) {
+            LaunchedEffect(Unit) {
+                if (!deviceAsked) {
+                    deviceAsked = true
+                    val needed = if (android.os.Build.VERSION.SDK_INT >= 33)
+                        arrayOf(android.Manifest.permission.READ_MEDIA_VIDEO)
+                    else arrayOf(android.Manifest.permission.READ_EXTERNAL_STORAGE)
+                    val granted = needed.all {
+                        androidx.core.content.ContextCompat.checkSelfPermission(context, it) ==
+                            android.content.pm.PackageManager.PERMISSION_GRANTED
+                    }
+                    if (granted) loadDeviceVideos() else videoPermission.launch(needed)
+                }
+            }
+            if (deviceVideos.isEmpty()) {
+                EmptyState(
+                    modifier = Modifier.padding(top = headerDp),
+                    icon = Icons.Filled.VideoLibrary,
+                    title = "No videos found",
+                    body = "Allow storage access to list videos saved on this phone"
+                )
+            } else {
+                LazyColumn(
+                    state = rememberLazyListState(),
+                    contentPadding = PaddingValues(top = headerDp, bottom = 16.dp + LocalBarInset.current)
+                ) {
+                    items(deviceVideos) { (uri, name) ->
+                        androidx.compose.material3.ListItem(
+                            headlineContent = { Text(name, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                            supportingContent = {
+                                Text(if (preparing == name) "Preparing…" else "Tap to play")
+                            },
+                            leadingContent = { Icon(Icons.Filled.VideoLibrary, contentDescription = null) },
+                            colors = androidx.compose.material3.ListItemDefaults.colors(containerColor = Color.Transparent),
+                            modifier = Modifier.clickable {
+                                if (preparing != null) return@clickable
+                                preparing = name
+                                deviceScope.launch {
+                                    val file = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                                        com.primebox.data.LocalVideos.materialize(context, uri, name)
+                                    }
+                                    preparing = null
+                                    if (file != null) onPlayLocal(file, name) else onPlayUri(uri, name)
+                                }
+                            }
+                        )
+                        HorizontalDivider()
+                    }
+                }
+            }
+        }
         if (tab == 0) {
             if (downloads.isEmpty()) {
                 EmptyState(
@@ -159,7 +225,8 @@ fun LibraryScreen(
         FlowConnectedToggleGroup(
             options = listOf(
                 FlowToggleOption(0, "Downloads (${downloads.size})", Icons.Filled.Download),
-                FlowToggleOption(1, "History (${history.size})", Icons.Filled.History)
+                FlowToggleOption(1, "History (${history.size})", Icons.Filled.History),
+                FlowToggleOption(2, "Device", Icons.Filled.VideoLibrary)
             ),
             selected = tab,
             onSelected = { tab = it },
