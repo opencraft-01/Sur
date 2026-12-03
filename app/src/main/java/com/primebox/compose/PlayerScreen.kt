@@ -433,6 +433,17 @@ fun PlayerScreen(
                 )
             }
         } else {
+            val activity = context as? android.app.Activity
+            if (activity != null && android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.S) {
+                runCatching {
+                    activity.setPictureInPictureParams(
+                        android.app.PictureInPictureParams.Builder()
+                            .setAspectRatio(android.util.Rational(16, 9))
+                            .setAutoEnterEnabled(false)
+                            .build()
+                    )
+                }
+            }
             onBack()
         }
     }
