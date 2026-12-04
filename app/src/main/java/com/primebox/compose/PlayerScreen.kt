@@ -413,7 +413,7 @@ fun PlayerScreen(
     // stop playing when the app goes to the background
     DisposableEffect(lifecycleOwner, player) {
         val observer = LifecycleEventObserver { _, event ->
-            if (event == Lifecycle.Event.ON_STOP) {
+            if (event == Lifecycle.Event.ON_STOP || event == Lifecycle.Event.ON_PAUSE) {
                 val activity = context as? android.app.Activity
                 val inPip = android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.N &&
                     activity?.isInPictureInPictureMode == true
