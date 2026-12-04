@@ -404,10 +404,22 @@ fun PlayerScreen(
         }
     }
 
+    fun pipRatio(): android.util.Rational = runCatching {
+        val size = player.videoSize
+        if (size.width > 0 && size.height > 0) android.util.Rational(size.width, size.height)
+        else android.util.Rational(16, 9)
+    }.getOrDefault(android.util.Rational(16, 9))
+
     // stop playing when the app goes to the background
     DisposableEffect(lifecycleOwner, player) {
         val observer = LifecycleEventObserver { _, event ->
-            if (event == Lifecycle.Event.ON_STOP) player.pause()
+            if (event == Lifecycle.Event.ON_STOP) {
+                val activity = context as? android.app.Activity
+                val inPip = android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.N &&
+                    activity?.isInPictureInPictureMode == true
+                // the mini player is a background state: pausing here killed the video
+                if (!inPip) player.pause()
+            }
         }
         lifecycleOwner.lifecycle.addObserver(observer)
         onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
@@ -450,7 +462,7 @@ fun PlayerScreen(
             runCatching {
                 activity.setPictureInPictureParams(
                     android.app.PictureInPictureParams.Builder()
-                        .setAspectRatio(android.util.Rational(16, 9))
+                        .setAspectRatio(pipRatio())
                         .apply { videoRect[0]?.let { setSourceRectHint(it) } }
                         .build()
                 )
@@ -464,7 +476,7 @@ fun PlayerScreen(
                             player.playerError == null && player.duration > 0
                         activity.setPictureInPictureParams(
                             android.app.PictureInPictureParams.Builder()
-                                .setAspectRatio(android.util.Rational(16, 9))
+                                .setAspectRatio(pipRatio())
                         .apply { videoRect[0]?.let { setSourceRectHint(it) } }
                                 .setAutoEnterEnabled(reallyPlaying)
                                 .build()
@@ -477,7 +489,7 @@ fun PlayerScreen(
                     runCatching {
                         activity.setPictureInPictureParams(
                             android.app.PictureInPictureParams.Builder()
-                                .setAspectRatio(android.util.Rational(16, 9))
+                                .setAspectRatio(pipRatio())
                         .apply { videoRect[0]?.let { setSourceRectHint(it) } }
                                 .setAutoEnterEnabled(false)
                                 .build()
@@ -510,7 +522,7 @@ fun PlayerScreen(
             runCatching {
                 activity!!.enterPictureInPictureMode(
                     android.app.PictureInPictureParams.Builder()
-                        .setAspectRatio(android.util.Rational(16, 9))
+                        .setAspectRatio(pipRatio())
                         .apply { videoRect[0]?.let { setSourceRectHint(it) } }
                         .build()
                 )
@@ -521,7 +533,7 @@ fun PlayerScreen(
                 runCatching {
                     activity.setPictureInPictureParams(
                         android.app.PictureInPictureParams.Builder()
-                            .setAspectRatio(android.util.Rational(16, 9))
+                            .setAspectRatio(pipRatio())
                             .apply { videoRect[0]?.let { setSourceRectHint(it) } }
                             .setAutoEnterEnabled(false)
                             .build()
