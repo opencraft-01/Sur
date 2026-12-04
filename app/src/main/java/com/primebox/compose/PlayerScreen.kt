@@ -29,6 +29,13 @@ import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.only
+import androidx.compose.foundation.layout.statusBars
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
@@ -83,6 +90,8 @@ import com.primebox.data.DevLog
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
 import androidx.media3.ui.PlayerView
+import dev.chrisbanes.haze.hazeSource
+import android.os.Build
 import java.io.File
 
 private const val UA =
@@ -214,7 +223,9 @@ fun PlayerScreen(
 
     LaunchedEffect(url) {
         DevLog.log("PLAYER", "open \"$title\" from $source")
-        describeSource(url, type, referer, headers)
+        // file probing off the main thread, and not while the screen is still rising
+        kotlinx.coroutines.delay(500)
+        kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { describeSource(url, type, referer, headers) }
     }
 
     val player = remember(url, retryTick) {
@@ -263,26 +274,39 @@ fun PlayerScreen(
             .setLoadControl(loadControl)
             .build()
             .apply {
-                val builder = MediaItem.Builder().setUri(uri)
-                val mime: String? = when {
-                    isLocalFile -> if (retryTick == 0) sniffMime(url) else null
-                    type.equals("M3U8", true) -> MimeTypes.APPLICATION_M3U8
-                    type.equals("DASH", true) -> MimeTypes.APPLICATION_MPD
-                    else -> null
-                }
-                if (mime != null) builder.setMimeType(mime)
-                DevLog.log("PLAYER", "media item mime=${mime ?: "auto"}")
                 // keep the CPU / Wi-Fi awake while a video plays (the screen is kept on separately)
                 setWakeMode(if (isLocalFile) androidx.media3.common.C.WAKE_MODE_LOCAL else androidx.media3.common.C.WAKE_MODE_NETWORK)
-                setMediaItem(builder.build())
-                val resumeFrom = com.primebox.data.Store.position(url)
-                if (resumeFrom > 5000L) {
-                    seekTo(resumeFrom)
-                    DevLog.log("PLAYER", "resuming at ${resumeFrom / 1000}s")
-                }
-                prepare()
-                playWhenReady = true
             }
+    }
+
+    // The film is loaded only after the screen has finished rising, and the file sniffing happens off
+    // the main thread. Opening a big downloaded file used to read it, build the decoders and start
+    // playback inside the very first frames of the animation, which is what made it stutter.
+    LaunchedEffect(player) {
+        val isLocalFile = url.startsWith("file://") || url.startsWith("/") || url.startsWith("content://")
+        val uri = when {
+            url.contains("://") -> Uri.parse(url)
+            url.startsWith("/") -> Uri.fromFile(File(url))
+            else -> Uri.parse(url)
+        }
+        if (retryTick == 0) kotlinx.coroutines.delay(480)
+        val mime: String? = when {
+            isLocalFile -> if (retryTick == 0) kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { sniffMime(url) } else null
+            type.equals("M3U8", true) -> MimeTypes.APPLICATION_M3U8
+            type.equals("DASH", true) -> MimeTypes.APPLICATION_MPD
+            else -> null
+        }
+        val builder = MediaItem.Builder().setUri(uri)
+        if (mime != null) builder.setMimeType(mime)
+        DevLog.log("PLAYER", "media item mime=${mime ?: "auto"}")
+        player.setMediaItem(builder.build())
+        val resumeFrom = com.primebox.data.Store.position(url)
+        if (resumeFrom > 5000L) {
+            player.seekTo(resumeFrom)
+            DevLog.log("PLAYER", "resuming at ${resumeFrom / 1000}s")
+        }
+        player.prepare()
+        player.playWhenReady = true
     }
 
     DisposableEffect(player) {
@@ -593,95 +617,119 @@ fun PlayerScreen(
             }
             // no status-bar padding: the video starts at the very top and the controls make room for the bar
     ) {
-        Box(
-            (if (fullscreen || portraitFull) Modifier.fillMaxSize() else Modifier.fillMaxWidth().aspectRatio(videoAspect))
-                .onGloballyPositioned { c ->
-                    val b = c.boundsInWindow()
-                    if (b.width > 0f && b.height > 0f) {
-                        videoRect[0] = android.graphics.Rect(b.left.toInt(), b.top.toInt(), b.right.toInt(), b.bottom.toInt())
-                    }
-                }
-        ) {
-            AndroidView(
-                factory = { ctx ->
-                    PlayerView(ctx).apply {
-                        // the controls are our own Material 3 ones (PlayerControls)
-                        useController = false
-                        keepScreenOn = true
-                        setShowBuffering(PlayerView.SHOW_BUFFERING_NEVER)
-                        setBackgroundColor(android.graphics.Color.BLACK)
-                        layoutParams = ViewGroup.LayoutParams(
-                            ViewGroup.LayoutParams.MATCH_PARENT,
-                            ViewGroup.LayoutParams.MATCH_PARENT
-                        )
-                    }
-                },
-                update = {
-                    it.player = player
-                    it.resizeMode = resizeMode
-                },
-                modifier = Modifier.fillMaxSize()
-            )
-
-            if (error == null) {
-                PlayerControls(
-                    player = player,
-                    title = title,
-                    fullscreen = fullscreen,
-                    resizeMode = resizeMode,
-                    onResizeMode = { resizeMode = it },
-                    onBack = {
-                        if (fullscreen) { fullscreen = false; portraitFull = videoPortrait } else onBack()
-                    },
-                    onToggleFullscreen = {
-                        if (fullscreen) {
-                            // leaving landscape: a tall video goes back to filling the portrait screen
-                            fullscreen = false
-                            portraitFull = videoPortrait
-                        } else {
-                            portraitFull = false
-                            fullscreen = true
+        // Portrait, inline: the film sits under the status bar and its own colours spill into the
+        // bands above and below it (a blurred, dimmed copy of the picture), so there are no black bars.
+        val inlineMode = !fullscreen && !portraitFull
+        var pvRef by remember { mutableStateOf<PlayerView?>(null) }
+        Box(if (inlineMode) Modifier.fillMaxWidth() else Modifier.fillMaxSize()) {
+            if (inlineMode) {
+                AmbientBackdrop(pvRef, Modifier.matchParentSize())
+            }
+            Column(
+                if (inlineMode) Modifier.fillMaxWidth().windowInsetsPadding(WindowInsets.statusBars.only(WindowInsetsSides.Top))
+                else Modifier.fillMaxSize()
+            ) {
+            Box(
+                (if (fullscreen || portraitFull) Modifier.fillMaxSize() else Modifier.fillMaxWidth().aspectRatio(videoAspect))
+                    .onGloballyPositioned { c ->
+                        val b = c.boundsInWindow()
+                        if (b.width > 0f && b.height > 0f) {
+                            videoRect[0] = android.graphics.Rect(b.left.toInt(), b.top.toInt(), b.right.toInt(), b.bottom.toInt())
                         }
                     }
+            ) {
+                val videoHaze = remember { dev.chrisbanes.haze.HazeState() }
+                AndroidView(
+                    factory = { ctx ->
+                        // inflated so the surface is a TextureView, which Haze can blur (a SurfaceView can't be sampled)
+                        (android.view.LayoutInflater.from(ctx).inflate(com.primebox.R.layout.player_view_texture, null) as PlayerView).apply {
+                            // the controls are our own Material 3 ones (PlayerControls)
+                            useController = false
+                            keepScreenOn = true
+                            setShowBuffering(PlayerView.SHOW_BUFFERING_NEVER)
+                            setBackgroundColor(android.graphics.Color.BLACK)
+                            pvRef = this
+                            layoutParams = ViewGroup.LayoutParams(
+                                ViewGroup.LayoutParams.MATCH_PARENT,
+                                ViewGroup.LayoutParams.MATCH_PARENT
+                            )
+                        }
+                    },
+                    update = {
+                        it.player = player
+                        it.resizeMode = resizeMode
+                    },
+                    modifier = Modifier.fillMaxSize().then(
+                        if (Build.VERSION.SDK_INT >= 31) Modifier.hazeSource(videoHaze) else Modifier
+                    )
                 )
-            }
 
-            error?.let { message ->
-                Surface(
-                    color = Color.Black.copy(alpha = 0.85f),
-                    modifier = Modifier.fillMaxSize()
-                ) {
-                    Column(
-                        Modifier.padding(24.dp),
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.Center
+                if (error == null) {
+                  androidx.compose.runtime.CompositionLocalProvider(
+                    LocalVideoHaze provides (if (Build.VERSION.SDK_INT >= 31) videoHaze else null)
+                  ) {
+                    PlayerControls(
+                        player = player,
+                        title = title,
+                        fullscreen = fullscreen,
+                        resizeMode = resizeMode,
+                        onResizeMode = { resizeMode = it },
+                        onBack = {
+                            if (fullscreen) { fullscreen = false; portraitFull = videoPortrait } else onBack()
+                        },
+                        onToggleFullscreen = {
+                            if (fullscreen) {
+                                // leaving landscape: a tall video goes back to filling the portrait screen
+                                fullscreen = false
+                                portraitFull = videoPortrait
+                            } else {
+                                portraitFull = false
+                                fullscreen = true
+                            }
+                        }
+                    )
+                  }
+                }
+
+                error?.let { message ->
+                    Surface(
+                        color = Color.Black.copy(alpha = 0.85f),
+                        modifier = Modifier.fillMaxSize()
                     ) {
-                        Text(message, color = Color.White, textAlign = TextAlign.Center, style = MaterialTheme.typography.bodyMedium)
-                        Text("Full details: Settings → Developer log", color = Color.White.copy(alpha = 0.6f), textAlign = TextAlign.Center, style = MaterialTheme.typography.labelSmall, modifier = Modifier.padding(top = 8.dp))
-                        Row(Modifier.padding(top = 16.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                            Button(onClick = { DevLog.log("PLAYER", "manual retry"); error = null; autoRetries = 0; retryTick++ }) { Text("Retry") }
-                            OutlinedButton(onClick = { if (fullscreen) fullscreen = false; onBack() }) { Text("Choose another source") }
-                            // some phone files are in a container the built-in player cannot parse;
-                            // hand them to the system player instead of leaving a dead screen
-                            val localFile = url.startsWith("file://") || url.startsWith("/") || url.startsWith("content://")
-                            if (localFile) {
-                                OutlinedButton(onClick = {
-                                    runCatching {
-                                        val intent = android.content.Intent(android.content.Intent.ACTION_VIEW).apply {
-                                            setDataAndType(Uri.parse(url), "video/*")
-                                            addFlags(android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION)
-                                            addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)
+                        Column(
+                            Modifier.padding(24.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.Center
+                        ) {
+                            Text(message, color = Color.White, textAlign = TextAlign.Center, style = MaterialTheme.typography.bodyMedium)
+                            Text("Full details: Settings → Developer log", color = Color.White.copy(alpha = 0.6f), textAlign = TextAlign.Center, style = MaterialTheme.typography.labelSmall, modifier = Modifier.padding(top = 8.dp))
+                            Row(Modifier.padding(top = 16.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                                Button(onClick = { DevLog.log("PLAYER", "manual retry"); error = null; autoRetries = 0; retryTick++ }) { Text("Retry") }
+                                OutlinedButton(onClick = { if (fullscreen) fullscreen = false; onBack() }) { Text("Choose another source") }
+                                // some phone files are in a container the built-in player cannot parse;
+                                // hand them to the system player instead of leaving a dead screen
+                                val localFile = url.startsWith("file://") || url.startsWith("/") || url.startsWith("content://")
+                                if (localFile) {
+                                    OutlinedButton(onClick = {
+                                        runCatching {
+                                            val intent = android.content.Intent(android.content.Intent.ACTION_VIEW).apply {
+                                                setDataAndType(Uri.parse(url), "video/*")
+                                                addFlags(android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                                                addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)
+                                            }
+                                            context.startActivity(intent)
                                         }
-                                        context.startActivity(intent)
-                                    }
-                                }) { Text("Open with…") }
+                                    }) { Text("Open with…") }
+                                }
                             }
                         }
                     }
                 }
             }
-        }
 
+            if (inlineMode) Spacer(Modifier.height(36.dp))
+            }
+        }
         if (!fullscreen) {
             Column(
                 Modifier

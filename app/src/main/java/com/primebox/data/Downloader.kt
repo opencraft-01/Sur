@@ -132,6 +132,8 @@ object Downloader {
         com.primebox.data.DevLog.log("DL", "start \"${item.title}\" type=${item.type} host=${runCatching { android.net.Uri.parse(item.url).host }.getOrNull()}")
         val existing = find(item.id)
         if (existing != null && existing.state != State.FAILED) return
+        // keep the thumbnail with the film, so the Downloads page looks right offline
+        PosterStore.ensure(appContext, item.poster)
 
         val fresh = item.copy(
             state = State.QUEUED, progress = 0, filePath = null,

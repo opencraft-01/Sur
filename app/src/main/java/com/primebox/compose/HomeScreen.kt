@@ -93,6 +93,7 @@ import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -639,10 +640,15 @@ fun HomeScreen(
 
 internal val HERO_HEIGHT = 560.dp
 
+private var heroPageMemory = 0
+
 /** Full-bleed hero: swipeable, auto-advances every 5 s (paused while dragging), dot indicator. */
 @Composable
 private fun HeroPager(items: List<Card>, ctx: SharedCtx?, modifier: Modifier = Modifier, onOpen: (Card, String) -> Unit) {
-    val pager = rememberPagerState { items.size }
+    // remembered across visits: coming back from a title must land on the page that was opened, or the
+    // poster has no card to fly home to
+    val pager = rememberPagerState(initialPage = heroPageMemory.coerceIn(0, (items.size - 1).coerceAtLeast(0))) { items.size }
+    LaunchedEffect(pager) { snapshotFlow { pager.settledPage }.collect { heroPageMemory = it } }
     val dragged by pager.interactionSource.collectIsDraggedAsState()
     // stable content identity: an index must never stand in for a title
     val heroIds = remember(items) { items.map { it.url } }

@@ -12,8 +12,8 @@ android {
         applicationId = "com.primebox.app"
         minSdk = 24
         targetSdk = 36
-        versionCode = 111
-        versionName = "6.9.8"
+        versionCode = 114
+        versionName = "6.9.13"
         resourceConfigurations += listOf("en")
 
         // GitHub "owner/repo" whose latest release carries the update APK.
@@ -132,6 +132,8 @@ dependencies {
     implementation("androidx.media3:media3-exoplayer:1.9.3")
     implementation("androidx.media3:media3-exoplayer-hls:1.9.3")
     implementation("androidx.media3:media3-ui:1.9.3")
+    // BitChord-style blurred glass over the video (GPL-3.0 source, see licenses/)
+    implementation("dev.chrisbanes.haze:haze:1.3.1")
     implementation("androidx.media3:media3-datasource-okhttp:1.9.3")
 
     implementation("com.squareup.okhttp3:okhttp:5.3.2")

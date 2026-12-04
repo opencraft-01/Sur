@@ -35,6 +35,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
@@ -298,21 +299,26 @@ fun PlayerControls(
                     )
                 }
 
-                // centre: back 10 / play-pause / forward 10
-                Row(
-                    Modifier.align(Alignment.Center).offset(y = if (compact) (-14).dp else 0.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(28.dp)
-                ) {
-                    SeekButton(Icons.Filled.Replay10, "Back 10 seconds", -25f, compact) { seekBy(-10_000L) }
-                    PlayPauseButton(
-                        playing = playWhenReady && state != Player.STATE_ENDED,
-                        loading = state == Player.STATE_BUFFERING && playWhenReady,
-                        compact = compact,
-                        onClick = { togglePlay() }
-                    )
-                    SeekButton(Icons.Filled.Forward10, "Forward 10 seconds", 25f, compact) { seekBy(10_000L) }
-                }
+                // centre: BitChord's transport row. Previous / next rewind and forward 10 s, since a
+                // single film has no queue.
+                val haptic = androidx.compose.ui.platform.LocalHapticFeedback.current
+                TransportRow(
+                    isPlaying = playWhenReady && state != Player.STATE_ENDED,
+                    previousEnabled = true,
+                    nextEnabled = true,
+                    isLoading = state == Player.STATE_BUFFERING && playWhenReady,
+                    onPrevious = { seekBy(-10_000L) },
+                    onPlayPause = { togglePlay() },
+                    onNext = { seekBy(10_000L) },
+                    compact = compact,
+                    reduceMotion = LocalReduceMotion.current,
+                    onHaptic = { haptic.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.TextHandleMove) },
+                    modifier = Modifier
+                        .align(Alignment.Center)
+                        .offset(y = if (compact) (-14).dp else 0.dp)
+                        .fillMaxWidth(if (compact) 0.7f else 0.62f)
+                        .widthIn(max = 420.dp)
+                )
 
                 // bottom: a thin seek bar with the fullscreen button at its end (like YouTube)
                 Column(
@@ -438,7 +444,8 @@ private fun GlassIconButton(icon: ImageVector, description: String, onClick: () 
         Modifier
             .size(44.dp)
             .graphicsLayer { scaleX = scale; scaleY = scale }
-            .background(OverlayTint, RoundedCornerShape(if (pressed) 22.dp else 15.dp))
+            .videoGlass(LocalVideoHaze.current, RoundedCornerShape(if (pressed) 22.dp else 15.dp),
+                tint = Color(0xFF1C1C1E).copy(alpha = 0.35f), flat = OverlayTint)
             .clickable(interactionSource = source, indication = null, onClick = onClick),
         contentAlignment = Alignment.Center
     ) {
@@ -456,7 +463,8 @@ private fun PillButton(icon: ImageVector, label: String, onClick: () -> Unit, mo
     Row(
         modifier
             .graphicsLayer { scaleX = scale; scaleY = scale }
-            .background(OverlayTint, RoundedCornerShape(corner.dp))
+            .videoGlass(LocalVideoHaze.current, RoundedCornerShape(corner.dp),
+                tint = Color(0xFF1C1C1E).copy(alpha = 0.35f), flat = OverlayTint)
             .clickable(interactionSource = source, indication = null, onClick = onClick)
             .padding(horizontal = 12.dp, vertical = 9.dp),
         verticalAlignment = Alignment.CenterVertically
@@ -543,126 +551,6 @@ private fun ThinSeekBar(
     }
 }
 
-/**
- * Back / forward 10 s, in the white, glyph-only style of Apple's music player: no container, a soft
- * highlight blooms behind the glyph while pressed and the glyph squeezes, then springs back.
- */
-@Composable
-private fun SeekButton(icon: ImageVector, description: String, nudge: Float, compact: Boolean, onClick: () -> Unit) {
-    val source = remember { MutableInteractionSource() }
-    val pressed by source.collectIsPressedAsState()
-    val press by animateFloatAsState(if (pressed) 1f else 0f, spring(0.55f, 520f), label = "seekPress")
-    val squeeze by animateFloatAsState(if (pressed) 0.82f else 1f, spring(0.38f, 420f), label = "seekSqueeze")
-    val rotation = remember { Animatable(0f) }
-    val scope = rememberCoroutineScope()
-    Box(
-        Modifier
-            .size(if (compact) 50.dp else 64.dp)
-            .drawBehind {
-                if (press > 0.01f) {
-                    val rr = size.minDimension / 2f * (0.55f + 0.45f * press)
-                    drawRoundRect(
-                        Color.White.copy(alpha = 0.22f * press),
-                        topLeft = Offset(size.width / 2f - rr, size.height / 2f - rr),
-                        size = androidx.compose.ui.geometry.Size(rr * 2, rr * 2),
-                        cornerRadius = androidx.compose.ui.geometry.CornerRadius(rr * 0.7f, rr * 0.7f)
-                    )
-                }
-            }
-            .clickable(interactionSource = source, indication = null) {
-                scope.launch {
-                    rotation.animateTo(nudge, tween(90))
-                    rotation.animateTo(0f, spring(0.35f, 380f))
-                }
-                onClick()
-            },
-        contentAlignment = Alignment.Center
-    ) {
-        Icon(
-            icon, contentDescription = description, tint = Color.White,
-            modifier = Modifier.size(if (compact) 32.dp else 40.dp).graphicsLayer {
-                rotationZ = rotation.value
-                scaleX = squeeze
-                scaleY = squeeze
-            }
-        )
-    }
-}
-
-/**
- * The big play / pause glyph in the style of Apple's music player: white, no container, rounded.
- * Pressing it blooms a soft rounded square behind it while the glyph squeezes and then bounces
- * back; the triangle and the two bars morph into each other.
- */
-@Composable
-private fun PlayPauseButton(playing: Boolean, loading: Boolean, compact: Boolean, onClick: () -> Unit) {
-    val source = remember { MutableInteractionSource() }
-    val pressed by source.collectIsPressedAsState()
-    val press by animateFloatAsState(if (pressed) 1f else 0f, spring(0.55f, 520f), label = "ppPress")
-    val squeeze by animateFloatAsState(if (pressed) 0.8f else 1f, spring(0.34f, 380f), label = "ppSqueeze")
-    Box(
-        Modifier
-            .size(if (compact) 68.dp else 92.dp)
-            .drawBehind {
-                if (press > 0.01f) {
-                    val rr = size.minDimension / 2f * (0.6f + 0.4f * press)
-                    drawRoundRect(
-                        Color.White.copy(alpha = 0.22f * press),
-                        topLeft = Offset(size.width / 2f - rr, size.height / 2f - rr),
-                        size = androidx.compose.ui.geometry.Size(rr * 2, rr * 2),
-                        cornerRadius = androidx.compose.ui.geometry.CornerRadius(rr * 0.62f, rr * 0.62f)
-                    )
-                }
-            }
-            .clickable(interactionSource = source, indication = null, onClick = onClick),
-        contentAlignment = Alignment.Center
-    ) {
-        Box(
-            Modifier.graphicsLayer { scaleX = squeeze; scaleY = squeeze },
-            contentAlignment = Alignment.Center
-        ) {
-            if (loading) {
-                LoadingIndicator(Modifier.size(if (compact) 36.dp else 48.dp), color = Color.White)
-            } else {
-                PlayPauseGlyph(playing, Color.White, if (compact) 38.dp else 52.dp)
-            }
-        }
-    }
-}
-
-/** Play and pause share four corner points, so one value morphs the triangle into two bars. */
-@Composable
-private fun PlayPauseGlyph(playing: Boolean, color: Color, size: Dp) {
-    val t by animateFloatAsState(if (playing) 1f else 0f, spring(0.62f, 430f), label = "glyph")
-    Canvas(Modifier.size(size)) {
-        val w = this.size.width
-        val h = this.size.height
-        fun mix(a: Float, b: Float) = a + (b - a) * t
-        fun pt(ax: Float, ay: Float, bx: Float, by: Float) = Offset(mix(ax, bx) * w, mix(ay, by) * h)
-
-        val left = Path().apply {
-            val p1 = pt(0.26f, 0.16f, 0.22f, 0.14f)
-            val p2 = pt(0.54f, 0.33f, 0.43f, 0.14f)
-            val p3 = pt(0.54f, 0.67f, 0.43f, 0.86f)
-            val p4 = pt(0.26f, 0.84f, 0.22f, 0.86f)
-            moveTo(p1.x, p1.y); lineTo(p2.x, p2.y); lineTo(p3.x, p3.y); lineTo(p4.x, p4.y); close()
-        }
-        val right = Path().apply {
-            val p1 = pt(0.54f, 0.33f, 0.57f, 0.14f)
-            val p2 = pt(0.82f, 0.50f, 0.78f, 0.14f)
-            val p3 = pt(0.82f, 0.50f, 0.78f, 0.86f)
-            val p4 = pt(0.54f, 0.67f, 0.57f, 0.86f)
-            moveTo(p1.x, p1.y); lineTo(p2.x, p2.y); lineTo(p3.x, p3.y); lineTo(p4.x, p4.y); close()
-        }
-        // a thick round stroke on top of the fill rounds every corner, like Apple's glyphs
-        val round = Stroke(width = w * 0.15f, cap = StrokeCap.Round, join = StrokeJoin.Round)
-        drawPath(left, color, style = Fill)
-        drawPath(left, color, style = round)
-        drawPath(right, color, style = Fill)
-        drawPath(right, color, style = round)
-    }
-}
-
 // ----------------------------------------------------------------------------- three-dot menu
 
 /**
@@ -690,13 +578,16 @@ private fun MoreMenu(
     val width = (btn + (panelW - btn) * e).coerceAtLeast(btn)
     val height = (btn + (panelH - btn) * e).coerceAtLeast(btn)
     val corner = (22.dp + 8.dp * e)
-    val fill = lerp(OverlayTint, Color(0xF0202026), e.coerceIn(0f, 1f))
+    val fill = lerp(OverlayTint, MenuFrostDark.copy(alpha = GLASS_FLAT_ALPHA), e.coerceIn(0f, 1f))
+    val shape = RoundedCornerShape(corner)
 
+    // BitChord's glass: charcoal slab + a hairline rim that is brighter along the top edge
     Box(
         modifier
             .size(width, height)
-            .clip(RoundedCornerShape(corner))
-            .background(fill)
+            .videoGlass(LocalVideoHaze.current, shape,
+                tint = MenuFrostDark.copy(alpha = 0.30f + 0.45f * e.coerceIn(0f, 1f)), flat = fill)
+            .glassRim(shape)
     ) {
         if (e > 0.04f) {
             Column(

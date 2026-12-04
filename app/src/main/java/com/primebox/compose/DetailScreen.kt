@@ -363,11 +363,19 @@ fun DetailScreen(
                 Box(Modifier.fillMaxWidth().height(400.dp)) {
                     val glassState = rememberGlassState()
                     Box(Modifier.fillMaxSize().glassSource(glassState)) {
+                    // The shared element is always the SAME image the card showed, so it flies out and
+                    // lands back without swapping pictures mid-flight. The sharper backdrop fades in
+                    // over it once the screen has settled, and goes again as the screen leaves.
                     PosterArt(
-                        loaded?.backgroundPosterUrl ?: loaded?.posterUrl ?: poster,
+                        poster ?: loaded?.posterUrl ?: loaded?.backgroundPosterUrl,
                         displayTitle,
                         Modifier.fillMaxSize().sharedPoster(ctx, sharedKey)
                     )
+                    val leaving = ctx?.av?.transition?.targetState == androidx.compose.animation.EnterExitState.PostExit
+                    val sharp = loaded?.backgroundPosterUrl ?: loaded?.posterUrl
+                    if (settled && !leaving && sharp != null && sharp != poster) {
+                        PosterArt(sharp, displayTitle, Modifier.fillMaxSize(), crossfadeMillis = 400)
+                    }
                     Box(
                         Modifier.fillMaxSize().background(
                             Brush.verticalGradient(

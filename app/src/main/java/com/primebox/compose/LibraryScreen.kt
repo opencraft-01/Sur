@@ -78,6 +78,9 @@ fun LibraryScreen(
     var deviceAsked by remember { mutableStateOf(false) }
     var preparing by remember { mutableStateOf<String?>(null) }
     val deviceScope = androidx.compose.runtime.rememberCoroutineScope()
+    // any downloaded title whose thumbnail was never saved (it was offline) gets it now
+    val posterUrls = downloads.map { it.poster }
+    LaunchedEffect(posterUrls) { com.primebox.data.PosterStore.ensureAll(context, posterUrls) }
 
     fun loadDeviceVideos() {
         deviceVideos = com.primebox.data.LocalVideos.scan(context)

@@ -262,15 +262,20 @@ fun PrimeBoxRoot(
                                         androidx.compose.animation.scaleOut(tween(340), targetScale = 0.92f))
                             }.apply { targetContentZIndex = -1f }
 
-                            targetState is Route.Detail ->
-                                (fadeIn(tween(340, easing = settle)) +
-                                    androidx.compose.animation.scaleIn(tween(420, easing = settle), initialScale = 0.94f)) togetherWith
-                                    fadeOut(tween(180))
+                            // Detail opens ABOVE the page and that page stays fully opaque under it until the
+                            // poster has landed (cross-fading both left a see-through dip mid-flight, and
+                            // scaling the page moved the shared poster's target while it travelled)
+                            targetState is Route.Detail -> run {
+                                fadeIn(tween(260, easing = settle)) togetherWith
+                                    androidx.compose.animation.ExitTransition.None
+                            }.apply { targetContentZIndex = 1f }
 
-                            initialState is Route.Detail ->
-                                fadeIn(tween(300, easing = settle)) togetherWith
-                                    (fadeOut(tween(220)) +
-                                        androidx.compose.animation.scaleOut(tween(260, easing = settle), targetScale = 0.96f))
+                            // closing: Detail stays on top and dissolves, the page beneath is already
+                            // there, so the poster flies home onto a card that is waiting for it
+                            initialState is Route.Detail -> run {
+                                androidx.compose.animation.EnterTransition.None togetherWith
+                                    fadeOut(tween(260, easing = androidx.compose.animation.core.FastOutSlowInEasing))
+                            }.apply { targetContentZIndex = -1f }
 
                             else -> fadeIn(tween(220)) togetherWith fadeOut(tween(120))
                         }

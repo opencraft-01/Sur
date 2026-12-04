@@ -50,6 +50,9 @@ import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.getValue
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
@@ -121,13 +124,17 @@ fun PosterArt(
     /** 0 disables the Coil crossfade, which the hero pager needs to avoid ghosting. */
     crossfadeMillis: Int = 250
 ) {
+    val posterCtx = LocalContext.current
+    val saved by com.primebox.data.PosterStore.version.collectAsState()
+    // a thumbnail saved with a downloaded film is used before the network is
+    val model: Any? = remember(poster, saved) { poster?.let { com.primebox.data.PosterStore.resolve(posterCtx, it) } }
     Box(modifier.background(MaterialTheme.colorScheme.surfaceContainerHighest)) {
         if (!poster.isNullOrBlank()) {
             // a new url restarts composition, so every change fades in again
             androidx.compose.runtime.key(poster) {
             SubcomposeAsyncImage(
                 model = ImageRequest.Builder(LocalContext.current)
-                    .data(poster)
+                    .data(model)
                     .crossfade(crossfadeMillis)
                     .build(),
                 contentDescription = title,
