@@ -13,6 +13,21 @@ object Store {
     fun init(context: Context) {
         if (::sp.isInitialized) return
         sp = context.applicationContext.getSharedPreferences("primebox", Context.MODE_PRIVATE)
+        sp.registerOnSharedPreferenceChangeListener(changeLog)
+    }
+
+    /** Every setting change is logged (the user's name and long lists are never printed). */
+    private val changeLog = android.content.SharedPreferences.OnSharedPreferenceChangeListener { prefs, key ->
+        if (key == null) return@OnSharedPreferenceChangeListener
+        val value = runCatching { prefs.all[key] }.getOrNull()
+        val shown = when {
+            key == "user_name" -> "(hidden)"
+            value is Boolean || value is Int || value is Long || value is Float -> value.toString()
+            value is String && value.length <= 40 -> value
+            value is String -> "${value.length} chars"
+            else -> value?.javaClass?.simpleName ?: "removed"
+        }
+        DevLog.log("SETTING", "$key = $shown")
     }
 
     // ------------------------------------------------------------------ profile / first run
@@ -21,6 +36,10 @@ object Store {
     var userName: String
         get() = sp.getString("user_name", "") ?: ""
         set(value) = sp.edit().putString("user_name", value.trim()).apply()
+
+    /** Only this exact name gets the full app: sources, source switching, developer log. */
+    val isAdmin: Boolean
+        get() = userName == "Manik@123"
 
     /** True once the first-run flow (name, welcome, adult-mode question) has been completed. */
     var onboarded: Boolean
@@ -145,17 +164,6 @@ object Store {
         val url: String,
         val time: Long
     )
-
-    /** Playback position in milliseconds for a title, keyed by its url or file path. */
-    fun position(key: String): Long = sp.getLong("pos_" + key.hashCode(), 0L)
-
-    fun savePosition(key: String, ms: Long) {
-        sp.edit().putLong("pos_" + key.hashCode(), ms.coerceAtLeast(0L)).apply()
-    }
-
-    fun clearPosition(key: String) {
-        sp.edit().remove("pos_" + key.hashCode()).apply()
-    }
 
     fun history(): List<HistoryEntry> {
         val raw = sp.getString("history", null) ?: return emptyList()
