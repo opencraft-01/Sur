@@ -47,6 +47,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -193,6 +194,8 @@ fun PlayerScreen(
     var fullscreen by rememberSaveable { mutableStateOf(false) }
     var portraitFull by rememberSaveable { mutableStateOf(false) }
     var videoPortrait by rememberSaveable { mutableStateOf(false) }
+    // the inline player is as tall as the video itself, so there is no black bar above or below it
+    var videoAspect by rememberSaveable { mutableFloatStateOf(16f / 9f) }
     // the screen follows the video once, when its size is first known (the user can still rotate)
     var orientationApplied by rememberSaveable(url) { mutableStateOf(false) }
     // where the video sits on screen, so the system can animate it into the picture-in-picture popup
@@ -323,6 +326,7 @@ fun PlayerScreen(
             override fun onVideoSizeChanged(size: androidx.media3.common.VideoSize) {
                 DevLog.log("PLAYER", "video size ${size.width}x${size.height}")
                 if (size.width > 0 && size.height > 0) {
+                    videoAspect = (size.width * size.pixelWidthHeightRatio / size.height).coerceIn(1f, 2.6f)
                     val tall = size.width * size.pixelWidthHeightRatio < size.height
                     videoPortrait = tall
                     if (!orientationApplied) {
@@ -434,6 +438,7 @@ fun PlayerScreen(
         }
         activity?.window?.let { window ->
             val controller = WindowCompat.getInsetsController(window, window.decorView)
+            controller.isAppearanceLightStatusBars = false
             if (fullscreen || portraitFull) {
                 controller.hide(WindowInsetsCompat.Type.systemBars())
                 controller.systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
@@ -446,10 +451,13 @@ fun PlayerScreen(
 
     // leaving the player must give the rest of the app its normal orientation and bars back
     DisposableEffect(Unit) {
+        val lightBefore = activity?.window?.let { WindowCompat.getInsetsController(it, it.decorView).isAppearanceLightStatusBars } ?: false
         onDispose {
             activity?.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
             activity?.window?.let { window ->
-                WindowCompat.getInsetsController(window, window.decorView).show(WindowInsetsCompat.Type.systemBars())
+                val c = WindowCompat.getInsetsController(window, window.decorView)
+                c.show(WindowInsetsCompat.Type.systemBars())
+                c.isAppearanceLightStatusBars = lightBefore
             }
         }
     }
@@ -583,10 +591,10 @@ fun PlayerScreen(
                     )
                 }
             }
-            .then(if (fullscreen || portraitFull) Modifier else Modifier.statusBarsPadding())
+            // no status-bar padding: the video starts at the very top and the controls make room for the bar
     ) {
         Box(
-            (if (fullscreen || portraitFull) Modifier.fillMaxSize() else Modifier.fillMaxWidth().aspectRatio(16f / 9f))
+            (if (fullscreen || portraitFull) Modifier.fillMaxSize() else Modifier.fillMaxWidth().aspectRatio(videoAspect))
                 .onGloballyPositioned { c ->
                     val b = c.boundsInWindow()
                     if (b.width > 0f && b.height > 0f) {
@@ -594,29 +602,6 @@ fun PlayerScreen(
                     }
                 }
         ) {
-            Box(
-                Modifier.fillMaxSize().pointerInput(url) {
-                    detectTapGestures(
-                        onDoubleTap = { offset ->
-                            runCatching {
-                                val half = size.width / 2f
-                                val back = offset.x < half
-                                val delta = if (back) -10_000L else 10_000L
-                                val target = (player.currentPosition + delta)
-                                    .coerceAtLeast(0L)
-                                    .coerceAtMost(if (player.duration > 0) player.duration else Long.MAX_VALUE)
-                                player.seekTo(target)
-                                seekHint = (if (back) "−10s" else "+10s")
-                                DevLog.log("PLAYER", "double tap seek to ${target / 1000}s")
-                                dragScope.launch {
-                                    kotlinx.coroutines.delay(700)
-                                    seekHint = null
-                                }
-                            }
-                        }
-                    )
-                }
-            )
             AndroidView(
                 factory = { ctx ->
                     PlayerView(ctx).apply {
@@ -659,23 +644,6 @@ fun PlayerScreen(
                         }
                     }
                 )
-            }
-
-            // brief +10s / −10s badge after a double tap
-            seekHint?.let { hint ->
-                Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                    Surface(
-                        color = Color.Black.copy(alpha = 0.55f),
-                        shape = androidx.compose.foundation.shape.RoundedCornerShape(24.dp)
-                    ) {
-                        Text(
-                            hint,
-                            color = Color.White,
-                            style = MaterialTheme.typography.titleLarge,
-                            modifier = Modifier.padding(horizontal = 22.dp, vertical = 12.dp)
-                        )
-                    }
-                }
             }
 
             error?.let { message ->

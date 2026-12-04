@@ -13,7 +13,11 @@ import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.draw.clip
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
@@ -25,13 +29,16 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.displayCutout
+import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.requiredSize
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.windowInsetsPadding
@@ -44,6 +51,10 @@ import androidx.compose.material.icons.filled.AspectRatio
 import androidx.compose.material.icons.filled.Crop
 import androidx.compose.material.icons.filled.FitScreen
 import androidx.compose.material.icons.filled.Forward10
+import androidx.compose.material.icons.filled.Fullscreen
+import androidx.compose.material.icons.filled.FullscreenExit
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.Language
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.LockOpen
@@ -103,7 +114,7 @@ import java.util.Locale
 
 // ---------------------------------------------------------------------------
 // The player controls, drawn with Material 3 shapes on top of the video.
-//   - tap shows / hides them, double tap on a side seeks 10 s, "Tap to Lock" ignores touches
+//   - tap shows / hides them, double tap on a side seeks 10 s, the three-dot menu holds Crop / Language / Speed / Lock
 //   - play / pause is one glyph that morphs, and its container changes shape while pressed
 //   - every button shows a soft press circle and the 10 s buttons nudge when used
 //   - Crop / Fit / Stretch, audio + subtitle language, speed and rotate sit under the seek bar
@@ -136,6 +147,10 @@ fun PlayerControls(
     var lockHint by remember { mutableStateOf(false) }
     var touch by remember { mutableIntStateOf(0) }
     var dragging by remember { mutableStateOf<Float?>(null) }
+    var menuOpen by remember { mutableStateOf(false) }
+    // the small inline player (portrait) gets smaller centre buttons so nothing overlaps
+    var boxHeightPx by remember { mutableIntStateOf(0) }
+    val compact = boxHeightPx > 0 && boxHeightPx < with(androidx.compose.ui.platform.LocalDensity.current) { 260.dp.roundToPx() }
     var showSpeed by remember { mutableStateOf(false) }
     var showTracks by remember { mutableStateOf(false) }
     var seekFeedback by remember { mutableIntStateOf(0) } // -1 / +1 for a moment after a double tap
@@ -161,13 +176,14 @@ fun PlayerControls(
     }
 
     // hide the controls a few seconds after the last touch, but only while playing
-    val busy = showSpeed || showTracks || dragging != null
+    val busy = showSpeed || showTracks || menuOpen || dragging != null
     LaunchedEffect(visible, playWhenReady, touch, busy) {
         if (visible && playWhenReady && !busy && !locked) {
             delay(3500)
             visible = false
         }
     }
+    LaunchedEffect(visible) { if (!visible) menuOpen = false }
     LaunchedEffect(lockHint) {
         if (lockHint) { delay(2200); lockHint = false }
     }
@@ -192,16 +208,31 @@ fun PlayerControls(
     Box(
         modifier
             .fillMaxSize()
+            .onSizeChanged { boxHeightPx = it.height }
             .pointerInput(locked) {
+                // The controls react on the finger-up of the FIRST tap (detectTapGestures would wait
+                // for a possible second tap). A second tap on the same side within 280 ms is a seek.
+                var lastTapAt = 0L
+                var lastTapLeft = false
+                var visibleBefore = true
                 detectTapGestures(
-                    onTap = {
-                        if (locked) lockHint = !lockHint else { visible = !visible; touch++ }
-                    },
-                    onDoubleTap = { at ->
-                        if (!locked) {
+                    onPress = { at ->
+                        if (tryAwaitRelease()) {
+                            val now = System.currentTimeMillis()
                             val left = at.x < size.width / 2f
-                            seekBy(if (left) -10_000L else 10_000L)
-                            seekFeedback = if (left) -1 else 1
+                            if (!locked && now - lastTapAt < 280L && left == lastTapLeft) {
+                                visible = visibleBefore
+                                seekBy(if (left) -10_000L else 10_000L)
+                                seekFeedback = if (left) -1 else 1
+                                lastTapAt = 0L
+                            } else {
+                                visibleBefore = visible
+                                if (locked) lockHint = !lockHint
+                                else if (menuOpen) menuOpen = false
+                                else { visible = !visible; touch++ }
+                                lastTapAt = now
+                                lastTapLeft = left
+                            }
                         }
                     }
                 )
@@ -228,8 +259,8 @@ fun PlayerControls(
         // ---- the controls
         AnimatedVisibility(
             visible = visible && !locked,
-            enter = fadeIn(tween(220)) + scaleIn(tween(260), initialScale = 0.96f),
-            exit = fadeOut(tween(180)) + scaleOut(tween(200), targetScale = 0.98f),
+            enter = fadeIn(tween(110)) + scaleIn(tween(150), initialScale = 0.985f),
+            exit = fadeOut(tween(120)) + scaleOut(tween(140), targetScale = 0.99f),
             modifier = Modifier.fillMaxSize()
         ) {
             Box(Modifier.fillMaxSize()) {
@@ -248,6 +279,8 @@ fun PlayerControls(
                     Modifier
                         .align(Alignment.TopCenter)
                         .fillMaxWidth()
+                        // the video runs under the status bar, so the buttons start below it
+                        .windowInsetsPadding(WindowInsets.statusBars.only(WindowInsetsSides.Top))
                         .windowInsetsPadding(WindowInsets.displayCutout.only(WindowInsetsSides.Horizontal))
                         .padding(horizontal = 12.dp, vertical = 8.dp),
                     verticalAlignment = Alignment.CenterVertically
@@ -265,33 +298,23 @@ fun PlayerControls(
                     )
                 }
 
-                // left middle: tap to lock
-                PillButton(
-                    icon = Icons.Filled.LockOpen,
-                    label = "Tap to Lock",
-                    onClick = { locked = true; visible = false; lockHint = true; DevLog.log("PLAYER", "controls locked") },
-                    modifier = Modifier
-                        .align(Alignment.CenterStart)
-                        .windowInsetsPadding(WindowInsets.displayCutout.only(WindowInsetsSides.Start))
-                        .padding(start = 12.dp, bottom = 120.dp)
-                )
-
                 // centre: back 10 / play-pause / forward 10
                 Row(
-                    Modifier.align(Alignment.Center),
+                    Modifier.align(Alignment.Center).offset(y = if (compact) (-14).dp else 0.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(28.dp)
                 ) {
-                    SeekButton(Icons.Filled.Replay10, "Back 10 seconds", -25f) { seekBy(-10_000L) }
+                    SeekButton(Icons.Filled.Replay10, "Back 10 seconds", -25f, compact) { seekBy(-10_000L) }
                     PlayPauseButton(
                         playing = playWhenReady && state != Player.STATE_ENDED,
                         loading = state == Player.STATE_BUFFERING && playWhenReady,
+                        compact = compact,
                         onClick = { togglePlay() }
                     )
-                    SeekButton(Icons.Filled.Forward10, "Forward 10 seconds", 25f) { seekBy(10_000L) }
+                    SeekButton(Icons.Filled.Forward10, "Forward 10 seconds", 25f, compact) { seekBy(10_000L) }
                 }
 
-                // bottom: seek bar, then the option pills
+                // bottom: a thin seek bar with the fullscreen button at its end (like YouTube)
                 Column(
                     Modifier
                         .align(Alignment.BottomCenter)
@@ -301,49 +324,67 @@ fun PlayerControls(
                 ) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         val shown = dragging?.toLong() ?: position
-                        Text(clock(shown), color = Color.White, style = MaterialTheme.typography.labelLarge)
-                        Slider(
-                            value = (dragging ?: position.toFloat()).coerceIn(0f, duration.coerceAtLeast(1L).toFloat()),
-                            onValueChange = { dragging = it; touch++ },
-                            onValueChangeFinished = {
+                        Text(clock(shown), color = Color.White, style = MaterialTheme.typography.labelMedium)
+                        ThinSeekBar(
+                            value = (dragging ?: position.toFloat()),
+                            max = duration.coerceAtLeast(1L).toFloat(),
+                            buffered = buffered.toFloat(),
+                            onChange = { dragging = it; touch++ },
+                            onFinish = {
                                 dragging?.let { player.seekTo(it.toLong()); position = it.toLong() }
                                 dragging = null
                             },
-                            valueRange = 0f..duration.coerceAtLeast(1L).toFloat(),
-                            colors = SliderDefaults.colors(
-                                thumbColor = MaterialTheme.colorScheme.primary,
-                                activeTrackColor = MaterialTheme.colorScheme.primary,
-                                inactiveTrackColor = Color.White.copy(alpha = 0.28f)
-                            ),
-                            modifier = Modifier.weight(1f).padding(horizontal = 8.dp)
+                            modifier = Modifier.weight(1f).padding(horizontal = 10.dp)
                         )
-                        Text(clock(duration), color = Color.White, style = MaterialTheme.typography.labelLarge)
+                        Text(clock(duration), color = Color.White, style = MaterialTheme.typography.labelMedium)
+                        Spacer(Modifier.width(4.dp))
+                        PlainIconButton(
+                            if (fullscreen) Icons.Filled.FullscreenExit else Icons.Filled.Fullscreen,
+                            if (fullscreen) "Exit fullscreen" else "Fullscreen"
+                        ) { onToggleFullscreen(); touch++ }
                     }
-                    Row(
-                        Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        val (rIcon, rName) = when (resizeMode) {
-                            AspectRatioFrameLayout.RESIZE_MODE_ZOOM -> Icons.Filled.Crop to "Crop"
-                            AspectRatioFrameLayout.RESIZE_MODE_FILL -> Icons.Filled.AspectRatio to "Stretch"
-                            else -> Icons.Filled.FitScreen to "Fit"
-                        }
-                        PillButton(rIcon, rName, onClick = {
-                            val next = when (resizeMode) {
-                                AspectRatioFrameLayout.RESIZE_MODE_FIT -> AspectRatioFrameLayout.RESIZE_MODE_ZOOM
-                                AspectRatioFrameLayout.RESIZE_MODE_ZOOM -> AspectRatioFrameLayout.RESIZE_MODE_FILL
-                                else -> AspectRatioFrameLayout.RESIZE_MODE_FIT
-                            }
-                            DevLog.log("PLAYER", "resize mode -> $next")
-                            onResizeMode(next)
-                            touch++
-                        })
-                        PillButton(Icons.Filled.Language, "Language", onClick = { showTracks = true })
-                        PillButton(Icons.Filled.Speed, speedLabel(speed), onClick = { showSpeed = true })
-                        PillButton(Icons.Filled.ScreenRotation, "Rotate", onClick = { onToggleFullscreen(); touch++ })
-                    }
+                    // the row below belongs to the three-dot menu, which is drawn on top of everything
+                    Spacer(Modifier.height(if (compact) 38.dp else 44.dp))
                 }
+
+                val resizeName = when (resizeMode) {
+                    AspectRatioFrameLayout.RESIZE_MODE_ZOOM -> "Crop"
+                    AspectRatioFrameLayout.RESIZE_MODE_FILL -> "Stretch"
+                    else -> "Fit"
+                }
+                val resizeIcon = when (resizeMode) {
+                    AspectRatioFrameLayout.RESIZE_MODE_ZOOM -> Icons.Filled.Crop
+                    AspectRatioFrameLayout.RESIZE_MODE_FILL -> Icons.Filled.AspectRatio
+                    else -> Icons.Filled.FitScreen
+                }
+                MoreMenu(
+                    open = menuOpen,
+                    onToggle = { menuOpen = !menuOpen; touch++ },
+                    resizeIcon = resizeIcon,
+                    resizeName = resizeName,
+                    speedText = speedLabel(speed),
+                    onResize = {
+                        val next = when (resizeMode) {
+                            AspectRatioFrameLayout.RESIZE_MODE_FIT -> AspectRatioFrameLayout.RESIZE_MODE_ZOOM
+                            AspectRatioFrameLayout.RESIZE_MODE_ZOOM -> AspectRatioFrameLayout.RESIZE_MODE_FILL
+                            else -> AspectRatioFrameLayout.RESIZE_MODE_FIT
+                        }
+                        DevLog.log("PLAYER", "resize mode -> $next")
+                        onResizeMode(next)
+                        touch++
+                    },
+                    onLanguage = { showTracks = true },
+                    onSpeed = { showSpeed = true },
+                    onLock = {
+                        menuOpen = false
+                        locked = true; visible = false; lockHint = true
+                        DevLog.log("PLAYER", "controls locked")
+                    },
+                    modifier = Modifier
+                        .align(Alignment.BottomEnd)
+                        .windowInsetsPadding(WindowInsets.displayCutout.only(WindowInsetsSides.End))
+                        .padding(end = 16.dp, bottom = 6.dp)
+                )
             }
         }
 
@@ -426,18 +467,108 @@ private fun PillButton(icon: ImageVector, label: String, onClick: () -> Unit, mo
     }
 }
 
-/** Back / forward 10 s. The arrow turns a little in its own direction when used. */
+/** Plain white icon with a small press squeeze (YouTube's fullscreen button). */
 @Composable
-private fun SeekButton(icon: ImageVector, description: String, nudge: Float, onClick: () -> Unit) {
+private fun PlainIconButton(icon: ImageVector, description: String, onClick: () -> Unit) {
     val source = remember { MutableInteractionSource() }
     val pressed by source.collectIsPressedAsState()
-    val press by animateFloatAsState(if (pressed) 1f else 0f, spring(0.6f, 500f), label = "seekPress")
+    val scale by animateFloatAsState(if (pressed) 0.8f else 1f, spring(0.5f, 600f), label = "plainScale")
+    Box(
+        Modifier
+            .size(40.dp)
+            .graphicsLayer { scaleX = scale; scaleY = scale }
+            .clickable(interactionSource = source, indication = null, onClick = onClick),
+        contentAlignment = Alignment.Center
+    ) {
+        Icon(icon, contentDescription = description, tint = Color.White, modifier = Modifier.size(26.dp))
+    }
+}
+
+/** A thin seek bar: buffered part, played part and a small thumb that grows while dragging. */
+@Composable
+private fun ThinSeekBar(
+    value: Float,
+    max: Float,
+    buffered: Float,
+    onChange: (Float) -> Unit,
+    onFinish: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    var dragging by remember { mutableStateOf(false) }
+    var widthPx by remember { mutableFloatStateOf(1f) }
+    val grow by animateFloatAsState(if (dragging) 1f else 0f, spring(0.6f, 600f), label = "seekGrow")
+    val accent = MaterialTheme.colorScheme.primary
+    Box(
+        modifier
+            .height(30.dp)
+            .onSizeChanged { widthPx = it.width.toFloat().coerceAtLeast(1f) }
+            .pointerInput(max) {
+                detectTapGestures(onTap = { o ->
+                    onChange((o.x / widthPx).coerceIn(0f, 1f) * max)
+                    onFinish()
+                })
+            }
+            .pointerInput(max) {
+                detectHorizontalDragGestures(
+                    onDragStart = { o -> dragging = true; onChange((o.x / widthPx).coerceIn(0f, 1f) * max) },
+                    onHorizontalDrag = { change, _ ->
+                        change.consume()
+                        onChange((change.position.x / widthPx).coerceIn(0f, 1f) * max)
+                    },
+                    onDragEnd = { dragging = false; onFinish() },
+                    onDragCancel = { dragging = false; onFinish() }
+                )
+            }
+    ) {
+        Canvas(Modifier.fillMaxSize()) {
+            val cy = size.height / 2f
+            val trackH = (3f + 2f * grow).dp.toPx()
+            val r = trackH / 2f
+            val w = size.width
+            val played = (value / max).coerceIn(0f, 1f) * w
+            val buf = (buffered / max).coerceIn(0f, 1f) * w
+            fun bar(to: Float, color: Color) {
+                if (to > 0f) drawRoundRect(
+                    color,
+                    topLeft = Offset(0f, cy - r),
+                    size = androidx.compose.ui.geometry.Size(to, trackH),
+                    cornerRadius = androidx.compose.ui.geometry.CornerRadius(r, r)
+                )
+            }
+            bar(w, Color.White.copy(alpha = 0.26f))
+            bar(buf, Color.White.copy(alpha = 0.42f))
+            bar(played, accent)
+            drawCircle(accent, radius = (5f + 4f * grow).dp.toPx(), center = Offset(played.coerceIn(0f, w), cy))
+        }
+    }
+}
+
+/**
+ * Back / forward 10 s, in the white, glyph-only style of Apple's music player: no container, a soft
+ * highlight blooms behind the glyph while pressed and the glyph squeezes, then springs back.
+ */
+@Composable
+private fun SeekButton(icon: ImageVector, description: String, nudge: Float, compact: Boolean, onClick: () -> Unit) {
+    val source = remember { MutableInteractionSource() }
+    val pressed by source.collectIsPressedAsState()
+    val press by animateFloatAsState(if (pressed) 1f else 0f, spring(0.55f, 520f), label = "seekPress")
+    val squeeze by animateFloatAsState(if (pressed) 0.82f else 1f, spring(0.38f, 420f), label = "seekSqueeze")
     val rotation = remember { Animatable(0f) }
     val scope = rememberCoroutineScope()
     Box(
         Modifier
-            .size(60.dp)
-            .pressCircle(press)
+            .size(if (compact) 50.dp else 64.dp)
+            .drawBehind {
+                if (press > 0.01f) {
+                    val rr = size.minDimension / 2f * (0.55f + 0.45f * press)
+                    drawRoundRect(
+                        Color.White.copy(alpha = 0.22f * press),
+                        topLeft = Offset(size.width / 2f - rr, size.height / 2f - rr),
+                        size = androidx.compose.ui.geometry.Size(rr * 2, rr * 2),
+                        cornerRadius = androidx.compose.ui.geometry.CornerRadius(rr * 0.7f, rr * 0.7f)
+                    )
+                }
+            }
             .clickable(interactionSource = source, indication = null) {
                 scope.launch {
                     rotation.animateTo(nudge, tween(90))
@@ -449,37 +580,52 @@ private fun SeekButton(icon: ImageVector, description: String, nudge: Float, onC
     ) {
         Icon(
             icon, contentDescription = description, tint = Color.White,
-            modifier = Modifier.size(38.dp).graphicsLayer { rotationZ = rotation.value }
+            modifier = Modifier.size(if (compact) 32.dp else 40.dp).graphicsLayer {
+                rotationZ = rotation.value
+                scaleX = squeeze
+                scaleY = squeeze
+            }
         )
     }
 }
 
 /**
- * The big centre button. The glyph morphs between play and pause, the container is a rounded
- * square while paused and a circle while playing, and it squeezes while pressed.
+ * The big play / pause glyph in the style of Apple's music player: white, no container, rounded.
+ * Pressing it blooms a soft rounded square behind it while the glyph squeezes and then bounces
+ * back; the triangle and the two bars morph into each other.
  */
 @Composable
-private fun PlayPauseButton(playing: Boolean, loading: Boolean, onClick: () -> Unit) {
+private fun PlayPauseButton(playing: Boolean, loading: Boolean, compact: Boolean, onClick: () -> Unit) {
     val source = remember { MutableInteractionSource() }
     val pressed by source.collectIsPressedAsState()
-    val scale by animateFloatAsState(if (pressed) 0.9f else 1f, spring(0.5f, 500f), label = "ppScale")
-    val round by animateFloatAsState(
-        if (pressed) 0.34f else if (playing) 1f else 0.62f,
-        spring(0.65f, 450f), label = "ppRound"
-    )
-    val size = 76.dp
+    val press by animateFloatAsState(if (pressed) 1f else 0f, spring(0.55f, 520f), label = "ppPress")
+    val squeeze by animateFloatAsState(if (pressed) 0.8f else 1f, spring(0.34f, 380f), label = "ppSqueeze")
     Box(
         Modifier
-            .size(size)
-            .graphicsLayer { scaleX = scale; scaleY = scale }
-            .background(MaterialTheme.colorScheme.primaryContainer, RoundedCornerShape(size / 2 * round))
+            .size(if (compact) 68.dp else 92.dp)
+            .drawBehind {
+                if (press > 0.01f) {
+                    val rr = size.minDimension / 2f * (0.6f + 0.4f * press)
+                    drawRoundRect(
+                        Color.White.copy(alpha = 0.22f * press),
+                        topLeft = Offset(size.width / 2f - rr, size.height / 2f - rr),
+                        size = androidx.compose.ui.geometry.Size(rr * 2, rr * 2),
+                        cornerRadius = androidx.compose.ui.geometry.CornerRadius(rr * 0.62f, rr * 0.62f)
+                    )
+                }
+            }
             .clickable(interactionSource = source, indication = null, onClick = onClick),
         contentAlignment = Alignment.Center
     ) {
-        if (loading) {
-            LoadingIndicator(Modifier.size(46.dp), color = MaterialTheme.colorScheme.onPrimaryContainer)
-        } else {
-            PlayPauseGlyph(playing, MaterialTheme.colorScheme.onPrimaryContainer, 38.dp)
+        Box(
+            Modifier.graphicsLayer { scaleX = squeeze; scaleY = squeeze },
+            contentAlignment = Alignment.Center
+        ) {
+            if (loading) {
+                LoadingIndicator(Modifier.size(if (compact) 36.dp else 48.dp), color = Color.White)
+            } else {
+                PlayPauseGlyph(playing, Color.White, if (compact) 38.dp else 52.dp)
+            }
         }
     }
 }
@@ -487,7 +633,7 @@ private fun PlayPauseButton(playing: Boolean, loading: Boolean, onClick: () -> U
 /** Play and pause share four corner points, so one value morphs the triangle into two bars. */
 @Composable
 private fun PlayPauseGlyph(playing: Boolean, color: Color, size: Dp) {
-    val t by animateFloatAsState(if (playing) 1f else 0f, spring(0.75f, 520f), label = "glyph")
+    val t by animateFloatAsState(if (playing) 1f else 0f, spring(0.62f, 430f), label = "glyph")
     Canvas(Modifier.size(size)) {
         val w = this.size.width
         val h = this.size.height
@@ -495,24 +641,126 @@ private fun PlayPauseGlyph(playing: Boolean, color: Color, size: Dp) {
         fun pt(ax: Float, ay: Float, bx: Float, by: Float) = Offset(mix(ax, bx) * w, mix(ay, by) * h)
 
         val left = Path().apply {
-            val p1 = pt(0.24f, 0.14f, 0.20f, 0.14f)
-            val p2 = pt(0.54f, 0.32f, 0.42f, 0.14f)
-            val p3 = pt(0.54f, 0.68f, 0.42f, 0.86f)
-            val p4 = pt(0.24f, 0.86f, 0.20f, 0.86f)
+            val p1 = pt(0.26f, 0.16f, 0.22f, 0.14f)
+            val p2 = pt(0.54f, 0.33f, 0.43f, 0.14f)
+            val p3 = pt(0.54f, 0.67f, 0.43f, 0.86f)
+            val p4 = pt(0.26f, 0.84f, 0.22f, 0.86f)
             moveTo(p1.x, p1.y); lineTo(p2.x, p2.y); lineTo(p3.x, p3.y); lineTo(p4.x, p4.y); close()
         }
         val right = Path().apply {
-            val p1 = pt(0.54f, 0.32f, 0.58f, 0.14f)
-            val p2 = pt(0.84f, 0.50f, 0.80f, 0.14f)
-            val p3 = pt(0.84f, 0.50f, 0.80f, 0.86f)
-            val p4 = pt(0.54f, 0.68f, 0.58f, 0.86f)
+            val p1 = pt(0.54f, 0.33f, 0.57f, 0.14f)
+            val p2 = pt(0.82f, 0.50f, 0.78f, 0.14f)
+            val p3 = pt(0.82f, 0.50f, 0.78f, 0.86f)
+            val p4 = pt(0.54f, 0.67f, 0.57f, 0.86f)
             moveTo(p1.x, p1.y); lineTo(p2.x, p2.y); lineTo(p3.x, p3.y); lineTo(p4.x, p4.y); close()
         }
-        val round = Stroke(width = w * 0.09f, cap = StrokeCap.Round, join = StrokeJoin.Round)
+        // a thick round stroke on top of the fill rounds every corner, like Apple's glyphs
+        val round = Stroke(width = w * 0.15f, cap = StrokeCap.Round, join = StrokeJoin.Round)
         drawPath(left, color, style = Fill)
         drawPath(left, color, style = round)
         drawPath(right, color, style = Fill)
         drawPath(right, color, style = round)
+    }
+}
+
+// ----------------------------------------------------------------------------- three-dot menu
+
+/**
+ * The three-dot button that grows into the settings panel and shrinks back into the button, the
+ * way the liquid navigation bar morphs: one container that changes size, corner and colour from
+ * a single spring value. The dots turn into a cross while it opens, and back when it closes.
+ */
+@Composable
+private fun MoreMenu(
+    open: Boolean,
+    onToggle: () -> Unit,
+    resizeIcon: ImageVector,
+    resizeName: String,
+    speedText: String,
+    onResize: () -> Unit,
+    onLanguage: () -> Unit,
+    onSpeed: () -> Unit,
+    onLock: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val e by animateFloatAsState(if (open) 1f else 0f, spring(dampingRatio = 0.8f, stiffness = 380f), label = "menuMorph")
+    val panelW = 318.dp
+    val panelH = 128.dp
+    val btn = 44.dp
+    val width = (btn + (panelW - btn) * e).coerceAtLeast(btn)
+    val height = (btn + (panelH - btn) * e).coerceAtLeast(btn)
+    val corner = (22.dp + 8.dp * e)
+    val fill = lerp(OverlayTint, Color(0xF0202026), e.coerceIn(0f, 1f))
+
+    Box(
+        modifier
+            .size(width, height)
+            .clip(RoundedCornerShape(corner))
+            .background(fill)
+    ) {
+        if (e > 0.04f) {
+            Column(
+                Modifier
+                    .align(Alignment.TopStart)
+                    .requiredSize(panelW, panelH)
+                    .graphicsLayer { alpha = ((e - 0.45f) / 0.55f).coerceIn(0f, 1f) }
+                    .padding(start = 12.dp, end = 12.dp, top = 10.dp)
+            ) {
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    MenuTile(resizeIcon, resizeName, "Screen", onResize)
+                    MenuTile(Icons.Filled.Language, "Language", "Audio · Subs", onLanguage)
+                    MenuTile(Icons.Filled.Speed, speedText, "Speed", onSpeed)
+                    MenuTile(Icons.Filled.LockOpen, "Lock", "Controls", onLock)
+                }
+            }
+        }
+        // the dots and the cross are the same button: they swap by turning
+        Box(
+            Modifier
+                .align(Alignment.BottomEnd)
+                .size(btn)
+                .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null, onClick = onToggle),
+            contentAlignment = Alignment.Center
+        ) {
+            Icon(
+                Icons.Filled.MoreVert, contentDescription = "More",
+                tint = Color.White,
+                modifier = Modifier.size(24.dp).graphicsLayer {
+                    alpha = (1f - e * 1.6f).coerceIn(0f, 1f)
+                    rotationZ = 90f * e
+                }
+            )
+            Icon(
+                Icons.Filled.Close, contentDescription = "Close",
+                tint = Color.White,
+                modifier = Modifier.size(24.dp).graphicsLayer {
+                    alpha = ((e - 0.35f) * 1.6f).coerceIn(0f, 1f)
+                    rotationZ = -90f * (1f - e)
+                }
+            )
+        }
+    }
+}
+
+@Composable
+private fun MenuTile(icon: ImageVector, title: String, caption: String, onClick: () -> Unit) {
+    val source = remember { MutableInteractionSource() }
+    val pressed by source.collectIsPressedAsState()
+    val scale by animateFloatAsState(if (pressed) 0.92f else 1f, spring(0.5f, 600f), label = "tileScale")
+    Column(
+        Modifier
+            .width(70.dp)
+            .graphicsLayer { scaleX = scale; scaleY = scale }
+            .clip(RoundedCornerShape(if (pressed) 24.dp else 18.dp))
+            .background(Color.White.copy(alpha = if (pressed) 0.2f else 0.1f))
+            .clickable(interactionSource = source, indication = null, onClick = onClick)
+            .padding(vertical = 8.dp),
+        horizontalAlignment = Alignment.CenterHorizontally
+    ) {
+        Icon(icon, contentDescription = null, tint = Color.White, modifier = Modifier.size(24.dp))
+        Spacer(Modifier.height(4.dp))
+        Text(title, color = Color.White, style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.SemiBold, maxLines = 1)
+        Text(caption, color = Color.White.copy(alpha = 0.6f), style = MaterialTheme.typography.labelSmall, maxLines = 1)
     }
 }
 
