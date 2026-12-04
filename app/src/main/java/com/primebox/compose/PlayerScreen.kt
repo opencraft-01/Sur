@@ -272,12 +272,27 @@ fun PlayerScreen(
                 // keep the CPU / Wi-Fi awake while a video plays (the screen is kept on separately)
                 setWakeMode(if (isLocalFile) androidx.media3.common.C.WAKE_MODE_LOCAL else androidx.media3.common.C.WAKE_MODE_NETWORK)
                 setMediaItem(builder.build())
+                val resumeFrom = com.primebox.data.Store.position(url)
+                if (resumeFrom > 5000L) {
+                    seekTo(resumeFrom)
+                    DevLog.log("PLAYER", "resuming at ${resumeFrom / 1000}s")
+                }
                 prepare()
                 playWhenReady = true
             }
     }
 
     DisposableEffect(player) {
+        val positionSaver = dragScope.launch {
+            while (true) {
+                kotlinx.coroutines.delay(5000)
+                runCatching {
+                    if (player.isPlaying && player.currentPosition > 5000L) {
+                        com.primebox.data.Store.savePosition(url, player.currentPosition)
+                    }
+                }
+            }
+        }
         val listener = object : Player.Listener {
             override fun onPlayerError(e: PlaybackException) {
                 DevLog.logError("PLAYER", "ERROR ${e.errorCodeName} (${e.errorCode})", e)
@@ -362,6 +377,18 @@ fun PlayerScreen(
         player.addAnalyticsListener(analytics)
         onDispose {
             DevLog.log("PLAYER", "release player")
+            // remember where the user stopped so the next open resumes there
+            runCatching {
+                val pos = player.currentPosition
+                val dur = player.duration
+                if (pos > 5000L && dur > 0 && pos < dur - 15000L) {
+                    com.primebox.data.Store.savePosition(url, pos)
+                    DevLog.log("PLAYER", "saved position ${pos / 1000}s")
+                } else if (dur > 0) {
+                    com.primebox.data.Store.clearPosition(url)
+                }
+            }
+            positionSaver.cancel()
             player.removeListener(listener)
             player.removeAnalyticsListener(analytics)
             player.release()

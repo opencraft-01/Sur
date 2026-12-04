@@ -165,6 +165,17 @@ object Store {
         val time: Long
     )
 
+    /** Playback position in milliseconds for a title, keyed by its url or file path. */
+    fun position(key: String): Long = sp.getLong("pos_" + key.hashCode(), 0L)
+
+    fun savePosition(key: String, ms: Long) {
+        sp.edit().putLong("pos_" + key.hashCode(), ms.coerceAtLeast(0L)).apply()
+    }
+
+    fun clearPosition(key: String) {
+        sp.edit().remove("pos_" + key.hashCode()).apply()
+    }
+
     fun history(): List<HistoryEntry> {
         val raw = sp.getString("history", null) ?: return emptyList()
         return runCatching {
