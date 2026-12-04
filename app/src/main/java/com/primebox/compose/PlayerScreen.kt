@@ -1,6 +1,18 @@
 package com.primebox.compose
 
 import androidx.compose.foundation.border
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.spring
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.gestures.detectVerticalDragGestures
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.boundsInWindow
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.platform.LocalDensity
+import kotlinx.coroutines.launch
 import android.app.Activity
 import android.content.Context
 import android.content.ContextWrapper
@@ -177,8 +189,22 @@ fun PlayerScreen(
     val context = LocalContext.current
     val activity = remember(context) { context.findActivity() }
     val lifecycleOwner = LocalLifecycleOwner.current
+    // fullscreen = landscape; portraitFull = the video fills the portrait screen (for tall videos)
     var fullscreen by rememberSaveable { mutableStateOf(false) }
+    var portraitFull by rememberSaveable { mutableStateOf(false) }
+    var videoPortrait by rememberSaveable { mutableStateOf(false) }
+    // the screen follows the video once, when its size is first known (the user can still rotate)
+    var orientationApplied by rememberSaveable(url) { mutableStateOf(false) }
+    // where the video sits on screen, so the system can animate it into the picture-in-picture popup
+    val videoRect = remember { arrayOfNulls<android.graphics.Rect>(1) }
+    // drag-down-to-close: the whole page follows the finger, then either settles back or leaves
+    val dragScope = rememberCoroutineScope()
+    val dragY = remember { Animatable(0f) }
+    val density = LocalDensity.current
+    // Crop / Fit / Stretch, like the reference player
+    var resizeMode by rememberSaveable { mutableIntStateOf(androidx.media3.ui.AspectRatioFrameLayout.RESIZE_MODE_FIT) }
     var error by remember(url) { mutableStateOf<String?>(null) }
+    var seekHint by remember(url) { mutableStateOf<String?>(null) }
     var retryTick by remember(url) { mutableIntStateOf(0) }
     // automatic retries (the first one switches to software decoders)
     var autoRetries by remember(url) { mutableIntStateOf(0) }
@@ -243,6 +269,8 @@ fun PlayerScreen(
                 }
                 if (mime != null) builder.setMimeType(mime)
                 DevLog.log("PLAYER", "media item mime=${mime ?: "auto"}")
+                // keep the CPU / Wi-Fi awake while a video plays (the screen is kept on separately)
+                setWakeMode(if (isLocalFile) androidx.media3.common.C.WAKE_MODE_LOCAL else androidx.media3.common.C.WAKE_MODE_NETWORK)
                 setMediaItem(builder.build())
                 prepare()
                 playWhenReady = true
@@ -279,6 +307,16 @@ fun PlayerScreen(
 
             override fun onVideoSizeChanged(size: androidx.media3.common.VideoSize) {
                 DevLog.log("PLAYER", "video size ${size.width}x${size.height}")
+                if (size.width > 0 && size.height > 0) {
+                    val tall = size.width * size.pixelWidthHeightRatio < size.height
+                    videoPortrait = tall
+                    if (!orientationApplied) {
+                        orientationApplied = true
+                        // a wide video turns the phone to landscape, a tall one fills the portrait screen
+                        if (tall) { portraitFull = true; fullscreen = false } else { fullscreen = true; portraitFull = false }
+                        DevLog.log("PLAYER", "auto screen: ${if (tall) "portrait fullscreen" else "landscape fullscreen"}")
+                    }
+                }
             }
         }
         val analytics = object : AnalyticsListener {
@@ -330,6 +368,15 @@ fun PlayerScreen(
         }
     }
 
+    // the screen must never dim or turn off in the middle of a movie
+    DisposableEffect(activity) {
+        activity?.window?.addFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        DevLog.log("PLAYER", "screen kept on while playing")
+        onDispose {
+            activity?.window?.clearFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        }
+    }
+
     // stop playing when the app goes to the background
     DisposableEffect(lifecycleOwner, player) {
         val observer = LifecycleEventObserver { _, event ->
@@ -340,7 +387,7 @@ fun PlayerScreen(
     }
 
     // orientation + system bars follow the fullscreen flag
-    DisposableEffect(fullscreen) {
+    DisposableEffect(fullscreen, portraitFull) {
         activity?.requestedOrientation = if (fullscreen) {
             ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
         } else {
@@ -348,7 +395,7 @@ fun PlayerScreen(
         }
         activity?.window?.let { window ->
             val controller = WindowCompat.getInsetsController(window, window.decorView)
-            if (fullscreen) {
+            if (fullscreen || portraitFull) {
                 controller.hide(WindowInsetsCompat.Type.systemBars())
                 controller.systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
             } else {
@@ -377,6 +424,7 @@ fun PlayerScreen(
                 activity.setPictureInPictureParams(
                     android.app.PictureInPictureParams.Builder()
                         .setAspectRatio(android.util.Rational(16, 9))
+                        .apply { videoRect[0]?.let { setSourceRectHint(it) } }
                         .build()
                 )
             }
@@ -390,6 +438,7 @@ fun PlayerScreen(
                         activity.setPictureInPictureParams(
                             android.app.PictureInPictureParams.Builder()
                                 .setAspectRatio(android.util.Rational(16, 9))
+                        .apply { videoRect[0]?.let { setSourceRectHint(it) } }
                                 .setAutoEnterEnabled(reallyPlaying)
                                 .build()
                         )
@@ -402,6 +451,7 @@ fun PlayerScreen(
                         activity.setPictureInPictureParams(
                             android.app.PictureInPictureParams.Builder()
                                 .setAspectRatio(android.util.Rational(16, 9))
+                        .apply { videoRect[0]?.let { setSourceRectHint(it) } }
                                 .setAutoEnterEnabled(false)
                                 .build()
                         )
@@ -414,6 +464,11 @@ fun PlayerScreen(
 
     // system back exits fullscreen first
     BackHandler {
+        if (fullscreen) {
+            fullscreen = false
+            portraitFull = videoPortrait
+            return@BackHandler
+        }
         val activity = context as? android.app.Activity
         val playing = runCatching {
             // only a video that is actually running may shrink into the mini player;
@@ -429,6 +484,7 @@ fun PlayerScreen(
                 activity!!.enterPictureInPictureMode(
                     android.app.PictureInPictureParams.Builder()
                         .setAspectRatio(android.util.Rational(16, 9))
+                        .apply { videoRect[0]?.let { setSourceRectHint(it) } }
                         .build()
                 )
             }
@@ -439,6 +495,7 @@ fun PlayerScreen(
                     activity.setPictureInPictureParams(
                         android.app.PictureInPictureParams.Builder()
                             .setAspectRatio(android.util.Rational(16, 9))
+                            .apply { videoRect[0]?.let { setSourceRectHint(it) } }
                             .setAutoEnterEnabled(false)
                             .build()
                     )
@@ -448,17 +505,86 @@ fun PlayerScreen(
         }
     }
 
+    val closePx = with(density) { 120.dp.toPx() }
     Column(
         Modifier
             .fillMaxSize()
+            .graphicsLayer {
+                val d = dragY.value
+                val f = (d / 900f).coerceIn(0f, 1f)
+                translationY = d
+                val sc = 1f - 0.1f * f
+                scaleX = sc
+                scaleY = sc
+                alpha = 1f - 0.45f * f
+                if (d > 1f) {
+                    shape = androidx.compose.foundation.shape.RoundedCornerShape(28.dp * f.coerceAtLeast(0.15f) * 4f)
+                    clip = true
+                }
+            }
             .background(Color.Black)
-            .then(if (fullscreen) Modifier else Modifier.statusBarsPadding())
+            .pointerInput(fullscreen) {
+                if (!fullscreen && !portraitFull) {
+                    detectVerticalDragGestures(
+                        onVerticalDrag = { change, delta ->
+                            change.consume()
+                            dragScope.launch { dragY.snapTo((dragY.value + delta).coerceAtLeast(0f)) }
+                        },
+                        onDragEnd = {
+                            dragScope.launch {
+                                if (dragY.value > closePx) {
+                                    DevLog.log("PLAYER", "closed by drag down")
+                                    onBack()
+                                } else {
+                                    dragY.animateTo(0f, spring(dampingRatio = 0.75f, stiffness = 420f))
+                                }
+                            }
+                        },
+                        onDragCancel = { dragScope.launch { dragY.animateTo(0f, spring(dampingRatio = 0.75f, stiffness = 420f)) } }
+                    )
+                }
+            }
+            .then(if (fullscreen || portraitFull) Modifier else Modifier.statusBarsPadding())
     ) {
-        Box(if (fullscreen) Modifier.fillMaxSize() else Modifier.fillMaxWidth().aspectRatio(16f / 9f)) {
+        Box(
+            (if (fullscreen || portraitFull) Modifier.fillMaxSize() else Modifier.fillMaxWidth().aspectRatio(16f / 9f))
+                .onGloballyPositioned { c ->
+                    val b = c.boundsInWindow()
+                    if (b.width > 0f && b.height > 0f) {
+                        videoRect[0] = android.graphics.Rect(b.left.toInt(), b.top.toInt(), b.right.toInt(), b.bottom.toInt())
+                    }
+                }
+        ) {
+            Box(
+                Modifier.fillMaxSize().pointerInput(url) {
+                    detectTapGestures(
+                        onDoubleTap = { offset ->
+                            runCatching {
+                                val half = size.width / 2f
+                                val back = offset.x < half
+                                val delta = if (back) -10_000L else 10_000L
+                                val target = (player.currentPosition + delta)
+                                    .coerceAtLeast(0L)
+                                    .coerceAtMost(if (player.duration > 0) player.duration else Long.MAX_VALUE)
+                                player.seekTo(target)
+                                seekHint = (if (back) "−10s" else "+10s")
+                                DevLog.log("PLAYER", "double tap seek to ${target / 1000}s")
+                                dragScope.launch {
+                                    kotlinx.coroutines.delay(700)
+                                    seekHint = null
+                                }
+                            }
+                        }
+                    )
+                }
+            )
             AndroidView(
                 factory = { ctx ->
                     PlayerView(ctx).apply {
-                        setShowBuffering(PlayerView.SHOW_BUFFERING_WHEN_PLAYING)
+                        // the controls are our own Material 3 ones (PlayerControls)
+                        useController = false
+                        keepScreenOn = true
+                        setShowBuffering(PlayerView.SHOW_BUFFERING_NEVER)
                         setBackgroundColor(android.graphics.Color.BLACK)
                         layoutParams = ViewGroup.LayoutParams(
                             ViewGroup.LayoutParams.MATCH_PARENT,
@@ -466,41 +592,50 @@ fun PlayerScreen(
                         )
                     }
                 },
-                update = { it.player = player },
+                update = {
+                    it.player = player
+                    it.resizeMode = resizeMode
+                },
                 modifier = Modifier.fillMaxSize()
             )
 
-            // always-visible chrome: back + title + fullscreen toggle
-            Row(
-                modifier = Modifier
-                    .align(Alignment.TopStart)
-                    .fillMaxWidth()
-                    .background(Brush.verticalGradient(listOf(Color.Black.copy(alpha = 0.55f), Color.Transparent)))
-                    .padding(horizontal = 4.dp, vertical = 4.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                val chip = IconButtonDefaults.iconButtonColors(contentColor = Color.White)
-                val glassChip = if (LocalGlassMode.current != GlassMode.Off) {
-                    Modifier
-                        .background(Color.White.copy(alpha = 0.14f), androidx.compose.foundation.shape.CircleShape)
-                        .border(1.dp, Color.White.copy(alpha = 0.32f), androidx.compose.foundation.shape.CircleShape)
-                } else Modifier
-                IconButton(onClick = { if (fullscreen) fullscreen = false else onBack() }, colors = chip, modifier = glassChip) {
-                    Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
-                }
-                Text(
-                    title,
-                    color = Color.White,
-                    style = MaterialTheme.typography.titleSmall,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.weight(1f)
+            if (error == null) {
+                PlayerControls(
+                    player = player,
+                    title = title,
+                    fullscreen = fullscreen,
+                    resizeMode = resizeMode,
+                    onResizeMode = { resizeMode = it },
+                    onBack = {
+                        if (fullscreen) { fullscreen = false; portraitFull = videoPortrait } else onBack()
+                    },
+                    onToggleFullscreen = {
+                        if (fullscreen) {
+                            // leaving landscape: a tall video goes back to filling the portrait screen
+                            fullscreen = false
+                            portraitFull = videoPortrait
+                        } else {
+                            portraitFull = false
+                            fullscreen = true
+                        }
+                    }
                 )
-                IconButton(onClick = { fullscreen = !fullscreen }, colors = chip, modifier = glassChip) {
-                    Icon(
-                        if (fullscreen) Icons.Filled.FullscreenExit else Icons.Filled.Fullscreen,
-                        contentDescription = if (fullscreen) "Exit fullscreen" else "Fullscreen"
-                    )
+            }
+
+            // brief +10s / −10s badge after a double tap
+            seekHint?.let { hint ->
+                Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                    Surface(
+                        color = Color.Black.copy(alpha = 0.55f),
+                        shape = androidx.compose.foundation.shape.RoundedCornerShape(24.dp)
+                    ) {
+                        Text(
+                            hint,
+                            color = Color.White,
+                            style = MaterialTheme.typography.titleLarge,
+                            modifier = Modifier.padding(horizontal = 22.dp, vertical = 12.dp)
+                        )
+                    }
                 }
             }
 

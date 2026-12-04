@@ -237,50 +237,26 @@ fun LibraryScreen(
     }
     }
 
-    // long press on a download: play, delete, send
-    menuFor?.let { item ->
-        AlertDialog(
-            containerColor = glassSheetColor(MaterialTheme.colorScheme.surfaceContainerHigh),
-            onDismissRequest = { menuFor = null },
-            title = { GlassWindowBlur(); Text(item.title, maxLines = 2, overflow = TextOverflow.Ellipsis) },
-            text = {
-                Column {
-                    ListItem(
-                        headlineContent = { Text("Play") },
-                        leadingContent = { Icon(Icons.Filled.PlayArrow, contentDescription = null) },
-                        colors = ListItemDefaults.colors(containerColor = Color.Transparent),
-                        modifier = Modifier.clickable {
-                            menuFor = null
-                            val path = item.filePath
-                            if (item.state == Downloader.State.DONE && path != null && File(path).exists()) {
-                                onPlayLocal(File(path), item.title)
-                            } else if (item.state == Downloader.State.FAILED) {
-                                Downloader.start(context, item)
-                            }
-                        }
-                    )
-                    ListItem(
-                        headlineContent = { Text("Delete") },
-                        leadingContent = { Icon(Icons.Filled.Delete, contentDescription = null) },
-                        colors = ListItemDefaults.colors(containerColor = Color.Transparent),
-                        modifier = Modifier.clickable {
-                            menuFor = null
-                            pendingDelete = item
-                        }
-                    )
-                    ListItem(
-                        headlineContent = { Text("Send") },
-                        supportingContent = { Text("Coming soon") },
-                        leadingContent = { Icon(Icons.Filled.Share, contentDescription = null) },
-                        colors = ListItemDefaults.colors(containerColor = Color.Transparent),
-                        modifier = Modifier.clickable {
-                            menuFor = null
-                            Toast.makeText(context, "Send is coming soon", Toast.LENGTH_SHORT).show()
-                        }
-                    )
+    // long press on a download: play, save to gallery, share, delete
+    menuFor?.let { opened ->
+        // the popup shows the live state of the download, not the snapshot taken at the long press
+        val item = downloads.firstOrNull { it.id == opened.id } ?: opened
+        DownloadActionsDialog(
+            item = item,
+            onDismiss = { menuFor = null },
+            onPlay = {
+                menuFor = null
+                val path = item.filePath
+                if (item.state == Downloader.State.DONE && path != null && File(path).exists()) {
+                    onPlayLocal(File(path), item.title)
+                } else if (item.state == Downloader.State.FAILED) {
+                    Downloader.start(context, item)
                 }
             },
-            confirmButton = { TextButton(onClick = { menuFor = null }) { Text("Close") } }
+            onDelete = {
+                menuFor = null
+                pendingDelete = item
+            }
         )
     }
 

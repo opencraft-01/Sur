@@ -62,7 +62,9 @@ class PrimeApp : Application(), ImageLoaderFactory {
                 if (installed > 0) runCatching { ExtensionManager.loadAll(this) }
             }
             // like CloudStream: refresh every installed extension as soon as the app opens
-            val updated = runCatching {
+            val saving = com.primebox.data.Net.shouldSaveData(this@PrimeApp)
+            if (saving) com.primebox.data.DevLog.log("DATA", "data saver: extension updates skipped on mobile data")
+            val updated = if (saving) null else runCatching {
                 kotlinx.coroutines.runBlocking { ExtensionManager.updateAll(this@PrimeApp) }
             }.getOrNull()
             if (updated != null) {
@@ -78,13 +80,34 @@ class PrimeApp : Application(), ImageLoaderFactory {
             .readTimeout(18, TimeUnit.SECONDS)
             .retryOnConnectionFailure(true)
             .addInterceptor { chain ->
-                chain.proceed(chain.request().newBuilder().header("User-Agent", IMAGE_UA).build())
+                var request = chain.request().newBuilder().header("User-Agent", IMAGE_UA).build()
+                // data saver on mobile data: ask TMDB for a small poster instead of the original
+                if (request.url.host == "image.tmdb.org" && com.primebox.data.Net.shouldSaveData(this@PrimeApp)) {
+                    val small = request.url.encodedPath.replace(Regex("/(original|w1280|w780|w500)/"), "/w342/")
+                    if (small != request.url.encodedPath) {
+                        request = request.newBuilder().url(request.url.newBuilder().encodedPath(small).build()).build()
+                    }
+                }
+                chain.proceed(request)
             }
             .build()
 
         return ImageLoader.Builder(this)
             .okHttpClient(client)
             .crossfade(true)
+            // data saver on mobile data: decode posters at half size (smaller memory, lighter redraws)
+            .components {
+                add(coil.intercept.Interceptor { chain ->
+                    val size = chain.size
+                    val w = size.width
+                    val h = size.height
+                    if (w is coil.size.Dimension.Pixels && h is coil.size.Dimension.Pixels && com.primebox.data.Net.shouldSaveData(this@PrimeApp)) {
+                        chain.withSize(coil.size.Size(maxOf(1, w.px / 2), maxOf(1, h.px / 2))).proceed(chain.request)
+                    } else {
+                        chain.proceed(chain.request)
+                    }
+                })
+            }
             // posters rarely send useful cache headers; cache them regardless
             .respectCacheHeaders(false)
             .memoryCache { MemoryCache.Builder(this).maxSizePercent(0.20).build() }

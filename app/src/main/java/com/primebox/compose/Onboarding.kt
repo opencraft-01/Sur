@@ -101,14 +101,23 @@ fun OnboardingHost(content: @Composable () -> Unit) {
     var phase by rememberSaveable { mutableIntStateOf(PHASE_NAME) }
     var name by rememberSaveable { mutableStateOf(Store.userName) }
     val reduce = LocalReduceMotion.current
-    val rise = remember { Animatable(1f) }
+    // 0 = onboarding visible, 1 = app fully shown (an iOS-like unlock: the old page lifts away
+    // and fades while the app eases in from slightly smaller; one smooth curve, no overshoot)
+    val unlock = remember { Animatable(0f) }
     var stageGone by rememberSaveable { mutableStateOf(false) }
 
     LaunchedEffect(phase) {
         if (phase == PHASE_HOME) {
-            if (reduce) rise.snapTo(0f)
-            // bouncy: low damping ratio overshoots a little and settles
-            else rise.animateTo(0f, spring(dampingRatio = 0.58f, stiffness = 95f))
+            // let the dialog finish closing and the first frames of the app settle
+            kotlinx.coroutines.delay(90)
+            if (reduce) unlock.snapTo(1f)
+            else unlock.animateTo(
+                1f,
+                androidx.compose.animation.core.tween(
+                    620,
+                    easing = androidx.compose.animation.core.CubicBezierEasing(0.22f, 1f, 0.36f, 1f)
+                )
+            )
             stageGone = true
         }
     }
@@ -116,31 +125,48 @@ fun OnboardingHost(content: @Composable () -> Unit) {
     BoxWithConstraints(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.surface)) {
         val heightPx = with(LocalDensity.current) { maxHeight.toPx() }
 
-        if (!stageGone) {
-            OnboardingStage(
-                phase = phase,
-                name = name,
-                onNameChange = { name = it.take(24) },
-                onContinue = {
-                    Store.userName = name
-                    phase = PHASE_WELCOME
-                },
-                onWelcomeDone = { phase = PHASE_ADULT }
-            )
-        }
-
-        // the app is composed as soon as the welcome starts, so it is loaded by the time it rises
+        // the app is composed as soon as the welcome starts, so it is already loaded when it appears;
+        // until the unlock starts it waits off-screen so it cannot catch touches
         if (phase >= PHASE_WELCOME) {
             Box(
                 Modifier
                     .fillMaxSize()
                     .graphicsLayer {
-                        translationY = rise.value * heightPx
-                        shape = RoundedCornerShape(topStart = 36.dp, topEnd = 36.dp)
-                        clip = rise.value > 0.001f
+                        val p = unlock.value
+                        translationY = if (phase == PHASE_HOME) 0f else heightPx
+                        alpha = ((p - 0.12f) / 0.7f).coerceIn(0f, 1f)
+                        val sc = 0.93f + 0.07f * p
+                        scaleX = sc
+                        scaleY = sc
                     }
                     .background(MaterialTheme.colorScheme.surface)
             ) { content() }
+        }
+
+        if (!stageGone) {
+            Box(
+                Modifier
+                    .fillMaxSize()
+                    .graphicsLayer {
+                        val p = unlock.value
+                        alpha = (1f - p * 1.7f).coerceIn(0f, 1f)
+                        val sc = 1f + 0.05f * p
+                        scaleX = sc
+                        scaleY = sc
+                        translationY = -p * 0.06f * heightPx
+                    }
+            ) {
+                OnboardingStage(
+                    phase = phase,
+                    name = name,
+                    onNameChange = { name = it.take(24) },
+                    onContinue = {
+                        Store.userName = name
+                        phase = PHASE_WELCOME
+                    },
+                    onWelcomeDone = { phase = PHASE_ADULT }
+                )
+            }
         }
     }
 

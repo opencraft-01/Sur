@@ -205,6 +205,10 @@ fun PrimeBoxRoot(
             updateInfo = it
             return@LaunchedEffect
         }
+        if (com.primebox.data.Net.shouldSaveData(context)) {
+            com.primebox.data.DevLog.log("DATA", "data saver: update check skipped on mobile data")
+            return@LaunchedEffect
+        }
         kotlinx.coroutines.delay(1200)
         val info = Updater.check() ?: return@LaunchedEffect
         if (info.versionCode <= Updater.currentCode()) return@LaunchedEffect
@@ -241,6 +245,25 @@ fun PrimeBoxRoot(
                         // soft scale so open and close feel like one continuous motion
                         val settle = androidx.compose.animation.core.CubicBezierEasing(0.05f, 0.7f, 0.1f, 1f)
                         when {
+                            // the player rises from the bottom like an expanding card while the page behind
+                            // recedes; leaving it slides back down over the page that returns
+                            targetState is Route.Player -> run {
+                                val rise = androidx.compose.animation.core.CubicBezierEasing(0.2f, 0.9f, 0.2f, 1f)
+                                (slideInVertically(tween(460, easing = rise)) { (it * 0.55f).toInt() } +
+                                    fadeIn(tween(240)) +
+                                    androidx.compose.animation.scaleIn(tween(460, easing = rise), initialScale = 0.9f)) togetherWith
+                                    (fadeOut(tween(300)) +
+                                        androidx.compose.animation.scaleOut(tween(400, easing = rise), targetScale = 0.94f))
+                            }.apply { targetContentZIndex = 1f }
+
+                            initialState is Route.Player -> run {
+                                (fadeIn(tween(320)) +
+                                    androidx.compose.animation.scaleIn(tween(380, easing = androidx.compose.animation.core.FastOutSlowInEasing), initialScale = 0.94f)) togetherWith
+                                    (slideOutVertically(tween(340, easing = androidx.compose.animation.core.FastOutLinearInEasing)) { it } +
+                                        fadeOut(tween(300, delayMillis = 60)) +
+                                        androidx.compose.animation.scaleOut(tween(340), targetScale = 0.92f))
+                            }.apply { targetContentZIndex = -1f }
+
                             targetState is Route.Detail ->
                                 (fadeIn(tween(340, easing = settle)) +
                                     androidx.compose.animation.scaleIn(tween(420, easing = settle), initialScale = 0.94f)) togetherWith

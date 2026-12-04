@@ -175,6 +175,10 @@ private fun SettingsScreenContent(
     val glassState = rememberGlassState()
     val revision by ExtensionManager.revision.collectAsStateWithLifecycle()
 
+    // 0 = main list, 1 = Appearance page, 2 = Data & storage page
+    var page by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(0) }
+    androidx.activity.compose.BackHandler(enabled = page != 0) { page = 0 }
+
     var checking by remember { mutableStateOf(false) }
     var dataSaver by remember { mutableStateOf(Store.dataSaver) }
     var providerMode by remember { mutableStateOf(Store.providerMode) }
@@ -188,15 +192,23 @@ private fun SettingsScreenContent(
         scope.launch { snackbar.showSnackbar(message) }
     }
 
+    val pageScroll = rememberScrollState()
+    androidx.compose.runtime.LaunchedEffect(page) { pageScroll.scrollTo(0) }
+
     Scaffold(
         contentWindowInsets = WindowInsets(0, 0, 0, 0),
         modifier = Modifier.nestedScroll(scrollBehavior.nestedScrollConnection),
         topBar = {
             Box(Modifier.glassBar(glassState)) {
                 LargeTopAppBar(
-                    title = { Text("Settings", fontWeight = FontWeight.Bold) },
+                    title = {
+                        Text(
+                            when (page) { 1 -> "Appearance"; 2 -> "Data & storage"; else -> "Settings" },
+                            fontWeight = FontWeight.Bold
+                        )
+                    },
                     navigationIcon = {
-                        IconButton(onClick = onBack) {
+                        IconButton(onClick = { if (page != 0) page = 0 else onBack() }) {
                             Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
                         }
                     },
@@ -211,7 +223,7 @@ private fun SettingsScreenContent(
             Modifier
                 .fillMaxSize()
                 .glassSource(glassState)
-                .verticalScroll(rememberScrollState())
+                .verticalScroll(pageScroll)
                 .padding(
                     top = inner.calculateTopPadding() + 4.dp,
                     bottom = inner.calculateBottomPadding() + 24.dp + LocalBarInset.current,
@@ -221,7 +233,7 @@ private fun SettingsScreenContent(
             verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {
             // a normal user never sees how many extensions are installed
-            HeroCard(
+            if (page == 0) HeroCard(
                 if (Store.isAdmin) extensionCount else 0,
                 if (Store.isAdmin) providers.size else 0,
                 themeMode,
@@ -229,7 +241,7 @@ private fun SettingsScreenContent(
                 showSources = Store.isAdmin
             )
 
-            Row(Modifier.fillMaxWidth().riseIn(1), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            if (page == 0) Row(Modifier.fillMaxWidth().riseIn(1), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 QuickTile(
                     label = "Theme",
                     value = when (themeMode) { 1 -> "Light"; 2 -> "Dark"; else -> "System" },
@@ -266,7 +278,11 @@ private fun SettingsScreenContent(
             }
 
             // --------------------------------------------------------------- Appearance
-            Category("Appearance", Icons.Filled.Palette, BadgeShape.Clover4, Tone.Tertiary, 2) {
+            if (page == 0) CategoryLink(
+                "Appearance", "Theme, colours, navigation bar and glass", Icons.Filled.Palette,
+                BadgeShape.Clover4, Tone.Tertiary, 2
+            ) { page = 1 }
+            if (page == 1) Category("Appearance", Icons.Filled.Palette, BadgeShape.Clover4, Tone.Tertiary, 2) {
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
                     row {
                         SwitchRow(
@@ -315,7 +331,11 @@ private fun SettingsScreenContent(
             }
 
             // ------------------------------------------------------------ Data & storage
-            Category("Data & storage", Icons.Filled.Storage, BadgeShape.Cookie6, Tone.Secondary, 3) {
+            if (page == 0) CategoryLink(
+                "Data & storage", "Adult mode, data saver, caches and history", Icons.Filled.Storage,
+                BadgeShape.Cookie6, Tone.Secondary, 3
+            ) { page = 2 }
+            if (page == 2) Category("Data & storage", Icons.Filled.Storage, BadgeShape.Cookie6, Tone.Secondary, 3) {
                 row {
                     var adult by remember { mutableStateOf(Store.adultMode) }
                     SwitchRow(
@@ -332,7 +352,7 @@ private fun SettingsScreenContent(
                 row {
                     SwitchRow(
                         title = "Data saver",
-                        supporting = "Skip update checks and prefetching on mobile data",
+                        supporting = "On mobile data: smaller posters, no background updates, no source prefetching",
                         icon = Icons.Filled.Speed,
                         checked = dataSaver,
                         onChange = {
@@ -374,7 +394,7 @@ private fun SettingsScreenContent(
             }
 
             // ------------------------------------------------------------------ Updates
-            Category("Updates", Icons.Filled.SystemUpdate, BadgeShape.Sunny, Tone.Primary, 4) {
+            if (page == 0) Category("Updates", Icons.Filled.SystemUpdate, BadgeShape.Sunny, Tone.Primary, 4) {
                 row {
                     ListItem(
                         headlineContent = { Text("Check for updates") },
@@ -402,7 +422,7 @@ private fun SettingsScreenContent(
             }
 
             // ---------------------------------------------------------------- Developer
-            if (Store.isAdmin) Category("Developer", Icons.Filled.BugReport, BadgeShape.Pentagon, Tone.Secondary, 5) {
+            if (page == 0 && Store.isAdmin) Category("Developer", Icons.Filled.BugReport, BadgeShape.Pentagon, Tone.Secondary, 5) {
                 row {
                     ListItem(
                         headlineContent = { Text("Developer log") },
@@ -416,30 +436,12 @@ private fun SettingsScreenContent(
             }
 
             // -------------------------------------------------------------------- About
-            Category("About", Icons.Filled.Info, BadgeShape.Flower, Tone.Tertiary, 6) {
+            if (page == 0) Category("About", Icons.Filled.Info, BadgeShape.Flower, Tone.Tertiary, 6) {
                 row {
                     ListItem(
                         headlineContent = { Text("PrimeBox ${BuildConfig.VERSION_NAME}") },
                         supportingContent = { Text("Build ${BuildConfig.VERSION_CODE}") },
                         leadingContent = { RowBadge(Icons.Filled.Verified) },
-                        colors = ListItemDefaults.colors(containerColor = TransparentRow)
-                    )
-                }
-                row {
-                    ListItem(
-                        headlineContent = { Text("Client only") },
-                        supportingContent = {
-                            Text("PrimeBox ships with no content and no providers. Everything comes from the extensions you add.")
-                        },
-                        leadingContent = { RowBadge(Icons.Filled.Extension) },
-                        colors = ListItemDefaults.colors(containerColor = TransparentRow)
-                    )
-                }
-                row {
-                    ListItem(
-                        headlineContent = { Text("Extensions are third-party code") },
-                        supportingContent = { Text("Install only repositories you trust.") },
-                        leadingContent = { RowBadge(Icons.Filled.Warning, Tone.Error) },
                         colors = ListItemDefaults.colors(containerColor = TransparentRow)
                     )
                 }
@@ -618,6 +620,42 @@ private fun QuickTile(
                 maxLines = 1,
                 overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis
             )
+        }
+    }
+}
+
+/** A category on the main list: tapping it opens that category's own page. */
+@Composable
+private fun CategoryLink(
+    title: String,
+    summary: String,
+    icon: ImageVector,
+    shape: BadgeShape,
+    tone: Tone,
+    index: Int,
+    onClick: () -> Unit
+) {
+    Surface(
+        onClick = onClick,
+        shape = RoundedCornerShape(32.dp),
+        color = MaterialTheme.colorScheme.surfaceContainer,
+        modifier = Modifier.fillMaxWidth().riseIn(index).padding(top = 6.dp)
+    ) {
+        Row(Modifier.padding(end = 20.dp), verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                CategoryHeader(
+                    title, icon, shape, tone,
+                    modifier = Modifier.padding(start = 12.dp, end = 12.dp, top = 12.dp),
+                    index = index, titleSize = 24.sp
+                )
+                Text(
+                    summary,
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(start = 82.dp, end = 8.dp, bottom = 18.dp).offset(y = (-8).dp)
+                )
+            }
+            Icon(Icons.Filled.ChevronRight, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
         }
     }
 }

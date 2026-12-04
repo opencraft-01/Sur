@@ -280,7 +280,13 @@ fun DetailScreen(
             is AnimeLoadResponse -> value.episodes.values.flatten().firstOrNull()?.data
             else -> null
         }
-        if (prefetchData != null) fetchLinks(prefetchData)
+        if (prefetchData != null) {
+            if (com.primebox.data.Net.shouldSaveData(context)) {
+                com.primebox.data.DevLog.log("DATA", "data saver: source prefetch skipped on mobile data")
+            } else {
+                fetchLinks(prefetchData)
+            }
+        }
     }
 
     // ---- derived data ----
