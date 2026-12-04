@@ -205,15 +205,13 @@ fun PrimeBoxRoot(
             updateInfo = it
             return@LaunchedEffect
         }
-        if (com.primebox.data.Net.shouldSaveData(context)) {
-            com.primebox.data.DevLog.log("DATA", "data saver: update check skipped on mobile data")
-            return@LaunchedEffect
-        }
+        // the check itself is a few kilobytes: always run it so the popup can appear
         kotlinx.coroutines.delay(1200)
         val info = Updater.check() ?: return@LaunchedEffect
         if (info.versionCode <= Updater.currentCode()) return@LaunchedEffect
         Store.lastPromptedUpdate = info.versionCode
         updateInfo = info
+        com.primebox.data.Updater.notifyUpdate(context, info)
     }
 
     val glass = LocalGlassMode.current != GlassMode.Off

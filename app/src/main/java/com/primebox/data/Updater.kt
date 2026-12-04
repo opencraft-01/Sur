@@ -150,6 +150,7 @@ object Updater {
     )
 
     private const val CHANNEL_ID = "primebox_update"
+    private const val UPDATE_NOTIFY_ID = 4310
     private const val NOTIF_ID = 4711
 
     private fun channel(context: Context) {
@@ -163,6 +164,38 @@ object Updater {
                     android.app.NotificationManager.IMPORTANCE_LOW
                 )
             )
+        }
+    }
+
+    /**
+     * A notification for a new release: the app logo as the large icon, and tapping it
+     * starts the APK download instead of just opening the app.
+     */
+    fun notifyUpdate(context: Context, info: Info) {
+        runCatching {
+            channel(context)
+            val manager = context.getSystemService(android.app.NotificationManager::class.java) ?: return
+            val logo = android.graphics.BitmapFactory.decodeResource(
+                context.resources, com.primebox.R.mipmap.ic_launcher
+            )
+            val intent = android.content.Intent(context, UpdateReceiver::class.java).apply {
+                action = UpdateReceiver.ACTION_DOWNLOAD
+                putExtra("url", info.apkUrl)
+                putExtra("code", info.versionCode)
+            }
+            val pending = android.app.PendingIntent.getBroadcast(
+                context, 77, intent,
+                android.app.PendingIntent.FLAG_UPDATE_CURRENT or android.app.PendingIntent.FLAG_IMMUTABLE
+            )
+            val builder = android.app.Notification.Builder(context, CHANNEL_ID)
+                .setSmallIcon(com.primebox.R.mipmap.ic_launcher)
+                .setLargeIcon(logo)
+                .setContentTitle("PrimeBox " + info.versionName + " is available")
+                .setContentText("Tap to download the update")
+                .setAutoCancel(true)
+                .setContentIntent(pending)
+            manager.notify(UPDATE_NOTIFY_ID, builder.build())
+            DevLog.log("UPDATE", "posted update notification for " + info.versionName)
         }
     }
 
