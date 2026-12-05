@@ -109,8 +109,7 @@ fun Modifier.sharedPoster(ctx: SharedCtx?, key: String?): Modifier {
             boundsTransform = { _, _ ->
                 androidx.compose.animation.core.spring(
                     dampingRatio = 0.9f,
-                    stiffness = 320f,
-                    visibilityThreshold = androidx.compose.ui.geometry.Rect.VisibilityThreshold
+                    stiffness = 320f
                 )
             },
             clipInOverlayDuringTransition = clip
