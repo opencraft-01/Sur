@@ -365,7 +365,7 @@ fun PrimeBoxRoot(
                                             url = link.url,
                                             referer = link.referer,
                                             title = title,
-                                            source = "${link.name}  •  ${link.quality}p",
+                                            source = "",
                                             headers = link.headers,
                                             type = link.type.name
                                         )
@@ -380,6 +380,9 @@ fun PrimeBoxRoot(
                                 source = route.source,
                                 headers = route.headers,
                                 type = route.type,
+                                onOpenDetail = { card ->
+                                    push(Route.Detail(card.url, card.name, card.poster, card.api, "player|${card.url}"))
+                                },
                                 onBack = { pop() }
                             )
                         }

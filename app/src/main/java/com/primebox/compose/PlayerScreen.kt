@@ -8,6 +8,10 @@ import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.lazy.items
+import com.primebox.data.Card as MediaCard
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.boundsInWindow
 import androidx.compose.ui.layout.onGloballyPositioned
@@ -194,6 +198,7 @@ fun PlayerScreen(
     source: String,
     headers: Map<String, String>,
     type: String? = null,
+    onOpenDetail: ((MediaCard) -> Unit)? = null,
     onBack: () -> Unit
 ) {
     val context = LocalContext.current
@@ -222,7 +227,7 @@ fun PlayerScreen(
     var autoRetries by remember(url) { mutableIntStateOf(0) }
 
     LaunchedEffect(url) {
-        DevLog.log("PLAYER", "open \"$title\" from $source")
+        DevLog.log("PLAYER", "open \"$title\"")
         // file probing off the main thread, and not while the screen is still rising
         kotlinx.coroutines.delay(500)
         kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { describeSource(url, type, referer, headers) }
@@ -626,7 +631,7 @@ fun PlayerScreen(
                 AmbientBackdrop(
                     pvRef,
                     topBand = WindowInsets.statusBars.asPaddingValues().calculateTopPadding(),
-                    bottomBand = 56.dp,
+                    bottomBand = 24.dp,
                     modifier = Modifier.matchParentSize()
                 )
             }
@@ -665,9 +670,11 @@ fun PlayerScreen(
                         it.player = player
                         it.resizeMode = if (fullscreen) resizeMode else androidx.media3.ui.AspectRatioFrameLayout.RESIZE_MODE_FIT
                     },
-                    modifier = Modifier.fillMaxSize().then(
-                        Modifier.glassSource(videoHaze)
-                    )
+                    modifier = Modifier.fillMaxSize()
+                        .glassSource(videoHaze)
+                        // the picture dissolves into the shade around it at its top and bottom edge, so
+                        // there is no line where the film stops and the page starts
+                        .then(if (inlineMode) Modifier.edgeFeather(top = 14.dp, bottom = 40.dp) else Modifier)
                 )
 
                 if (error == null) {
@@ -734,22 +741,67 @@ fun PlayerScreen(
                 }
             }
 
-            if (inlineMode) Spacer(Modifier.height(56.dp))
+            if (inlineMode) Spacer(Modifier.height(24.dp))
             }
         }
         if (!fullscreen) {
-            Column(
+            val shelves = remember { homeShelves() }
+            androidx.compose.foundation.lazy.LazyColumn(
                 Modifier
                     .weight(1f)
                     .fillMaxWidth()
-                    .background(MaterialTheme.colorScheme.surface)
-                    .padding(16.dp)
+                    .background(MaterialTheme.colorScheme.surface),
+                contentPadding = PaddingValues(bottom = 24.dp)
             ) {
-                Text(title, style = MaterialTheme.typography.headlineSmall, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                if (source.isNotBlank()) {
-                    AssistChip(onClick = {}, label = { Text(source) }, modifier = Modifier.padding(top = 8.dp))
+                item {
+                    Column(Modifier.padding(start = 16.dp, end = 16.dp, top = 2.dp, bottom = 4.dp)) {
+                        Text(title, style = MaterialTheme.typography.headlineSmall, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                        if (source.isNotBlank()) {
+                            AssistChip(onClick = {}, label = { Text(source) }, modifier = Modifier.padding(top = 8.dp))
+                        }
+                    }
+                }
+                // the same shelves as Home (trending first): pick one to leave the film for its page
+                if (onOpenDetail != null) {
+                    items(shelves.size) { i ->
+                        val row = shelves[i]
+                        Column {
+                            SectionHeader(row.name)
+                            androidx.compose.foundation.lazy.LazyRow(
+                                contentPadding = PaddingValues(horizontal = 16.dp),
+                                horizontalArrangement = Arrangement.spacedBy(10.dp)
+                            ) {
+                                items(row.items) { card ->
+                                    PosterCard(card, onClick = { onOpenDetail(card) }, showTitle = false)
+                                }
+                            }
+                        }
+                    }
                 }
             }
         }
     }
 }
+
+
+/** Fades the top and bottom edge of a view to transparent, so what is behind it shows through. */
+private fun Modifier.edgeFeather(top: androidx.compose.ui.unit.Dp, bottom: androidx.compose.ui.unit.Dp): Modifier =
+    this
+        .graphicsLayer { compositingStrategy = androidx.compose.ui.graphics.CompositingStrategy.Offscreen }
+        .drawWithContent {
+            drawContent()
+            val h = size.height
+            if (h > 0f) {
+                val t = (top.toPx() / h).coerceIn(0f, 0.45f)
+                val b = (1f - bottom.toPx() / h).coerceIn(0.55f, 1f)
+                drawRect(
+                    brush = androidx.compose.ui.graphics.Brush.verticalGradient(
+                        0f to Color.Black.copy(alpha = 0f),
+                        t to Color.Black,
+                        b to Color.Black,
+                        1f to Color.Black.copy(alpha = 0f)
+                    ),
+                    blendMode = androidx.compose.ui.graphics.BlendMode.DstIn
+                )
+            }
+        }

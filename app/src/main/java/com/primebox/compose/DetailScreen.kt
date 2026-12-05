@@ -19,6 +19,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.Box
+import dev.chrisbanes.haze.hazeSource
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -142,7 +143,8 @@ fun DetailScreen(
     var sourcesFor by remember { mutableStateOf<String?>(null) } // the episode / movie the sheet is about
     var settled by remember { mutableStateOf(false) }
     androidx.compose.runtime.LaunchedEffect(Unit) {
-        kotlinx.coroutines.delay(300)
+        // after the artwork has (nearly) landed: building the rest of the page mid-flight froze the animation
+        kotlinx.coroutines.delay(420)
         settled = true
     }
     var showSources by remember { mutableStateOf(false) }
@@ -170,7 +172,7 @@ fun DetailScreen(
     }
 
     fun playLink(link: ExtractorLink) {
-        com.primebox.data.DevLog.log("DETAIL", "play \"$displayTitle\" via ${link.name} ${link.quality}p type=${link.type.name} host=${runCatching { android.net.Uri.parse(link.url).host }.getOrNull()}")
+        com.primebox.data.DevLog.log("DETAIL", "play \"$displayTitle\" ${link.quality}p type=${link.type.name} host=${runCatching { android.net.Uri.parse(link.url).host }.getOrNull()}")
         Store.addHistory(
             Store.HistoryEntry(
                 title = displayTitle,
@@ -318,7 +320,7 @@ fun DetailScreen(
     }
 
     fun download(link: ExtractorLink) {
-        com.primebox.data.DevLog.log("DETAIL", "download confirmed: ${link.name} ${link.quality}p type=${link.type.name}")
+        com.primebox.data.DevLog.log("DETAIL", "download confirmed: ${link.quality}p type=${link.type.name}")
         if (link.type == ExtractorLinkType.MAGNET || link.type == ExtractorLinkType.TORRENT) {
             say("Torrent downloads are not supported")
             return
@@ -342,7 +344,7 @@ fun DetailScreen(
 
     /** Opens the confirm sheet (thumbnail, name, size) instead of downloading blindly. */
     fun requestDownload(link: ExtractorLink) {
-        com.primebox.data.DevLog.log("DETAIL", "download tapped: ${link.name} ${link.quality}p")
+        com.primebox.data.DevLog.log("DETAIL", "download tapped: ${link.quality}p")
         if (link.type == ExtractorLinkType.MAGNET || link.type == ExtractorLinkType.TORRENT) {
             say("Torrent downloads are not supported")
             return
@@ -369,9 +371,12 @@ fun DetailScreen(
         ) {
             // ---- header: artwork, scrim, title ----
             item {
-                Box(Modifier.fillMaxWidth().height(400.dp)) {
+                Box(Modifier.fillMaxWidth().height(440.dp)) {
                     val glassState = rememberGlassState()
-                    Box(Modifier.fillMaxSize().glassSource(glassState)) {
+                    val detailHaze = remember { dev.chrisbanes.haze.HazeState() }
+                    val topGap = WindowInsets.statusBars.asPaddingValues().calculateTopPadding() + 40.dp
+                    val surfaceC = MaterialTheme.colorScheme.surface
+                    Box(Modifier.fillMaxSize().padding(top = topGap).glassSource(glassState).hazeSource(detailHaze)) {
                     // The shared element is always the SAME image the card showed, so it flies out and
                     // lands back without swapping pictures mid-flight. The sharper backdrop fades in
                     // over it once the screen has settled, and goes again as the screen leaves.
@@ -388,12 +393,18 @@ fun DetailScreen(
                     Box(
                         Modifier.fillMaxSize().background(
                             Brush.verticalGradient(
-                                0f to Color.Black.copy(alpha = 0.45f),
-                                0.35f to Color.Transparent,
-                                1f to MaterialTheme.colorScheme.surface
+                                0f to surfaceC.copy(alpha = 0.55f),
+                                0.22f to Color.Transparent,
+                                1f to surfaceC
                             )
                         )
                     )
+                    if (LocalGlassMode.current != GlassMode.Off) {
+                        Box(Modifier.align(Alignment.TopCenter).fillMaxWidth().height(90.dp)
+                            .heroBlur(detailHaze, surfaceC, fromTop = true))
+                        Box(Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(230.dp)
+                            .heroBlur(detailHaze, surfaceC, fromTop = false))
+                    }
                     }
                     val backTouch = rememberGlassTouch()
                     Box(
@@ -797,7 +808,7 @@ fun DetailScreen(
                             DownloadSourceRow(
                                 poster = poster,
                                 title = displayTitle,
-                                detail = listOfNotNull(link.name, provider?.name).joinToString("  \u2022  "),
+                                detail = provider?.name.orEmpty(),
                                 lang = titleLangCode ?: provider?.lang,
                                 quality = link.quality,
                                 index = i,
@@ -806,7 +817,7 @@ fun DetailScreen(
                                 modifier = Modifier.riseIn(i, 16.dp)
                             )
                         } else SourceRow(
-                            title = link.name,
+                            title = provider?.name ?: "Source",
                             supporting = link.type.name,
                             quality = link.quality,
                             index = i,

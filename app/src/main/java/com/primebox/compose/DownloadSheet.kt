@@ -88,13 +88,6 @@ fun DownloadSheet(
                         maxLines = 3,
                         overflow = TextOverflow.Ellipsis
                     )
-                    Text(
-                        link.name,
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
                     Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                         if (link.quality > 0) QualityBadge("${link.quality}p")
                         QualityBadge(if (hls) "HLS" else "MP4")

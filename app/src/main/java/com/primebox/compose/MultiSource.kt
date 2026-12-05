@@ -293,7 +293,7 @@ fun MultiSourceSheet(
                                 Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                                     hit.links.forEachIndexed { i, link ->
                                         SourceRow(
-                                            title = link.name,
+                                            title = hit.provider.name,
                                             supporting = link.type.name,
                                             quality = link.quality,
                                             index = i,

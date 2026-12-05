@@ -98,6 +98,7 @@ import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.ui.graphics.graphicsLayer
 import dev.chrisbanes.haze.hazeEffect
 import dev.chrisbanes.haze.hazeSource
 import androidx.compose.runtime.snapshotFlow
@@ -143,6 +144,13 @@ private object HomeSession {
 
     fun rowState(name: String): androidx.compose.foundation.lazy.LazyListState =
         rowScroll.getOrPut(name) { androidx.compose.foundation.lazy.LazyListState() }
+}
+
+/** The rows the Home screen last showed (trending ones first), for screens that want the same shelves. */
+fun homeShelves(): List<HomeCache.Row> {
+    val all = HomeSession.rows.values.flatten().filter { it.items.isNotEmpty() && !it.horizontal }
+    val trending = all.filter { it.name.contains("trend", true) || it.name.contains("popular", true) || it.name.contains("top", true) }
+    return (trending + all.filterNot { it in trending }).distinctBy { it.name }.take(4)
 }
 
 /**
@@ -437,8 +445,22 @@ fun HomeScreen(
                     heroItems.isNotEmpty() -> item(key = "hero") {
                         HeroPager(
                             heroItems, ctx,
-                            modifier = Modifier.animateItem(fadeInSpec = tween(520), placementSpec = null, fadeOutSpec = tween(200))
-                        ) { card, key -> onOpenDetail(card, key) }
+                            modifier = Modifier.animateItem(fadeInSpec = tween(520), placementSpec = null, fadeOutSpec = tween(200)),
+                            // the type filter lives INSIDE the hero's bottom blur, under the dots
+                            bottomContent = {
+                                if (!showSkeleton && providers.isNotEmpty()) {
+                                    FilterCapsule(
+                                        api = provider,
+                                        rows = rows,
+                                        selected = selectedType,
+                                        onSelect = { selectedType = it },
+                                        overImage = false,
+                                        modifier = Modifier.padding(horizontal = 16.dp)
+                                    )
+                                }
+                            },
+                            onOpen = { card, key -> onOpenDetail(card, key) }
+                        )
                     }
                     showSkeleton -> item(key = "skeleton") {
                         HomeSkeleton(Modifier.animateItem(fadeInSpec = tween(240), placementSpec = null, fadeOutSpec = tween(320)))
@@ -447,7 +469,7 @@ fun HomeScreen(
                 }
 
                 // the type filter (All / Movie / TvSeries ...) sits right under the hero, not in the top bar
-                if (!showSkeleton && providers.isNotEmpty()) {
+                if (!showSkeleton && providers.isNotEmpty() && heroItems.isEmpty()) {
                     item(key = "filters") {
                         FilterCapsule(
                             api = provider,
@@ -668,12 +690,14 @@ fun HomeScreen(
 }
 
 internal val HERO_HEIGHT = 560.dp
+/** Extra hero height under the dots, where the type filter chips sit on the blurred artwork. */
+private val HERO_FILTER_ROOM = 60.dp
 
 private var heroPageMemory = 0
 
 /** A strip of progressive blur over the hero artwork: full strength at the edge, none at the inner end. */
 @OptIn(dev.chrisbanes.haze.ExperimentalHazeApi::class)
-private fun Modifier.heroBlur(state: dev.chrisbanes.haze.HazeState, surface: Color, fromTop: Boolean): Modifier =
+internal fun Modifier.heroBlur(state: dev.chrisbanes.haze.HazeState, surface: Color, fromTop: Boolean): Modifier =
     hazeEffect(
         state,
         dev.chrisbanes.haze.HazeStyle(
@@ -693,7 +717,13 @@ private fun Modifier.heroBlur(state: dev.chrisbanes.haze.HazeState, surface: Col
 
 /** Full-bleed hero: swipeable, auto-advances every 5 s (paused while dragging), dot indicator. */
 @Composable
-private fun HeroPager(items: List<Card>, ctx: SharedCtx?, modifier: Modifier = Modifier, onOpen: (Card, String) -> Unit) {
+private fun HeroPager(
+    items: List<Card>,
+    ctx: SharedCtx?,
+    modifier: Modifier = Modifier,
+    bottomContent: @Composable () -> Unit = {},
+    onOpen: (Card, String) -> Unit
+) {
     // remembered across visits: coming back from a title must land on the page that was opened, or the
     // poster has no card to fly home to
     val pager = rememberPagerState(initialPage = heroPageMemory.coerceIn(0, (items.size - 1).coerceAtLeast(0))) { items.size }
@@ -720,7 +750,7 @@ private fun HeroPager(items: List<Card>, ctx: SharedCtx?, modifier: Modifier = M
     }
     val surface = MaterialTheme.colorScheme.surface
 
-    Box(modifier.fillMaxWidth().height(HERO_HEIGHT)) {
+    Box(modifier.fillMaxWidth().height(HERO_HEIGHT + HERO_FILTER_ROOM)) {
         HorizontalPager(
             state = pager,
             modifier = Modifier.fillMaxSize(),
@@ -762,18 +792,27 @@ private fun HeroPager(items: List<Card>, ctx: SharedCtx?, modifier: Modifier = M
                 )
                 }
                 // the blur strips belong to the glass setting: with glass off the artwork stays sharp
-                if (LocalGlassMode.current != GlassMode.Off) {
+                // (and they come in once the page has finished arriving, so building them never costs a frame
+                // of the poster's flight home)
+                var blurReady by remember { mutableStateOf(false) }
+                LaunchedEffect(Unit) { kotlinx.coroutines.delay(550); blurReady = true }
+                val blurAlpha by androidx.compose.animation.core.animateFloatAsState(
+                    if (blurReady) 1f else 0f, tween(300), label = "heroBlurIn"
+                )
+                if (LocalGlassMode.current != GlassMode.Off && blurReady) {
                     Box(
                         Modifier.align(Alignment.TopCenter).fillMaxWidth().height(statusTop + 52.dp)
+                            .graphicsLayer { alpha = blurAlpha }
                             .heroBlur(heroHaze, surface, fromTop = true)
                     )
                     Box(
-                        Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(230.dp)
+                        Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(300.dp)
+                            .graphicsLayer { alpha = blurAlpha }
                             .heroBlur(heroHaze, surface, fromTop = false)
                     )
                 }
                 Column(
-                    Modifier.align(Alignment.BottomCenter).padding(start = 24.dp, end = 24.dp, bottom = 34.dp),
+                    Modifier.align(Alignment.BottomCenter).padding(start = 24.dp, end = 24.dp, bottom = 34.dp + HERO_FILTER_ROOM),
                     horizontalAlignment = Alignment.CenterHorizontally
                 ) {
                     Text(
@@ -835,7 +874,7 @@ private fun HeroPager(items: List<Card>, ctx: SharedCtx?, modifier: Modifier = M
 
         if (items.size > 1) {
             Row(
-                Modifier.align(Alignment.BottomCenter).padding(bottom = 10.dp),
+                Modifier.align(Alignment.BottomCenter).padding(bottom = 10.dp + HERO_FILTER_ROOM),
                 horizontalArrangement = Arrangement.spacedBy(5.dp)
             ) {
                 repeat(items.size) { i ->
@@ -851,6 +890,7 @@ private fun HeroPager(items: List<Card>, ctx: SharedCtx?, modifier: Modifier = M
                 }
             }
         }
+        Box(Modifier.align(Alignment.BottomCenter).fillMaxWidth().padding(bottom = 6.dp)) { bottomContent() }
     }
 }
 
