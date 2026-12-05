@@ -270,11 +270,14 @@ fun PosterCard(
     sharedKey: String? = null,
     showTitle: Boolean = true
 ) {
-    Column(if (width != null) modifier.width(width) else modifier) {
+    // adult mode shows wide 16:9 cards at a larger size, everything else keeps 2:3 posters
+    val wide = com.primebox.data.Store.adultMode
+    val cardWidth = if (wide) (width?.times(1.6f) ?: 190.dp) else width
+    Column(if (cardWidth != null) modifier.width(cardWidth) else modifier) {
         Card(
             onClick = onClick,
             shape = MaterialTheme.shapes.medium,
-            modifier = Modifier.fillMaxWidth().aspectRatio(2f / 3f)
+            modifier = Modifier.fillMaxWidth().aspectRatio(if (wide) 16f / 9f else 2f / 3f)
         ) {
             Box(Modifier.fillMaxSize()) {
                 val gs = rememberGlassState()

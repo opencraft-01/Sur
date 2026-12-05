@@ -231,11 +231,20 @@ fun DetailScreen(
                 else "${collected.size} link(s) for $data: " +
                     collected.joinToString(", ") { "${it.name} ${it.quality}p" }
             )
-            // MovieBox answers with one playable stream: start it without a quality list
-            val directPlay = provider?.name?.contains("MovieBox", true) == true
+            // MovieBox answers with one playable stream: start it without a quality list.
+            // In adult mode the highest resolution always wins, like a browser does.
+            val adult = com.primebox.data.Store.adultMode
+            val directPlay = provider?.name?.contains("MovieBox", true) == true || adult
             if (directPlay && collected.isNotEmpty() && !linksLoading) {
-                com.primebox.data.DevLog.log("LINKS", "direct play: ${collected.first().name}")
-                playLink(collected.first())
+                val best = if (adult) {
+                    collected.maxByOrNull { it.quality } ?: collected.first()
+                } else collected.first()
+                com.primebox.data.DevLog.log(
+                    "LINKS",
+                    (if (adult) "adult best quality: " else "direct play: ") +
+                        "${best.name} ${best.quality}p"
+                )
+                playLink(best)
             }
             links = collected
             linksLoading = false
