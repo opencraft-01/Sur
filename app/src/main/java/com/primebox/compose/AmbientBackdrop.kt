@@ -19,7 +19,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.graphics.BlurredEdgeTreatment
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.FilterQuality
@@ -63,7 +62,7 @@ fun AmbientBackdrop(playerView: PlayerView?, topBand: Dp, bottomBand: Dp, modifi
     Box(modifier.clipToBounds().background(Color.Black)) {
         val img = frame
         if (img != null) {
-            Canvas(Modifier.fillMaxSize().then(if (LocalGlassMode.current != GlassMode.Off) Modifier.blur(26.dp, BlurredEdgeTreatment.Unbounded) else Modifier)) {
+            Canvas(Modifier.fillMaxSize().then(if (LocalGlassMode.current != GlassMode.Off) Modifier.blur(26.dp) else Modifier)) {
                 val w = size.width
                 val top = topBand.toPx()
                 val bottom = bottomBand.toPx()
