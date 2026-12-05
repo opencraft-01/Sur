@@ -59,6 +59,9 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.asPaddingValues
+import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
@@ -93,6 +96,8 @@ import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import dev.chrisbanes.haze.hazeEffect
+import dev.chrisbanes.haze.hazeSource
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
@@ -642,6 +647,26 @@ internal val HERO_HEIGHT = 560.dp
 
 private var heroPageMemory = 0
 
+/** A strip of progressive blur over the hero artwork: full strength at the edge, none at the inner end. */
+@OptIn(dev.chrisbanes.haze.ExperimentalHazeApi::class)
+private fun Modifier.heroBlur(state: dev.chrisbanes.haze.HazeState, surface: Color, fromTop: Boolean): Modifier =
+    hazeEffect(
+        state,
+        dev.chrisbanes.haze.HazeStyle(
+            backgroundColor = surface,
+            tints = listOf(dev.chrisbanes.haze.HazeTint(surface.copy(alpha = if (fromTop) 0.10f else 0.25f))),
+            blurRadius = 22.dp,
+            noiseFactor = 0f,
+            fallbackTint = dev.chrisbanes.haze.HazeTint(surface.copy(alpha = 0.2f))
+        )
+    ) {
+        inputScale = dev.chrisbanes.haze.HazeInputScale.Fixed(0.33f)
+        progressive = dev.chrisbanes.haze.HazeProgressive.verticalGradient(
+            startIntensity = if (fromTop) 1f else 0f,
+            endIntensity = if (fromTop) 0f else 1f
+        )
+    }
+
 /** Full-bleed hero: swipeable, auto-advances every 5 s (paused while dragging), dot indicator. */
 @Composable
 private fun HeroPager(items: List<Card>, ctx: SharedCtx?, modifier: Modifier = Modifier, onOpen: (Card, String) -> Unit) {
@@ -684,8 +709,12 @@ private fun HeroPager(items: List<Card>, ctx: SharedCtx?, modifier: Modifier = M
             // only the settled page owns the shared element; neighbours must not register it
             val settled = pager.settledPage == page
             val gs = rememberGlassState()
+            // live blur of the artwork itself: heavy under the status bar and in the lower third,
+            // fading to nothing towards the middle, so the picture melts into the page
+            val heroHaze = remember { dev.chrisbanes.haze.HazeState() }
+            val statusTop = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
             Box(Modifier.fillMaxSize().clickable { onOpen(card, sharedKey) }) {
-                Box(Modifier.fillMaxSize().glassSource(gs)) {
+                Box(Modifier.fillMaxSize().glassSource(gs).hazeSource(heroHaze)) {
                 PosterArt(
                     card.poster,
                     card.name,
@@ -707,6 +736,14 @@ private fun HeroPager(items: List<Card>, ctx: SharedCtx?, modifier: Modifier = M
                     )
                 )
                 }
+                Box(
+                    Modifier.align(Alignment.TopCenter).fillMaxWidth().height(statusTop + 110.dp)
+                        .heroBlur(heroHaze, surface, fromTop = true)
+                )
+                Box(
+                    Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(300.dp)
+                        .heroBlur(heroHaze, surface, fromTop = false)
+                )
                 Column(
                     Modifier.align(Alignment.BottomCenter).padding(start = 24.dp, end = 24.dp, bottom = 44.dp),
                     horizontalAlignment = Alignment.CenterHorizontally

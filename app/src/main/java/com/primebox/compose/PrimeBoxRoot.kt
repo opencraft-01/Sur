@@ -266,7 +266,7 @@ fun PrimeBoxRoot(
                             // poster has landed (cross-fading both left a see-through dip mid-flight, and
                             // scaling the page moved the shared poster's target while it travelled)
                             targetState is Route.Detail -> run {
-                                fadeIn(tween(260, easing = settle)) togetherWith
+                                fadeIn(tween(200, easing = settle)) togetherWith
                                     androidx.compose.animation.ExitTransition.None
                             }.apply { targetContentZIndex = 1f }
 

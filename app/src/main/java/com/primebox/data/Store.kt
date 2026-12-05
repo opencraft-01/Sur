@@ -73,8 +73,8 @@ object Store {
 
     /** 0 = off, 1 = frosted glass, 2 = liquid glass */
     var glassMode: Int
-        get() = sp.getInt("glass_mode", 0)
-        set(value) = sp.edit().putInt("glass_mode", value).apply()
+        get() = sp.getInt("glass_mode_v2", 2)
+        set(value) = sp.edit().putInt("glass_mode_v2", value).apply()
 
     /** Stable identity (class + plugin file) of the chosen provider; see Providers.active(). */
     /** "all" runs every extension together; anything else limits the app to that provider. */

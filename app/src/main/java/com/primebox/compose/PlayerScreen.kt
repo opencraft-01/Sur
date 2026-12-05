@@ -90,7 +90,6 @@ import com.primebox.data.DevLog
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
 import androidx.media3.ui.PlayerView
-import dev.chrisbanes.haze.hazeSource
 import android.os.Build
 import java.io.File
 
@@ -638,7 +637,7 @@ fun PlayerScreen(
                         }
                     }
             ) {
-                val videoHaze = remember { dev.chrisbanes.haze.HazeState() }
+                val videoHaze = rememberGlassState()
                 AndroidView(
                     factory = { ctx ->
                         // inflated so the surface is a TextureView, which Haze can blur (a SurfaceView can't be sampled)
@@ -660,13 +659,13 @@ fun PlayerScreen(
                         it.resizeMode = resizeMode
                     },
                     modifier = Modifier.fillMaxSize().then(
-                        if (Build.VERSION.SDK_INT >= 31) Modifier.hazeSource(videoHaze) else Modifier
+                        Modifier.glassSource(videoHaze)
                     )
                 )
 
                 if (error == null) {
                   androidx.compose.runtime.CompositionLocalProvider(
-                    LocalVideoHaze provides (if (Build.VERSION.SDK_INT >= 31) videoHaze else null)
+                    LocalVideoHaze provides videoHaze
                   ) {
                     PlayerControls(
                         player = player,

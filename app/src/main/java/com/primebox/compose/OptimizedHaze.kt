@@ -18,7 +18,7 @@ import dev.chrisbanes.haze.hazeEffect
 // Adapted from BitChord (GPL-3.0, https://github.com/kushagrasinghx/BitChord): OptimizedHaze.kt
 
 /** The blur source of the player: the film itself. Null where there is nothing to blur. */
-val LocalVideoHaze = compositionLocalOf<HazeState?> { null }
+val LocalVideoHaze = compositionLocalOf<GlassState?> { null }
 
 /** BitChord's frost: heavy blur under a slab of [fill] at [alpha]; [fill] alone where blur can't draw. */
 fun menuFrost(fill: Color, alpha: Float = 0.80f, blur: Dp = 24.dp): HazeStyle = HazeStyle(
@@ -38,9 +38,12 @@ fun Modifier.liveFrost(state: HazeState, style: HazeStyle): Modifier =
     }
 
 /**
- * Glass over the video: blurred film under a tint when [state] is there, a plain translucent
- * [flat] fill when it is not.
+ * Liquid glass over the video (the vendored Kyant0 backdrop engine: blur, lens refraction, dispersion,
+ * highlight rim) when [state] is there; a plain translucent [flat] fill when it is not.
  */
-fun Modifier.videoGlass(state: HazeState?, shape: Shape, tint: Color, flat: Color, blur: Dp = 20.dp): Modifier =
+fun Modifier.videoGlass(state: GlassState?, shape: Shape, tint: Color, flat: Color, blur: Dp = 20.dp): Modifier =
     if (state == null) this.clip(shape).background(flat)
-    else this.clip(shape).liveFrost(state, menuFrost(tint, alpha = tint.alpha.coerceAtLeast(0.2f), blur = blur))
+    else this.clip(shape).glassSurface(
+        state = state, shape = shape, fallback = flat, tint = tint,
+        rim = Color.White.copy(alpha = 0.28f), tintAlpha = tint.alpha.coerceAtLeast(0.2f), blur = blur
+    )

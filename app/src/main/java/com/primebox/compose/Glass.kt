@@ -12,6 +12,13 @@ import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import com.primebox.compose.backdrop.drawBackdrop
+import com.primebox.compose.backdrop.backdrops.layerBackdrop
+import com.primebox.compose.backdrop.effects.blur
+import com.primebox.compose.backdrop.effects.colorControls
+import com.primebox.compose.backdrop.effects.lens
+import com.primebox.compose.backdrop.highlight.Highlight
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.runtime.Composable
@@ -185,91 +192,38 @@ fun Modifier.liquidTouch(touch: GlassTouch, pressedScale: Float = 1.12f): Modifi
         }
 }
 
-/** What a [glassSource] recorded, and where it sits on screen. */
+/**
+ * What a [glassSource] records. The glass itself is the real liquid-glass engine: Kyant0/backdrop
+ * (Apache-2.0, vendored in [com.primebox.compose.backdrop] as BitChord ships it): the source is recorded
+ * into one layer, and every surface re-draws its slice through blur + vibrancy + an AGSL lens
+ * (refraction with depth and chromatic dispersion) and a directional highlight rim.
+ */
 @Stable
-class GlassState {
-    internal var layer: GraphicsLayer? = null
-    internal var origin by mutableStateOf(Offset.Zero)
-}
+class GlassState internal constructor(internal val backdrop: com.primebox.compose.backdrop.backdrops.LayerBackdrop)
 
 @Composable
-fun rememberGlassState(): GlassState = remember { GlassState() }
+fun rememberGlassState(): GlassState {
+    val layer = rememberGraphicsLayer()
+    val backdrop = com.primebox.compose.backdrop.backdrops.rememberLayerBackdrop(layer)
+    return remember(backdrop) { GlassState(backdrop) }
+}
 
 /** Marks the content glass surfaces should see through. Glass must not sit inside its own source. */
 fun Modifier.glassSource(state: GlassState): Modifier = composed {
     val mode = LocalGlassMode.current
-    if (mode == GlassMode.Off || Build.VERSION.SDK_INT < Build.VERSION_CODES.S) return@composed this
-    val layer = rememberGraphicsLayer()
-    state.layer = layer
-    this
-        .onGloballyPositioned { state.origin = it.positionInRoot() }
-        .drawWithContent {
-            layer.record(this, layoutDirection, IntSize(size.width.toInt(), size.height.toInt())) {
-                this@drawWithContent.drawContent()
-            }
-            drawLayer(layer)
-        }
+    if (mode == GlassMode.Off || Build.VERSION.SDK_INT < Build.VERSION_CODES.S) this
+    else this.layerBackdrop(state.backdrop)
 }
 
-private const val LIQUID_AGSL = """
-uniform shader content;
-uniform float2 size;
-uniform float radius;
-uniform float bend;
-uniform float press;
-uniform float centerK;
-uniform float chroma;
-
-half4 main(float2 p) {
-    float2 h = size * 0.5;
-    float2 c = p - h;
-    float r = min(radius, min(h.x, h.y));
-    float2 q = abs(c) - (h - float2(r));
-    float outside = length(max(q, float2(0.0)));
-    float sd = outside + min(max(q.x, q.y), 0.0) - r;
-    float depth = -sd;
-    float t = clamp(1.0 - depth / bend, 0.0, 1.0);
-    float lens = t * t;
-
-    // centre magnifies (centerK < 1 samples closer to the middle), the rim does not
-    float k = mix(centerK, 1.0, t);
-    float2 base = h + c * k;
-
-    float2 g;
-    if (q.x > 0.0 || q.y > 0.0) {
-        g = max(q, float2(0.0)) / max(outside, 0.001);
-    } else if (q.x > q.y) {
-        g = float2(1.0, 0.0);
-    } else {
-        g = float2(0.0, 1.0);
-    }
-    float2 n = g * sign(c);
-
-    float2 off = -n * lens * bend * (0.55 + 0.25 * press);
-    float2 lo = size - float2(1.0);
-    half4 mid = content.eval(clamp(base + off, float2(0.0), lo));
-    half red = mid.r;
-    half blue = mid.b;
-    if (chroma > 0.5) {
-        red = content.eval(clamp(base + off * (1.06 + 0.06 * press), float2(0.0), lo)).r;
-        blue = content.eval(clamp(base + off * (0.94 - 0.03 * press), float2(0.0), lo)).b;
-    }
-    half3 col = half3(red, mid.g, blue);
-
-    float light = 0.5 + 0.5 * dot(n, normalize(float2(-0.6, -0.8)));
-    float spec = pow(t, 3.0) * light;
-    col = col * half(1.0 + 0.10 * lens) + half3(half(spec * 0.22));
-    return half4(clamp(col, half3(0.0), half3(1.0)), mid.a);
-}
-"""
+/** Resolution the backdrop is processed at: well under half the pixels is invisible under the blur. */
+private const val BACKDROP_SCALE = 0.4f
 
 /**
  * Turns this element into a glass pane over [state]'s source.
  *
- * [tint] is the Material 3 colour laid over the blur ([tintAlpha] = how milky), [rim] the border
- * colour (drawn as a gradient: bright top, faint middle, medium bottom; [diagonalRim] makes it
- * diagonal). [zoom] is how much a full press magnifies the backdrop, [lensCenter] < 1 magnifies the
- * centre of the lens at rest (0.9 = 1.11x). With glass off it is simply [fallback] filling [shape].
+ * Liquid (Android 13+): colour vibrancy, blur, lens refraction with depth and dispersion, tint,
+ * highlight rim. Frosted (Android 12+): vibrancy, blur, tint, hairline rim. Off: [fallback].
+ * [tint]/[tintAlpha] is the milky layer, [touch] lights the pane under a finger.
  */
 fun Modifier.glassSurface(
     state: GlassState,
@@ -290,98 +244,51 @@ fun Modifier.glassSurface(
     if (mode == GlassMode.Off) return@composed this.background(fallback, shape)
     if (api < Build.VERSION_CODES.S) return@composed this.background(fallback.copy(alpha = 0.9f), shape)
 
+    val density = LocalDensity.current
     val context = LocalContext.current
     val lowEnd = remember { GlassEnv.isLowEnd(context) }
-    val density = LocalDensity.current
-    val glassLayer = rememberGraphicsLayer()
-    var pos by remember { mutableStateOf(Offset.Zero) }
-    val liquid = mode == GlassMode.Liquid && api >= Build.VERSION_CODES.TIRAMISU
-    val shader = remember(liquid) { if (liquid) RuntimeShader(LIQUID_AGSL) else null }
+    val liquid = mode == GlassMode.Liquid && api >= Build.VERSION_CODES.TIRAMISU &&
+        shape is androidx.compose.foundation.shape.CornerBasedShape
+    val scale = if (lowEnd) 0.3f else BACKDROP_SCALE
+    // liquid glass keeps the blur light so the lens has something to bend; frosted blurs more
+    val blurPx = with(density) { (if (liquid) minOf(blur.value, 10f) else blur.value).dp.toPx() } * scale
+    val lensHeight = with(density) { 24.dp.toPx() } * scale
+    val lensAmount = with(density) { 24.dp.toPx() } * scale
 
-    // everything below is allocated once, not per frame
-    val blurPx = with(density) { (if (lowEnd) blur * 0.6f else blur).toPx() }
-    val blurEffect = remember(blurPx) {
-        AndroidRenderEffect.createBlurEffect(blurPx, blurPx, Shader.TileMode.CLAMP)
-    }
-    val blurOnly = remember(blurEffect) { blurEffect.asComposeRenderEffect() }
-    val rimBrush = remember(rim, diagonalRim) {
-        val colors = listOf(
-            rim.copy(alpha = (rim.alpha * 1.7f).coerceAtMost(1f)),
-            rim.copy(alpha = rim.alpha * 0.35f),
-            rim.copy(alpha = rim.alpha * 0.9f)
-        )
-        if (diagonalRim) Brush.linearGradient(colors) else Brush.verticalGradient(colors)
-    }
-    val stroke = remember(rimWidth, density) { Stroke(width = with(density) { rimWidth.toPx() }) }
-    val bendMax = with(density) { 18.dp.toPx() }
-    val lastPress = remember { floatArrayOf(-1f) }
-
-    this
-        .onGloballyPositioned { pos = it.positionInRoot() }
-        .drawWithCache {
-            val w = size.width
-            val h = size.height
-            val minSide = minOf(w, h)
-            val path = shape.createOutline(size, layoutDirection, this).toPath()
-            val layerSize = IntSize(w.toInt(), h.toInt())
-            var effect = blurOnly
-            lastPress[0] = -1f
-            if (shader != null) {
-                shader.setFloatUniform("size", w, h)
-                shader.setFloatUniform("radius", minSide / 2f)
-                shader.setFloatUniform("centerK", lensCenter)
-                shader.setFloatUniform("chroma", if (lowEnd) 0f else 1f)
+    this.drawBackdrop(
+        backdrop = state.backdrop,
+        shape = { shape },
+        effects = {
+            colorControls(saturation = 1.5f)
+            blur(blurPx)
+            if (liquid) {
+                lens(
+                    refractionHeight = lensHeight,
+                    refractionAmount = lensAmount,
+                    depthEffect = true,
+                    chromaticAberration = !lowEnd
+                )
             }
-            onDrawWithContent {
-                val press = touch?.press ?: 0f
-                val source = state.layer
-                if (source != null && w > 0f && h > 0f) {
-                    glassLayer.record(this, layoutDirection, layerSize) {
-                        // pressing zooms the backdrop under the glass, like a magnifying drop
-                        val z = 1f + zoom * press
-                        withTransform({ scale(z, z, pivot = Offset(w / 2f, h / 2f)) }) {
-                            translate(state.origin.x - pos.x, state.origin.y - pos.y) { drawLayer(source) }
-                        }
-                    }
-                    if (shader != null && abs(press - lastPress[0]) > 0.003f) {
-                        lastPress[0] = press
-                        shader.setFloatUniform("bend", minOf(minSide * 0.34f, bendMax) * (1f + 0.5f * press))
-                        shader.setFloatUniform("press", press)
-                        effect = AndroidRenderEffect.createChainEffect(
-                            AndroidRenderEffect.createRuntimeShaderEffect(shader, "content"),
-                            blurEffect
-                        ).asComposeRenderEffect()
-                    }
-                    glassLayer.renderEffect = effect
-                    clipPath(path) { drawLayer(glassLayer) }
-                }
-                drawPath(path, tint.copy(alpha = tintAlpha * (1f - 0.45f * press)))
-                val finger = touch?.finger ?: Offset.Unspecified
-                if (press > 0.01f && finger.isSpecified) {
-                    // soft light that follows the finger across the glass
-                    clipPath(path) {
-                        val radius = minSide * 0.9f
-                        drawCircle(
-                            brush = Brush.radialGradient(
-                                colors = listOf(Color.White.copy(alpha = 0.30f * press), Color.Transparent),
-                                center = finger,
-                                radius = radius
-                            ),
-                            radius = radius,
-                            center = finger
-                        )
-                    }
-                }
-                drawPath(path, rimBrush, style = stroke)
-                drawContent()
+        },
+        highlight = if (liquid) ({ Highlight.Default }) else null,
+        shadow = null,
+        onDrawSurface = {
+            val press = touch?.press ?: 0f
+            drawRect(color = tint.copy(alpha = tintAlpha * (1f - 0.45f * press)), size = size)
+            val finger = touch?.finger ?: Offset.Unspecified
+            if (press > 0.01f && finger.isSpecified) {
+                val r = minOf(size.width, size.height) * 0.9f
+                drawCircle(
+                    brush = Brush.radialGradient(
+                        colors = listOf(Color.White.copy(alpha = 0.30f * press), Color.Transparent),
+                        center = finger, radius = r
+                    ),
+                    radius = r, center = finger
+                )
             }
-        }
-}
-
-private fun Outline.toPath(): Path = when (this) {
-    is Outline.Rectangle -> Path().apply { addRect(rect) }
-    is Outline.Rounded -> Path().apply { addRoundRect(roundRect) }
-    is Outline.Generic -> path
+        },
+        backdropScale = scale
+    ).then(if (liquid) Modifier else Modifier.border(0.8.dp, rim, shape))
 }
 
 /**

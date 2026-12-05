@@ -5,6 +5,10 @@ package com.primebox.compose
 import androidx.compose.animation.AnimatedVisibilityScope
 import androidx.compose.animation.ExperimentalSharedTransitionApi
 import androidx.compose.animation.SharedTransitionScope
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
@@ -69,20 +73,62 @@ class SharedCtx(
     val av: AnimatedVisibilityScope
 )
 
-/** Marks a poster as a shared element. No-op without a scope or a key. */
+/**
+ * Apple-style card expansion: the artwork grows from the card to the full page and back, its corners
+ * relaxing from the card's radius to square as it widens (and tightening again on the way home), on a
+ * soft spring with no overshoot. No-op without a scope or a key.
+ */
 @Composable
-fun Modifier.sharedPoster(ctx: SharedCtx?, key: String?): Modifier =
-    if (ctx == null || key == null) this else with(ctx.st) {
+fun Modifier.sharedPoster(ctx: SharedCtx?, key: String?): Modifier {
+    if (ctx == null || key == null) return this
+    val screenWidthPx = with(androidx.compose.ui.platform.LocalDensity.current) {
+        androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp.dp.toPx()
+    }
+    val clip = remember(screenWidthPx) {
+        object : androidx.compose.animation.SharedTransitionScope.OverlayClip {
+            override fun getClipPath(
+                sharedContentState: androidx.compose.animation.SharedTransitionScope.SharedContentState,
+                bounds: androidx.compose.ui.geometry.Rect,
+                layoutDirection: androidx.compose.ui.unit.LayoutDirection,
+                density: androidx.compose.ui.unit.Density
+            ): androidx.compose.ui.graphics.Path {
+                val cardRadius = with(density) { 14.dp.toPx() }
+                val cardWidth = with(density) { 112.dp.toPx() }
+                val t = ((bounds.width - cardWidth) / (screenWidthPx - cardWidth)).coerceIn(0f, 1f)
+                val r = cardRadius * (1f - t)
+                return androidx.compose.ui.graphics.Path().apply {
+                    addRoundRect(androidx.compose.ui.geometry.RoundRect(bounds, androidx.compose.ui.geometry.CornerRadius(r, r)))
+                }
+            }
+        }
+    }
+    return with(ctx.st) {
         this@sharedPoster.sharedElement(
             sharedContentState = rememberSharedContentState(key = key),
             animatedVisibilityScope = ctx.av,
-            // a calm, slightly damped spring: no bounce, no snap at the end
             boundsTransform = { _, _ ->
                 androidx.compose.animation.core.spring(
-                    dampingRatio = 0.86f,
-                    stiffness = 380f
+                    dampingRatio = 0.9f,
+                    stiffness = 320f,
+                    visibilityThreshold = androidx.compose.ui.geometry.Rect.VisibilityThreshold
                 )
-            }
+            },
+            clipInOverlayDuringTransition = clip
+        )
+    }
+}
+
+/**
+ * What the page does around the travelling artwork: its content fades and rises a beat after the
+ * artwork starts moving, and on the way out it steps aside quickly so the artwork has the stage.
+ */
+@Composable
+fun Modifier.pageRise(ctx: SharedCtx?): Modifier =
+    if (ctx == null) this else with(ctx.av) {
+        this@pageRise.animateEnterExit(
+            enter = fadeIn(tween(340, delayMillis = 150, easing = androidx.compose.animation.core.FastOutSlowInEasing)) +
+                slideInVertically(tween(480, delayMillis = 110, easing = androidx.compose.animation.core.CubicBezierEasing(0.05f, 0.7f, 0.1f, 1f))) { it / 14 },
+            exit = fadeOut(tween(120)) + slideOutVertically(tween(160)) { it / 24 }
         )
     }
 
