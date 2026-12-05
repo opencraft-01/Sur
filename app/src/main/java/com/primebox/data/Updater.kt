@@ -81,6 +81,7 @@ object Updater {
                 ?: Regex("versionCode\\s*[:=]\\s*(\\d+)", RegexOption.IGNORE_CASE).find(notes)?.groupValues?.getOrNull(1)?.toIntOrNull()
                 ?: return@runCatching null
             val name = tag.removePrefix("v").substringBefore("-c")
+            DevLog.log("UPDATE", "release $tag -> code=$code current=${currentCode()}")
             Info(name.ifBlank { code.toString() }, code, apkUrl, notes)
         }.onFailure { Log.w(TAG, "update check failed: ${it.message}") }.getOrNull()
     }

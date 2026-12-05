@@ -207,7 +207,22 @@ fun PrimeBoxRoot(
         }
         // the check itself is a few kilobytes: always run it so the popup can appear
         kotlinx.coroutines.delay(1200)
-        val info = Updater.check() ?: return@LaunchedEffect
+        // one failed call used to leave the app silent: try a few times
+        var found: Updater.Info? = null
+        repeat(3) { attempt ->
+            found = Updater.check()
+            if (found != null) return@repeat
+            kotlinx.coroutines.delay(2500L * (attempt + 1))
+        }
+        val info = found
+        if (info == null) {
+            com.primebox.data.DevLog.log("UPDATE", "update decision: check failed, no release read")
+            return@LaunchedEffect
+        }
+        com.primebox.data.DevLog.log(
+            "UPDATE",
+            "update decision: release=${info.versionCode} installed=${Updater.currentCode()}"
+        )
         if (info.versionCode <= Updater.currentCode()) return@LaunchedEffect
         Store.lastPromptedUpdate = info.versionCode
         updateInfo = info
