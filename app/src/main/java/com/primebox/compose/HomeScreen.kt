@@ -12,6 +12,8 @@ import androidx.compose.animation.expandHorizontally
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkHorizontally
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.rememberScrollState
@@ -364,6 +366,19 @@ fun HomeScreen(
         }
     }
 
+    // the PrimeBox name folds into the logo while the page is scrolled up, and comes back scrolling down
+    var brandFolded by remember { mutableStateOf(false) }
+    LaunchedEffect(listState) {
+        var last = listState.firstVisibleItemIndex * 100_000 + listState.firstVisibleItemScrollOffset
+        snapshotFlow { listState.firstVisibleItemIndex * 100_000 + listState.firstVisibleItemScrollOffset }
+            .collect { now ->
+                val delta = now - last
+                if (now < 40) brandFolded = false
+                else if (delta > 24) brandFolded = true
+                else if (delta < -24) brandFolded = false
+                if (kotlin.math.abs(delta) > 24 || now < 40) last = now
+            }
+    }
     val solidBar by remember {
         derivedStateOf { listState.firstVisibleItemIndex > 0 || listState.firstVisibleItemScrollOffset > 360 }
     }
@@ -440,7 +455,7 @@ fun HomeScreen(
                             selected = selectedType,
                             onSelect = { selectedType = it },
                             overImage = false,
-                            modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 4.dp)
+                            modifier = Modifier.padding(horizontal = 16.dp).padding(top = 2.dp, bottom = 4.dp)
                         )
                     }
                 }
@@ -569,33 +584,42 @@ fun HomeScreen(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 val shapeFill = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.82f)
-                // logo on a Material 3 cookie
-                Box(
+                // logo + name are ONE Material 3 pill. Scrolling the page up folds the name into the logo
+                // (right to left, with a bounce); scrolling back down lets it out again.
+                Row(
                     Modifier
-                        .size(42.dp)
-                        .background(shapeFill, BadgeShape.Cookie9.asShape()),
-                    contentAlignment = Alignment.Center
-                ) {
-                    androidx.compose.foundation.Image(
-                        painter = androidx.compose.ui.res.painterResource(com.primebox.R.drawable.prime_logo),
-                        contentDescription = null,
-                        modifier = Modifier.size(26.dp)
-                    )
-                }
-                Spacer(Modifier.width(8.dp))
-                // name on a rounded Material 3 pill
-                Text(
-                    "PrimeBox",
-                    style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.Black,
-                    fontStyle = FontStyle.Italic,
-                    letterSpacing = 0.5.sp,
-                    color = MaterialTheme.colorScheme.onSurface,
-                    modifier = Modifier
                         .clip(CircleShape)
                         .background(shapeFill)
-                        .padding(horizontal = 14.dp, vertical = 7.dp)
-                )
+                        .animateContentSize(spring(dampingRatio = 0.5f, stiffness = 420f)),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Box(Modifier.size(42.dp), contentAlignment = Alignment.Center) {
+                        androidx.compose.foundation.Image(
+                            painter = androidx.compose.ui.res.painterResource(com.primebox.R.drawable.prime_logo),
+                            contentDescription = "PrimeBox",
+                            modifier = Modifier.size(26.dp)
+                        )
+                    }
+                    AnimatedVisibility(
+                        visible = !brandFolded,
+                        enter = expandHorizontally(spring(dampingRatio = 0.5f, stiffness = 420f), expandFrom = Alignment.Start) +
+                            slideInHorizontally(spring(dampingRatio = 0.55f, stiffness = 420f)) { -it / 2 } + fadeIn(tween(180)),
+                        exit = shrinkHorizontally(spring(dampingRatio = 0.6f, stiffness = 480f), shrinkTowards = Alignment.Start) +
+                            slideOutHorizontally(tween(220)) { -it / 2 } + fadeOut(tween(160))
+                    ) {
+                        Text(
+                            "PrimeBox",
+                            maxLines = 1,
+                            softWrap = false,
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.Black,
+                            fontStyle = FontStyle.Italic,
+                            letterSpacing = 0.5.sp,
+                            color = MaterialTheme.colorScheme.onSurface,
+                            modifier = Modifier.padding(start = 0.dp, end = 16.dp)
+                        )
+                    }
+                }
                 // only the admin may change which source the home screen shows
                 if (com.primebox.data.Store.isAdmin) {
                 Spacer(Modifier.width(8.dp))
@@ -729,23 +753,27 @@ private fun HeroPager(items: List<Card>, ctx: SharedCtx?, modifier: Modifier = M
                             0f to Color.Black.copy(alpha = 0.30f),
                             0.32f to Color.Transparent,
                             0.55f to Color.Transparent,
-                            0.76f to surface.copy(alpha = 0.60f),
-                            0.90f to surface.copy(alpha = 0.90f),
+                            0.68f to surface.copy(alpha = 0.22f),
+                            0.86f to surface.copy(alpha = 0.45f),
+                            0.96f to surface.copy(alpha = 0.78f),
                             1f to surface
                         )
                     )
                 )
                 }
-                Box(
-                    Modifier.align(Alignment.TopCenter).fillMaxWidth().height(statusTop + 110.dp)
-                        .heroBlur(heroHaze, surface, fromTop = true)
-                )
-                Box(
-                    Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(300.dp)
-                        .heroBlur(heroHaze, surface, fromTop = false)
-                )
+                // the blur strips belong to the glass setting: with glass off the artwork stays sharp
+                if (LocalGlassMode.current != GlassMode.Off) {
+                    Box(
+                        Modifier.align(Alignment.TopCenter).fillMaxWidth().height(statusTop + 52.dp)
+                            .heroBlur(heroHaze, surface, fromTop = true)
+                    )
+                    Box(
+                        Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(230.dp)
+                            .heroBlur(heroHaze, surface, fromTop = false)
+                    )
+                }
                 Column(
-                    Modifier.align(Alignment.BottomCenter).padding(start = 24.dp, end = 24.dp, bottom = 44.dp),
+                    Modifier.align(Alignment.BottomCenter).padding(start = 24.dp, end = 24.dp, bottom = 34.dp),
                     horizontalAlignment = Alignment.CenterHorizontally
                 ) {
                     Text(
@@ -807,7 +835,7 @@ private fun HeroPager(items: List<Card>, ctx: SharedCtx?, modifier: Modifier = M
 
         if (items.size > 1) {
             Row(
-                Modifier.align(Alignment.BottomCenter).padding(bottom = 18.dp),
+                Modifier.align(Alignment.BottomCenter).padding(bottom = 10.dp),
                 horizontalArrangement = Arrangement.spacedBy(5.dp)
             ) {
                 repeat(items.size) { i ->
@@ -847,8 +875,8 @@ private fun Top10Card(rank: Int, card: Card, ctx: SharedCtx?, key: String, onCli
 }
 
 /**
- * "All" filter capsule. Collapsed it is a single chip showing the current filter; tapping it
- * grows a capsule (animated) that holds every other filter. Picking one applies it and folds back.
+ * The type filter, always in plain sight: "All", "Movie", "TvSeries" ... side by side in one scrolling
+ * line, the current one highlighted. Nothing to open first, one tap applies it.
  */
 @Composable
 private fun FilterCapsule(
@@ -865,77 +893,32 @@ private fun FilterCapsule(
         rows.forEach { row -> row.items.forEach { card -> card.type?.let { set.add(it) } } }
         set.toList()
     }
-    var expanded by remember { mutableStateOf(false) }
     val scheme = MaterialTheme.colorScheme
-
-    val capsuleColor by animateColorAsState(
-        if (!expanded) Color.Transparent
-        else if (overImage) Color.Black.copy(alpha = 0.45f) else scheme.surfaceContainerHigh,
-        animationSpec = tween(250), label = "capsule"
-    )
     val chipColors = FilterChipDefaults.filterChipColors(
         containerColor = if (overImage) Color.Black.copy(alpha = 0.38f) else scheme.surfaceContainerHigh,
         labelColor = if (overImage) Color.White else scheme.onSurface,
-        iconColor = if (overImage) Color.White else scheme.onSurfaceVariant,
         selectedContainerColor = if (overImage) Color.White else scheme.secondaryContainer,
         selectedLabelColor = if (overImage) Color.Black else scheme.onSecondaryContainer,
-        selectedLeadingIconColor = if (overImage) Color.Black else scheme.onSecondaryContainer,
-        selectedTrailingIconColor = if (overImage) Color.Black else scheme.onSecondaryContainer
+        selectedLeadingIconColor = if (overImage) Color.Black else scheme.onSecondaryContainer
     )
-    val arrow by animateFloatAsState(if (expanded) 180f else 0f, label = "arrow")
-    val others = buildList<String?> {
-        if (selected != null) add(null)
-        types.filter { it != selected }.forEach { add(it) }
-    }
-
-    Surface(
-        shape = CircleShape,
-        color = capsuleColor,
-        modifier = modifier.animateContentSize(spring(dampingRatio = 0.8f, stiffness = 380f))
+    Row(
+        modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(8.dp)
     ) {
-        Row(
-            Modifier.horizontalScroll(rememberScrollState()).padding(if (expanded) 4.dp else 0.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(6.dp)
-        ) {
-            // the current filter: always visible, toggles the capsule
+        (listOf<String?>(null) + types).forEach { type ->
+            val isSelected = type == selected
             FilterChip(
-                selected = true,
-                onClick = { expanded = !expanded },
-                label = { Text(selected ?: "All") },
-                leadingIcon = { Icon(Icons.Filled.Done, contentDescription = null, modifier = Modifier.size(FilterChipDefaults.IconSize)) },
-                trailingIcon = {
-                    Icon(
-                        Icons.Filled.ExpandMore,
-                        contentDescription = if (expanded) "Collapse filters" else "Show filters",
-                        modifier = Modifier.size(FilterChipDefaults.IconSize).rotate(arrow)
-                    )
-                },
+                selected = isSelected,
+                onClick = { onSelect(type) },
+                label = { Text(type ?: "All") },
+                leadingIcon = if (isSelected) {
+                    { Icon(Icons.Filled.Done, contentDescription = null, modifier = Modifier.size(FilterChipDefaults.IconSize)) }
+                } else null,
                 shape = CircleShape,
                 colors = chipColors,
                 border = null
             )
-            AnimatedVisibility(
-                visible = expanded,
-                enter = expandHorizontally(spring(dampingRatio = 0.85f, stiffness = 320f)) + fadeIn(tween(220)),
-                exit = shrinkHorizontally(tween(200)) + fadeOut(tween(120))
-            ) {
-                Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
-                    others.forEach { type ->
-                        FilterChip(
-                            selected = false,
-                            onClick = {
-                                onSelect(type)
-                                expanded = false
-                            },
-                            label = { Text(type ?: "All") },
-                            shape = CircleShape,
-                            colors = chipColors,
-                            border = null
-                        )
-                    }
-                }
-            }
         }
     }
 }

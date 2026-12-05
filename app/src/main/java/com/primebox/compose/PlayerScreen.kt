@@ -30,6 +30,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.height
@@ -622,14 +623,19 @@ fun PlayerScreen(
         var pvRef by remember { mutableStateOf<PlayerView?>(null) }
         Box(if (inlineMode) Modifier.fillMaxWidth() else Modifier.fillMaxSize()) {
             if (inlineMode) {
-                AmbientBackdrop(pvRef, Modifier.matchParentSize())
+                AmbientBackdrop(
+                    pvRef,
+                    topBand = WindowInsets.statusBars.asPaddingValues().calculateTopPadding(),
+                    bottomBand = 56.dp,
+                    modifier = Modifier.matchParentSize()
+                )
             }
             Column(
                 if (inlineMode) Modifier.fillMaxWidth().windowInsetsPadding(WindowInsets.statusBars.only(WindowInsetsSides.Top))
                 else Modifier.fillMaxSize()
             ) {
             Box(
-                (if (fullscreen || portraitFull) Modifier.fillMaxSize() else Modifier.fillMaxWidth().aspectRatio(videoAspect))
+                (if (fullscreen || portraitFull) Modifier.fillMaxSize() else Modifier.fillMaxWidth().aspectRatio(16f / 9f))
                     .onGloballyPositioned { c ->
                         val b = c.boundsInWindow()
                         if (b.width > 0f && b.height > 0f) {
@@ -646,7 +652,8 @@ fun PlayerScreen(
                             useController = false
                             keepScreenOn = true
                             setShowBuffering(PlayerView.SHOW_BUFFERING_NEVER)
-                            setBackgroundColor(android.graphics.Color.BLACK)
+                            setBackgroundColor(android.graphics.Color.TRANSPARENT)
+                        setShutterBackgroundColor(android.graphics.Color.TRANSPARENT)
                             pvRef = this
                             layoutParams = ViewGroup.LayoutParams(
                                 ViewGroup.LayoutParams.MATCH_PARENT,
@@ -656,7 +663,7 @@ fun PlayerScreen(
                     },
                     update = {
                         it.player = player
-                        it.resizeMode = resizeMode
+                        it.resizeMode = if (fullscreen) resizeMode else androidx.media3.ui.AspectRatioFrameLayout.RESIZE_MODE_FIT
                     },
                     modifier = Modifier.fillMaxSize().then(
                         Modifier.glassSource(videoHaze)
@@ -671,6 +678,7 @@ fun PlayerScreen(
                         player = player,
                         title = title,
                         fullscreen = fullscreen,
+                        allowResize = fullscreen,
                         resizeMode = resizeMode,
                         onResizeMode = { resizeMode = it },
                         onBack = {
@@ -726,7 +734,7 @@ fun PlayerScreen(
                 }
             }
 
-            if (inlineMode) Spacer(Modifier.height(36.dp))
+            if (inlineMode) Spacer(Modifier.height(56.dp))
             }
         }
         if (!fullscreen) {

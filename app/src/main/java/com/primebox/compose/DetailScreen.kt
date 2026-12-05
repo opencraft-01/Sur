@@ -656,10 +656,17 @@ fun DetailScreen(
                         }
                     }
                     itemsIndexed(shownEpisodes) { index, episode ->
-                        val label = buildString {
-                            episode.episode?.let { append("E$it  ") }
-                            append(episode.name?.takeIf { it.isNotBlank() } ?: "Episode ${episode.episode ?: index + 1}")
-                        }
+                        val number = episode.episode ?: (index + 1)
+                        // Providers often name an episode just "E1" / "S5E1": that is a number, not a title
+                        val rawName = episode.name?.trim().orEmpty()
+                        val isPlaceholder = rawName.isBlank() ||
+                            Regex("^(S\\d+\\s*)?E(p(isode)?)?\\s*\\d+$", RegexOption.IGNORE_CASE).matches(rawName) ||
+                            Regex("^Episode\\s*\\d+$", RegexOption.IGNORE_CASE).matches(rawName)
+                        val seasonPart = episode.season?.takeIf { seasons.size > 1 }?.let { "S$it " }.orEmpty()
+                        val label = if (isPlaceholder) "${seasonPart}Episode $number" else "$number. $rawName"
+                        // a landscape still: the episode's own when the provider has one, else the title's backdrop
+                        val thumbUrl = episode.posterUrl?.takeIf { it.isNotBlank() }
+                            ?: loaded?.backgroundPosterUrl ?: loaded?.posterUrl ?: poster
                         Surface(
                             shape = segmentShape(index, shownEpisodes.size, outer = 24.dp, inner = 6.dp),
                             color = if (selectedEpisode == episode) MaterialTheme.colorScheme.secondaryContainer
@@ -667,36 +674,30 @@ fun DetailScreen(
                             modifier = Modifier.padding(horizontal = 16.dp, vertical = 1.dp)
                         ) {
                         ListItem(
-                            headlineContent = { Text(label, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                            headlineContent = { Text(label, maxLines = 1, overflow = TextOverflow.Ellipsis, fontWeight = FontWeight.SemiBold) },
                             supportingContent = {
                                 val sub = episode.description?.takeIf { it.isNotBlank() }
                                     ?: episode.runTime?.let { "$it min" }
                                 if (sub != null) Text(sub, maxLines = 2, overflow = TextOverflow.Ellipsis)
                             },
-                            leadingContent = if (!episode.posterUrl.isNullOrBlank()) {
-                                {
-                                    PosterArt(
-                                        episode.posterUrl, label,
-                                        Modifier.size(width = 96.dp, height = 54.dp).clip(MaterialTheme.shapes.medium),
-                                        showTitleFallback = false
-                                    )
-                                }
-                            } else {
-                                {
-                                    Box(
-                                        Modifier.size(44.dp).background(
-                                            MaterialTheme.colorScheme.primaryContainer,
-                                            CastShapes[index % 3 + 1].asShape()
-                                        ),
-                                        contentAlignment = Alignment.Center
-                                    ) {
-                                        Text(
-                                            (episode.episode ?: (index + 1)).toString(),
-                                            style = MaterialTheme.typography.labelLarge,
-                                            fontWeight = FontWeight.Bold,
-                                            color = MaterialTheme.colorScheme.onPrimaryContainer
-                                        )
+                            leadingContent = {
+                                Box(Modifier.size(width = 120.dp, height = 68.dp).clip(MaterialTheme.shapes.medium)) {
+                                    PosterArt(thumbUrl, label, Modifier.fillMaxSize(), showTitleFallback = false)
+                                    if (episode.posterUrl.isNullOrBlank()) {
+                                        // not the episode's own picture: shade it and stamp the number so rows stay distinct
+                                        Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.35f)))
                                     }
+                                    Text(
+                                        number.toString(),
+                                        style = MaterialTheme.typography.labelLarge,
+                                        fontWeight = FontWeight.Bold,
+                                        color = Color.White,
+                                        modifier = Modifier
+                                            .align(Alignment.BottomStart)
+                                            .padding(6.dp)
+                                            .background(Color.Black.copy(alpha = 0.55f), CircleShape)
+                                            .padding(horizontal = 8.dp, vertical = 2.dp)
+                                    )
                                 }
                             },
                             trailingContent = {

@@ -82,10 +82,15 @@ class PrimeApp : Application(), ImageLoaderFactory {
             .addInterceptor { chain ->
                 var request = chain.request().newBuilder().header("User-Agent", IMAGE_UA).build()
                 // data saver on mobile data: ask TMDB for a small poster instead of the original
-                if (request.url.host == "image.tmdb.org" && com.primebox.data.Net.shouldSaveData(this@PrimeApp)) {
-                    val small = request.url.encodedPath.replace(Regex("/(original|w1280|w780|w500)/"), "/w342/")
-                    if (small != request.url.encodedPath) {
-                        request = request.newBuilder().url(request.url.newBuilder().encodedPath(small).build()).build()
+                if (request.url.host == "image.tmdb.org") {
+                    // data saver: a small poster; otherwise always the full-resolution original (4K sharp
+                    // artwork everywhere; Coil still decodes it down to the size of the view)
+                    val saving = com.primebox.data.Net.shouldSaveData(this@PrimeApp)
+                    val target = request.url.encodedPath.replace(
+                        Regex("/(original|w\\d+|h\\d+)/"), if (saving) "/w342/" else "/original/"
+                    )
+                    if (target != request.url.encodedPath) {
+                        request = request.newBuilder().url(request.url.newBuilder().encodedPath(target).build()).build()
                     }
                 }
                 chain.proceed(request)

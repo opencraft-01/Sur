@@ -51,6 +51,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
@@ -135,9 +136,9 @@ fun PrimeNavBar(
                     state = gs,
                     shape = ContainerShape,
                     fallback = scheme.surfaceContainerHigh,
-                    tint = Color.White,
-                    rim = scheme.onSurface.copy(alpha = 0.24f),
-                    tintAlpha = 0.12f,
+                    tint = scheme.surfaceContainerHigh,
+                    rim = scheme.onSurface.copy(alpha = 0.22f),
+                    tintAlpha = 0.62f,
                     blur = 20.dp
                 )
         ) {
@@ -204,9 +205,9 @@ private fun RoundButton(open: Boolean, glassState: GlassState, reduce: Boolean, 
                 state = glassState,
                 shape = CircleShape,
                 fallback = scheme.surfaceContainerHigh,
-                tint = Color.White,
-                rim = scheme.onSurface.copy(alpha = 0.24f),
-                tintAlpha = 0.12f,
+                tint = scheme.surfaceContainerHigh,
+                rim = scheme.onSurface.copy(alpha = 0.22f),
+                tintAlpha = 0.62f,
                 blur = 20.dp,
                 touch = touch,
                 zoom = 0.2f
@@ -241,6 +242,10 @@ private fun DockTabs(
     val iconState = rememberGlassState()
     val touch = rememberGlassTouch()
     val scope = rememberCoroutineScope()
+    // the selected tab's pill has to stand out from the glass around it, in light and in dark
+    val pillColor = if (glassOn) {
+        if (scheme.surface.luminance() > 0.5f) Color.White else Color.White.copy(alpha = 0.20f)
+    } else scheme.surfaceBright
 
     BoxWithConstraints(
         Modifier.fillMaxSize().padding(6.dp).liquidTouch(touch, pressedScale = 1f)
@@ -266,18 +271,25 @@ private fun DockTabs(
             }
             coroutineScope {
                 launch { settle.animateTo(0f, tween(110)) }
-                x.animateTo(target, spring(dampingRatio = 0.65f, stiffness = 400f))
+                x.animateTo(target, spring(dampingRatio = 0.78f, stiffness = 420f))
             }
             settle.animateTo(1f, tween(260))
         }
 
-        fun pillX(): Float = if (dragging) dragX else x.value
         fun lens(): Float = maxOf(1f - settle.value, touch.press).coerceIn(0f, 1f)
-        // squash and stretch with speed: width grows by v/7000 (max 0.28), height shrinks by 45% of that
+        // squash and stretch with speed: width grows by v/9000 (max 0.16), height shrinks by 45% of that
         fun stretch(): Float {
             if (reduce) return 0f
             val v = if (dragging) dragV else x.velocity
-            return minOf(abs(v) / 7000f, 0.28f)
+            return minOf(abs(v) / 9000f, 0.16f)
+        }
+        fun pillScaleX(): Float = 1f + stretch() + 0.06f * lens()
+        // The pill never leaves the bar: the spring may overshoot and the stretch grows the pill about its
+        // centre, so the position is held where the pill's visible edges still sit inside the track.
+        fun pillX(): Float {
+            val raw = if (dragging) dragX else x.value
+            val half = itemWpx * (pillScaleX() - 1f) / 2f
+            return raw.coerceIn(half, (maxX - half).coerceAtLeast(half))
         }
 
         // the lens is driven by "moving or touched", not only by touch
@@ -315,7 +327,7 @@ private fun DockTabs(
                                 if (idx != selectedIndex) {
                                     onSelect(idx)
                                 } else {
-                                    x.animateTo(idx * itemWpx, spring(dampingRatio = 0.65f, stiffness = 400f))
+                                    x.animateTo(idx * itemWpx, spring(dampingRatio = 0.78f, stiffness = 420f))
                                     settle.animateTo(1f, tween(260))
                                 }
                             }
@@ -325,7 +337,7 @@ private fun DockTabs(
                                 x.snapTo(dragX)
                                 dragging = false
                                 dragV = 0f
-                                x.animateTo(selectedIndex * itemWpx, spring(dampingRatio = 0.65f, stiffness = 400f))
+                                x.animateTo(selectedIndex * itemWpx, spring(dampingRatio = 0.78f, stiffness = 420f))
                                 settle.animateTo(1f, tween(260))
                             }
                         }
@@ -343,11 +355,11 @@ private fun DockTabs(
                             val l = lens()
                             alpha = if (glassOn) (1f - l) * 0.94f + 0.0f else 1f
                             val s = stretch()
-                            scaleX = 1f + s + 0.12f * l
-                            scaleY = 1f - 0.45f * s + 0.12f * l
+                            scaleX = pillScaleX()
+                            scaleY = 1f - 0.45f * s + 0.06f * l
                         }
                         .clip(CircleShape)
-                        .background(scheme.surfaceBright)
+                        .background(pillColor)
                 )
                 Row(Modifier.fillMaxSize()) {
                     items.forEachIndexed { index, item ->
@@ -400,16 +412,16 @@ private fun DockTabs(
                             val l = lens()
                             alpha = l
                             val s = stretch()
-                            scaleX = 1f + s + 0.12f * l
-                            scaleY = 1f - 0.45f * s + 0.12f * l
+                            scaleX = pillScaleX()
+                            scaleY = 1f - 0.45f * s + 0.06f * l
                         }
                         .glassSurface(
                             state = iconState,
                             shape = CircleShape,
                             fallback = Color.Transparent,
-                            tint = scheme.surfaceBright,
+                            tint = pillColor,
                             rim = scheme.onSurface.copy(alpha = 0.40f),
-                            tintAlpha = 0.18f,
+                            tintAlpha = 0.30f,
                             blur = 4.dp,
                             touch = pillTouch,
                             zoom = 0.2f,

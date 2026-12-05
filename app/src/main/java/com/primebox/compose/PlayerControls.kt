@@ -128,6 +128,7 @@ fun PlayerControls(
     player: Player,
     title: String,
     fullscreen: Boolean,
+    allowResize: Boolean = true,
     resizeMode: Int,
     onResizeMode: (Int) -> Unit,
     onBack: () -> Unit,
@@ -297,6 +298,8 @@ fun PlayerControls(
                         overflow = TextOverflow.Ellipsis,
                         modifier = Modifier.weight(1f)
                     )
+                    // room for the three-dot button, which sits at this end of the row
+                    Spacer(Modifier.width(52.dp))
                 }
 
                 // centre: BitChord's transport row. Previous / next rewind and forward 10 s, since a
@@ -349,8 +352,6 @@ fun PlayerControls(
                             if (fullscreen) "Exit fullscreen" else "Fullscreen"
                         ) { onToggleFullscreen(); touch++ }
                     }
-                    // the row below belongs to the three-dot menu, which is drawn on top of everything
-                    Spacer(Modifier.height(if (compact) 38.dp else 44.dp))
                 }
 
                 val resizeName = when (resizeMode) {
@@ -386,10 +387,12 @@ fun PlayerControls(
                         locked = true; visible = false; lockHint = true
                         DevLog.log("PLAYER", "controls locked")
                     },
+                    showResize = allowResize,
                     modifier = Modifier
-                        .align(Alignment.BottomEnd)
+                        .align(Alignment.TopEnd)
+                        .windowInsetsPadding(WindowInsets.statusBars.only(WindowInsetsSides.Top))
                         .windowInsetsPadding(WindowInsets.displayCutout.only(WindowInsetsSides.End))
-                        .padding(end = 16.dp, bottom = 6.dp)
+                        .padding(end = 12.dp, top = 8.dp)
                 )
             }
         }
@@ -569,11 +572,14 @@ private fun MoreMenu(
     onLanguage: () -> Unit,
     onSpeed: () -> Unit,
     onLock: () -> Unit,
+    showResize: Boolean = true,
     modifier: Modifier = Modifier
 ) {
     val e by animateFloatAsState(if (open) 1f else 0f, spring(dampingRatio = 0.8f, stiffness = 380f), label = "menuMorph")
-    val panelW = 318.dp
-    val panelH = 128.dp
+    // the button is at the top; the tiles open downwards under it. Crop / Fit / Stretch is a
+    // landscape thing, so in portrait there is one tile fewer.
+    val panelW = if (showResize) 318.dp else 248.dp
+    val panelH = 142.dp
     val btn = 44.dp
     val width = (btn + (panelW - btn) * e).coerceAtLeast(btn)
     val height = (btn + (panelH - btn) * e).coerceAtLeast(btn)
@@ -595,10 +601,10 @@ private fun MoreMenu(
                     .align(Alignment.TopStart)
                     .requiredSize(panelW, panelH)
                     .graphicsLayer { alpha = ((e - 0.45f) / 0.55f).coerceIn(0f, 1f) }
-                    .padding(start = 12.dp, end = 12.dp, top = 10.dp)
+                    .padding(start = 12.dp, end = 12.dp, top = btn + 6.dp)
             ) {
                 Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    MenuTile(resizeIcon, resizeName, "Screen", onResize)
+                    if (showResize) MenuTile(resizeIcon, resizeName, "Screen", onResize)
                     MenuTile(Icons.Filled.Language, "Language", "Audio · Subs", onLanguage)
                     MenuTile(Icons.Filled.Speed, speedText, "Speed", onSpeed)
                     MenuTile(Icons.Filled.LockOpen, "Lock", "Controls", onLock)
@@ -608,7 +614,7 @@ private fun MoreMenu(
         // the dots and the cross are the same button: they swap by turning
         Box(
             Modifier
-                .align(Alignment.BottomEnd)
+                .align(Alignment.TopEnd)
                 .size(btn)
                 .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null, onClick = onToggle),
             contentAlignment = Alignment.Center

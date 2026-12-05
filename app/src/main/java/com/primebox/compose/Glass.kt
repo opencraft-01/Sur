@@ -288,7 +288,7 @@ fun Modifier.glassSurface(
             }
         },
         backdropScale = scale
-    ).then(if (liquid) Modifier else Modifier.border(0.8.dp, rim, shape))
+    ).then(if (rim.alpha > 0.01f) Modifier.border(0.8.dp, rim, shape) else Modifier)
 }
 
 /**
@@ -313,8 +313,18 @@ fun GlassWindowBlur(radius: Dp = 28.dp) {
 
 /** Container colour for sheets: opaque normally, see-through in glass mode so the blur shows. */
 @Composable
-fun glassSheetColor(base: Color): Color =
-    if (LocalGlassMode.current == GlassMode.Off) base else base.copy(alpha = 0.72f)
+fun glassSheetColor(base: Color): Color {
+    if (LocalGlassMode.current == GlassMode.Off) return base
+    val context = LocalContext.current
+    // A sheet lives in its own window. It may be see-through only when the system really blurs what is
+    // behind that window; without cross-window blur a clear sheet just shows the page's text through it.
+    val blurs = remember(context) {
+        Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && runCatching {
+            (context.getSystemService(Context.WINDOW_SERVICE) as WindowManager).isCrossWindowBlurEnabled
+        }.getOrDefault(false)
+    }
+    return base.copy(alpha = if (blurs) 0.80f else 0.97f)
+}
 
 /** Top-bar colours: see-through in glass mode so the pane behind shows, stock otherwise. */
 @Composable
