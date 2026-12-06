@@ -63,7 +63,8 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import coil.compose.SubcomposeAsyncImage
 import coil.request.ImageRequest
-import com.primebox.data.Card as MediaCard
+import com.primebox.data.Card
+import com.primebox.data.MediaCard as MediaCard
 
 // ------------------------------------------------------------ shared elements
 

@@ -3,6 +3,9 @@ package com.primebox.data
 import com.lagradost.cloudstream3.SearchResponse
 
 /** UI model for one poster card — decoupled from the library type so it can be cached. */
+/** The UI refers to this model as MediaCard in newer screens. */
+typealias MediaCard = Card
+
 data class Card(
     val name: String,
     val url: String,
