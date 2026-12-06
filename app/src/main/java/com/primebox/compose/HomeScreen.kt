@@ -740,8 +740,9 @@ private fun HeroPager(
     }
 
     // a single autoplay job that never fights a drag or an in-flight scroll
-    LaunchedEffect(heroIds, dragged) {
-        if (items.size < 2 || dragged) return@LaunchedEffect
+    val pageCovered = LocalPageCovered.current
+    LaunchedEffect(heroIds, dragged, pageCovered) {
+        if (items.size < 2 || dragged || pageCovered) return@LaunchedEffect
         while (true) {
             delay(5000)
             if (dragged || pager.isScrollInProgress) continue

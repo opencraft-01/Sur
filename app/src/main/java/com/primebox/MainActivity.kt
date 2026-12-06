@@ -45,6 +45,20 @@ class MainActivity : androidx.appcompat.app.AppCompatActivity() {
         return super.dispatchTouchEvent(ev)
     }
 
+    /** Home button / gesture while a film plays: Android < 12 needs this to open the popup (12+ auto-enters). */
+    override fun onUserLeaveHint() {
+        super.onUserLeaveHint()
+        if (android.os.Build.VERSION.SDK_INT < android.os.Build.VERSION_CODES.S) {
+            com.primebox.compose.Pip.enter(this)
+        }
+    }
+
+    override fun onPictureInPictureModeChanged(isInPictureInPictureMode: Boolean, newConfig: android.content.res.Configuration) {
+        super.onPictureInPictureModeChanged(isInPictureInPictureMode, newConfig)
+        com.primebox.compose.Pip.inPip = isInPictureInPictureMode
+        com.primebox.data.DevLog.log("PIP", if (isInPictureInPictureMode) "popup window on" else "popup window off")
+    }
+
     override fun onResume() {
         super.onResume()
         com.lagradost.cloudstream3.CloudStreamApp.setActivity(this)

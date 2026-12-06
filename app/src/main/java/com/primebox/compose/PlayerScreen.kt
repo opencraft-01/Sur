@@ -58,6 +58,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
@@ -199,6 +200,9 @@ fun PlayerScreen(
     headers: Map<String, String>,
     type: String? = null,
     onOpenDetail: ((MediaCard) -> Unit)? = null,
+    minimized: Boolean = false,
+    bodyAlpha: () -> Float = { 1f },
+    onMinimize: () -> Unit = {},
     onBack: () -> Unit
 ) {
     val context = LocalContext.current
@@ -361,8 +365,8 @@ fun PlayerScreen(
                     if (!orientationApplied) {
                         orientationApplied = true
                         // a wide video turns the phone to landscape, a tall one fills the portrait screen
-                        if (tall) { portraitFull = true; fullscreen = false } else { fullscreen = true; portraitFull = false }
-                        DevLog.log("PLAYER", "auto screen: ${if (tall) "portrait fullscreen" else "landscape fullscreen"}")
+                        if (tall) { portraitFull = true; fullscreen = false }
+                        DevLog.log("PLAYER", "auto screen: ${if (tall) "portrait fullscreen" else "stays inline"}")
                     }
                 }
             }
@@ -437,50 +441,88 @@ fun PlayerScreen(
         }
     }
 
-    fun pipRatio(): android.util.Rational = runCatching {
-        val size = player.videoSize
-        if (size.width > 0 && size.height > 0) android.util.Rational(size.width, size.height)
-        else android.util.Rational(16, 9)
-    }.getOrDefault(android.util.Rational(16, 9))
+    // ---- picture in picture + in-app mini player ----
+    // inPip: the real system popup window. minimized: the small in-app floating player (PrimeBoxRoot draws it).
+    // In both, only the picture is shown; the film keeps playing because this composable stays alive.
+    val inPip = Pip.inPip
+    val compact = inPip
 
-    // stop playing when the app goes to the background
+    fun reallyPlaying(): Boolean = runCatching {
+        player.playerError == null && player.playWhenReady &&
+            (player.playbackState == Player.STATE_READY || player.playbackState == Player.STATE_BUFFERING)
+    }.getOrDefault(false)
+
+    fun refreshPip() {
+        val s = player.videoSize
+        Pip.update(activity, reallyPlaying(), s.width, s.height, null)
+    }
+
+    // arm / disarm the popup from the real player state (any change: play, pause, buffering, error, size)
+    DisposableEffect(player) {
+        PlayerUi.player = player
+        val l = object : Player.Listener {
+            override fun onEvents(p: Player, events: Player.Events) {
+                PlayerUi.playing = p.isPlaying
+                refreshPip()
+            }
+        }
+        player.addListener(l)
+        refreshPip()
+        onDispose {
+            player.removeListener(l)
+            if (PlayerUi.player === player) PlayerUi.player = null
+            Pip.disarm(activity)
+        }
+    }
+
+    // leaving the app pauses the film, except into the popup window
     DisposableEffect(lifecycleOwner, player) {
         val observer = LifecycleEventObserver { _, event ->
-            if (event == Lifecycle.Event.ON_STOP || event == Lifecycle.Event.ON_PAUSE) {
-                val activity = context as? android.app.Activity
-                val inPip = android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.N &&
+            if (event == Lifecycle.Event.ON_STOP) {
+                val inPopup = android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.N &&
                     activity?.isInPictureInPictureMode == true
-                // the mini player is a background state: pausing here killed the video
-                if (!inPip) player.pause()
+                if (!inPopup) player.pause()
             }
         }
         lifecycleOwner.lifecycle.addObserver(observer)
         onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
     }
 
-    // orientation + system bars follow the fullscreen flag
-    DisposableEffect(fullscreen, portraitFull) {
-        activity?.requestedOrientation = if (fullscreen) {
-            ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
-        } else {
-            ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
+    val lightBefore = remember {
+        activity?.window?.let { WindowCompat.getInsetsController(it, it.decorView).isAppearanceLightStatusBars } ?: false
+    }
+
+    // orientation + system bars follow the fullscreen flag (and are left alone while mini / popup)
+    SideEffect { PlayerUi.immersive = fullscreen || portraitFull }
+    // folding into the mini player ends fullscreen
+    LaunchedEffect(minimized) { if (minimized) { fullscreen = false; portraitFull = false } }
+
+    DisposableEffect(fullscreen, portraitFull, compact, minimized) {
+        activity?.requestedOrientation = when {
+            compact || minimized -> ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
+            fullscreen -> ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
+            else -> ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
         }
         activity?.window?.let { window ->
             val controller = WindowCompat.getInsetsController(window, window.decorView)
-            controller.isAppearanceLightStatusBars = false
-            if (fullscreen || portraitFull) {
-                controller.hide(WindowInsetsCompat.Type.systemBars())
-                controller.systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
-            } else {
+            if (compact || minimized) {
+                controller.isAppearanceLightStatusBars = lightBefore
                 controller.show(WindowInsetsCompat.Type.systemBars())
+            } else {
+                controller.isAppearanceLightStatusBars = false
+                if (fullscreen || portraitFull) {
+                    controller.hide(WindowInsetsCompat.Type.systemBars())
+                    controller.systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+                } else {
+                    controller.show(WindowInsetsCompat.Type.systemBars())
+                }
             }
         }
         onDispose { }
     }
 
-    // leaving the player must give the rest of the app its normal orientation and bars back
+    // closing the player for good gives the rest of the app its orientation and bars back
     DisposableEffect(Unit) {
-        val lightBefore = activity?.window?.let { WindowCompat.getInsetsController(it, it.decorView).isAppearanceLightStatusBars } ?: false
         onDispose {
             activity?.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
             activity?.window?.let { window ->
@@ -491,94 +533,52 @@ fun PlayerScreen(
         }
     }
 
-    // keep picture in picture armed while the video is playing, so leaving the app
-    // (home button or back) shrinks it to the mini player
-    LaunchedEffect(player) {
-        val activity = context as? android.app.Activity ?: return@LaunchedEffect
-        if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.O) {
-            runCatching {
-                activity.setPictureInPictureParams(
-                    android.app.PictureInPictureParams.Builder()
-                        .setAspectRatio(pipRatio())
-                        .apply { videoRect[0]?.let { setSourceRectHint(it) } }
-                        .build()
-                )
-            }
-        }
-        if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.S) {
-            val listener = object : androidx.media3.common.Player.Listener {
-                override fun onIsPlayingChanged(isPlaying: Boolean) {
-                    runCatching {
-                        val reallyPlaying = isPlaying &&
-                            player.playerError == null && player.duration > 0
-                        activity.setPictureInPictureParams(
-                            android.app.PictureInPictureParams.Builder()
-                                .setAspectRatio(pipRatio())
-                        .apply { videoRect[0]?.let { setSourceRectHint(it) } }
-                                .setAutoEnterEnabled(reallyPlaying)
-                                .build()
-                        )
-                    }
-                }
-
-                override fun onPlayerError(error: androidx.media3.common.PlaybackException) {
-                    // a broken file must not leave picture in picture armed
-                    runCatching {
-                        activity.setPictureInPictureParams(
-                            android.app.PictureInPictureParams.Builder()
-                                .setAspectRatio(pipRatio())
-                        .apply { videoRect[0]?.let { setSourceRectHint(it) } }
-                                .setAutoEnterEnabled(false)
-                                .build()
-                        )
-                    }
-                }
-            }
-            player.addListener(listener)
-        }
+    /** Back / swipe-down / back arrow: a running film shrinks into the in-app mini player, anything else closes. */
+    fun closeOrMini() {
+        if (reallyPlaying()) onMinimize() else onBack()
     }
 
-    // system back exits fullscreen first
-    BackHandler {
+    // system back: leave fullscreen first, then shrink or close
+    BackHandler(enabled = !minimized && !inPip) {
         if (fullscreen) {
             fullscreen = false
             portraitFull = videoPortrait
-            return@BackHandler
-        }
-        val activity = context as? android.app.Activity
-        val playing = runCatching {
-            // only a video that is actually running may shrink into the mini player;
-            // a failed or empty stream must simply close
-            player.playerError == null &&
-                player.isPlaying &&
-                player.playbackState == androidx.media3.common.Player.STATE_READY &&
-                player.duration > 0
-        }.getOrDefault(false)
-        val pip = activity != null && playing && android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.O
-        if (pip) {
-            runCatching {
-                activity!!.enterPictureInPictureMode(
-                    android.app.PictureInPictureParams.Builder()
-                        .setAspectRatio(pipRatio())
-                        .apply { videoRect[0]?.let { setSourceRectHint(it) } }
-                        .build()
-                )
-            }
         } else {
-            val activity = context as? android.app.Activity
-            if (activity != null && android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.S) {
-                runCatching {
-                    activity.setPictureInPictureParams(
-                        android.app.PictureInPictureParams.Builder()
-                            .setAspectRatio(pipRatio())
-                            .apply { videoRect[0]?.let { setSourceRectHint(it) } }
-                            .setAutoEnterEnabled(false)
-                            .build()
-                    )
+            closeOrMini()
+        }
+    }
+
+    fun newVideoView(ctx: android.content.Context): PlayerView =
+        // inflated so the surface is a TextureView, which Haze can blur (a SurfaceView can't be sampled)
+        (android.view.LayoutInflater.from(ctx).inflate(com.primebox.R.layout.player_view_texture, null) as PlayerView).apply {
+            useController = false
+            keepScreenOn = true
+            setShowBuffering(PlayerView.SHOW_BUFFERING_NEVER)
+            setBackgroundColor(android.graphics.Color.TRANSPARENT)
+            setShutterBackgroundColor(android.graphics.Color.TRANSPARENT)
+            layoutParams = ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
+        }
+
+    // mini player and popup window: just the picture
+    if (compact) {
+        Box(
+            Modifier.fillMaxSize().background(Color.Black).onGloballyPositioned { c ->
+                val bb = c.boundsInWindow()
+                if (bb.width > 0f && bb.height > 0f && !minimized) {
+                    videoRect[0] = android.graphics.Rect(bb.left.toInt(), bb.top.toInt(), bb.right.toInt(), bb.bottom.toInt())
                 }
             }
-            onBack()
+        ) {
+            AndroidView(
+                factory = { ctx -> newVideoView(ctx) },
+                update = {
+                    it.player = player
+                    it.resizeMode = androidx.media3.ui.AspectRatioFrameLayout.RESIZE_MODE_FIT
+                },
+                modifier = Modifier.fillMaxSize()
+            )
         }
+        return
     }
 
     val closePx = with(density) { 120.dp.toPx() }
@@ -600,7 +600,8 @@ fun PlayerScreen(
             }
             .background(Color.Black)
             .pointerInput(fullscreen) {
-                if (!fullscreen && !portraitFull) {
+                // the sheet host (PlayerSheet) owns the drag-down gesture now
+                if (false) {
                     detectVerticalDragGestures(
                         onVerticalDrag = { change, delta ->
                             change.consume()
@@ -610,7 +611,7 @@ fun PlayerScreen(
                             dragScope.launch {
                                 if (dragY.value > closePx) {
                                     DevLog.log("PLAYER", "closed by drag down")
-                                    onBack()
+                                    closeOrMini()
                                 } else {
                                     dragY.animateTo(0f, spring(dampingRatio = 0.75f, stiffness = 420f))
                                 }
@@ -650,22 +651,7 @@ fun PlayerScreen(
             ) {
                 val videoHaze = rememberGlassState()
                 AndroidView(
-                    factory = { ctx ->
-                        // inflated so the surface is a TextureView, which Haze can blur (a SurfaceView can't be sampled)
-                        (android.view.LayoutInflater.from(ctx).inflate(com.primebox.R.layout.player_view_texture, null) as PlayerView).apply {
-                            // the controls are our own Material 3 ones (PlayerControls)
-                            useController = false
-                            keepScreenOn = true
-                            setShowBuffering(PlayerView.SHOW_BUFFERING_NEVER)
-                            setBackgroundColor(android.graphics.Color.TRANSPARENT)
-                        setShutterBackgroundColor(android.graphics.Color.TRANSPARENT)
-                            pvRef = this
-                            layoutParams = ViewGroup.LayoutParams(
-                                ViewGroup.LayoutParams.MATCH_PARENT,
-                                ViewGroup.LayoutParams.MATCH_PARENT
-                            )
-                        }
-                    },
+                    factory = { ctx -> newVideoView(ctx).also { pvRef = it } },
                     update = {
                         it.player = player
                         it.resizeMode = if (fullscreen) resizeMode else androidx.media3.ui.AspectRatioFrameLayout.RESIZE_MODE_FIT
@@ -677,7 +663,7 @@ fun PlayerScreen(
                         .then(if (inlineMode) Modifier.edgeFeather(top = 14.dp, bottom = 40.dp) else Modifier)
                 )
 
-                if (error == null) {
+                if (error == null && !minimized) {
                   androidx.compose.runtime.CompositionLocalProvider(
                     LocalVideoHaze provides videoHaze
                   ) {
@@ -689,7 +675,7 @@ fun PlayerScreen(
                         resizeMode = resizeMode,
                         onResizeMode = { resizeMode = it },
                         onBack = {
-                            if (fullscreen) { fullscreen = false; portraitFull = videoPortrait } else onBack()
+                            if (fullscreen) { fullscreen = false; portraitFull = videoPortrait } else closeOrMini()
                         },
                         onToggleFullscreen = {
                             if (fullscreen) {
@@ -750,6 +736,7 @@ fun PlayerScreen(
                 Modifier
                     .weight(1f)
                     .fillMaxWidth()
+                    .graphicsLayer { alpha = bodyAlpha() }
                     .background(MaterialTheme.colorScheme.surface),
                 contentPadding = PaddingValues(bottom = 24.dp)
             ) {

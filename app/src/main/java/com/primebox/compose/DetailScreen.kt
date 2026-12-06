@@ -372,12 +372,12 @@ fun DetailScreen(
         ) {
             // ---- header: artwork, scrim, title ----
             item {
-                Box(Modifier.fillMaxWidth().height(440.dp)) {
+                Box(Modifier.fillMaxWidth().height(460.dp)) {
                     val glassState = rememberGlassState()
                     val detailHaze = remember { dev.chrisbanes.haze.HazeState() }
-                    val topGap = WindowInsets.statusBars.asPaddingValues().calculateTopPadding() + 40.dp
+                    val topBlurH = WindowInsets.statusBars.asPaddingValues().calculateTopPadding() + 110.dp
                     val surfaceC = MaterialTheme.colorScheme.surface
-                    Box(Modifier.fillMaxSize().padding(top = topGap).glassSource(glassState).hazeSource(detailHaze)) {
+                    Box(Modifier.fillMaxSize().glassSource(glassState).hazeSource(detailHaze)) {
                     // The shared element is always the SAME image the card showed, so it flies out and
                     // lands back without swapping pictures mid-flight. The sharper backdrop fades in
                     // over it once the screen has settled, and goes again as the screen leaves.
@@ -394,14 +394,14 @@ fun DetailScreen(
                     Box(
                         Modifier.fillMaxSize().background(
                             Brush.verticalGradient(
-                                0f to surfaceC.copy(alpha = 0.55f),
-                                0.22f to Color.Transparent,
+                                0f to surfaceC.copy(alpha = 0.35f),
+                                0.25f to Color.Transparent,
                                 1f to surfaceC
                             )
                         )
                     )
                     if (LocalGlassMode.current != GlassMode.Off) {
-                        Box(Modifier.align(Alignment.TopCenter).fillMaxWidth().height(90.dp)
+                        Box(Modifier.align(Alignment.TopCenter).fillMaxWidth().height(topBlurH)
                             .heroBlur(detailHaze, surfaceC, fromTop = true))
                         Box(Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(230.dp)
                             .heroBlur(detailHaze, surfaceC, fromTop = false))

@@ -30,6 +30,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.size
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.asPaddingValues
@@ -159,6 +160,18 @@ fun PrimeBoxRoot(
 
     val current = stack.last()
     val topLevel = tabs.any { it.route == current }
+    // The page under any Detail stays composed (Detail floats above it), so closing a Detail no longer
+    // rebuilds Home from scratch in the middle of the poster's flight.
+    val base: Route = stack.lastOrNull { it !is Route.Detail } ?: Route.Home
+    val detailTop: Route.Detail? = stack.last() as? Route.Detail
+    val baseTopLevel = tabs.any { it.route == base }
+    // the covered page reports "not visible" while a Detail is open, which is what lets its card and
+    // the Detail's artwork match up as one shared element
+    val coveredTransition = androidx.compose.animation.core.updateTransition(
+        targetState = if (detailTop != null) androidx.compose.animation.EnterExitState.PostExit
+        else androidx.compose.animation.EnterExitState.Visible,
+        label = "covered"
+    )
 
     // every page change shows up in the Developer log immediately
     LaunchedEffect(current) {
@@ -174,6 +187,17 @@ fun PrimeBoxRoot(
     fun push(route: Route) {
         com.primebox.data.DevLog.log("NAV", "push ${route.toString().substringBefore('(')}")
         stack.add(route)
+    }
+
+    // The player is not a page in the stack: it floats above every page, so it can shrink into a mini
+    // player (keeps playing while you browse) and into the system popup when the app is left.
+    var playerRoute by remember { mutableStateOf<Route.Player?>(null) }
+    var playerMini by remember { mutableStateOf(false) }
+
+    fun openPlayer(route: Route.Player) {
+        com.primebox.data.DevLog.log("NAV", "open player")
+        playerRoute = route
+        playerMini = false
     }
 
     fun pop() {
@@ -234,7 +258,7 @@ fun PrimeBoxRoot(
     val navInset = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
     val navStyle = NavPrefs.style
     val barInset = when {
-        !topLevel -> 0.dp
+        !baseTopLevel -> 0.dp
         navStyle == NavStyle.Docked -> DockedBarHeight + navInset
         else -> 88.dp + navInset
     }
@@ -251,7 +275,7 @@ fun PrimeBoxRoot(
         Box(Modifier.fillMaxSize().padding(bottom = inner.calculateBottomPadding()).glassSource(glassState)) {
             SharedTransitionLayout {
                 AnimatedContent(
-                    targetState = current,
+                    targetState = base,
                     label = "route",
                     transitionSpec = {
                         // the poster flies between screens (shared element); the page behind it eases in with a
@@ -296,7 +320,12 @@ fun PrimeBoxRoot(
                         }
                     }
                 ) { route ->
-                    val ctx = SharedCtx(this@SharedTransitionLayout, this)
+                    val realScope: androidx.compose.animation.AnimatedVisibilityScope = this
+                    val coveredScope = object : androidx.compose.animation.AnimatedVisibilityScope by realScope {
+                        override val transition get() = coveredTransition
+                    }
+                    val ctx = SharedCtx(this@SharedTransitionLayout, coveredScope)
+                    androidx.compose.runtime.CompositionLocalProvider(LocalPageCovered provides (detailTop != null)) {
                     Box(Modifier.fillMaxSize()) {
                         when (route) {
                             is Route.Home -> HomeScreen(
@@ -318,10 +347,10 @@ fun PrimeBoxRoot(
                                     push(Route.Detail(url, name, poster, api, "library|$url"))
                                 },
                                 onPlayUri = { uri, title ->
-                                    push(Route.Player(uri, null, title, "Device", emptyMap()))
+                                    openPlayer(Route.Player(uri, null, title, "Device", emptyMap()))
                                 },
                                 onPlayLocal = { file, title ->
-                                    push(Route.Player(android.net.Uri.fromFile(file).toString(), null, title, "Downloaded", emptyMap()))
+                                    openPlayer(Route.Player(android.net.Uri.fromFile(file).toString(), null, title, "Downloaded", emptyMap()))
                                 }
                             )
 
@@ -351,7 +380,35 @@ fun PrimeBoxRoot(
                                 onBack = { pop() }
                             )
 
-                            is Route.Detail -> DetailScreen(
+                            is Route.Detail -> Unit
+                            is Route.Player -> Unit
+                        }
+                    }
+                    }
+                }
+                // Detail floats above the page that stays alive underneath
+                AnimatedContent(
+                    targetState = detailTop,
+                    label = "detail",
+                    modifier = if (detailTop != null) Modifier.fillMaxSize().clickable(
+                        interactionSource = remember { androidx.compose.foundation.interaction.MutableInteractionSource() },
+                        indication = null
+                    ) { } else Modifier,
+                    transitionSpec = {
+                        val settle = androidx.compose.animation.core.CubicBezierEasing(0.05f, 0.7f, 0.1f, 1f)
+                        when {
+                            initialState == null -> (fadeIn(tween(200, easing = settle)) togetherWith
+                                androidx.compose.animation.ExitTransition.None).apply { targetContentZIndex = 1f }
+                            targetState == null -> (androidx.compose.animation.EnterTransition.None togetherWith
+                                fadeOut(tween(260, easing = androidx.compose.animation.core.FastOutSlowInEasing))).apply { targetContentZIndex = -1f }
+                            else -> fadeIn(tween(220)) togetherWith fadeOut(tween(120))
+                        }
+                    }
+                ) { route ->
+                    if (route != null) {
+                        val ctx = SharedCtx(this@SharedTransitionLayout, this)
+                        Box(Modifier.fillMaxSize()) {
+                            DetailScreen(
                                 url = route.url,
                                 title = route.name,
                                 poster = route.poster,
@@ -360,7 +417,7 @@ fun PrimeBoxRoot(
                                 ctx = ctx,
                                 onBack = { pop() },
                                 onPlay = { link, title ->
-                                    push(
+                                    openPlayer(
                                         Route.Player(
                                             url = link.url,
                                             referer = link.referer,
@@ -373,18 +430,6 @@ fun PrimeBoxRoot(
                                 }
                             )
 
-                            is Route.Player -> PlayerScreen(
-                                url = route.url,
-                                referer = route.referer,
-                                title = route.title,
-                                source = route.source,
-                                headers = route.headers,
-                                type = route.type,
-                                onOpenDetail = { card ->
-                                    push(Route.Detail(card.url, card.name, card.poster, card.api, "player|${card.url}"))
-                                },
-                                onBack = { pop() }
-                            )
                         }
                     }
                 }
@@ -444,6 +489,23 @@ fun PrimeBoxRoot(
                     open = navMenuOpen,
                     onOpenChange = { navMenuOpen = it },
                     glassState = glassState
+                )
+            }
+        }
+
+        playerRoute?.let { pr ->
+            androidx.compose.runtime.key(pr) {
+                PlayerSheetHost(
+                    pr = pr,
+                    wantMini = playerMini,
+                    onWantMini = { playerMini = it },
+                    bottomPad = if (topLevel) barInset else navInset,
+                    onClose = { playerRoute = null; playerMini = false },
+                    onOpenDetail = { card ->
+                        // the film keeps playing in the corner while the page opens
+                        playerMini = true
+                        push(Route.Detail(card.url, card.name, card.poster, card.api, "player|${card.url}"))
+                    }
                 )
             }
         }

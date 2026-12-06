@@ -67,6 +67,9 @@ import com.primebox.data.Card as MediaCard
 
 // ------------------------------------------------------------ shared elements
 
+/** True while a Detail page floats above this one: the page underneath should stop animating on its own. */
+val LocalPageCovered = androidx.compose.runtime.compositionLocalOf { false }
+
 /** Holder so screens can take part in shared element transitions. */
 class SharedCtx(
     val st: SharedTransitionScope,
@@ -108,8 +111,8 @@ fun Modifier.sharedPoster(ctx: SharedCtx?, key: String?): Modifier {
             animatedVisibilityScope = ctx.av,
             boundsTransform = { _, _ ->
                 androidx.compose.animation.core.spring(
-                    dampingRatio = 0.9f,
-                    stiffness = 320f
+                    dampingRatio = 1f,
+                    stiffness = 360f
                 )
             },
             clipInOverlayDuringTransition = clip

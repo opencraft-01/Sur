@@ -1,3 +1,6 @@
 app/src/main/java/com/primebox/compose/backdrop/** is Kyant0/backdrop v2.0.0 (https://github.com/Kyant0/backdrop),
 Copyright 2025 Kyant0, Apache License 2.0, as vendored by BitChord (GPL-3.0) with a resolution-scale addition.
 Package renamed to com.primebox.compose.backdrop. Glass wiring in Glass.kt follows BitChord's LiquidGlass.kt.
+
+PlayerSheet.kt: the fullscreen <-> mini player morph (single box scaled by a graphicsLayer, spring specs,
+gesture thresholds) is a compact port of the approach in Flow-Tube/Flow (ui/components/videoplayer/motion).
