@@ -1,0 +1,35 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>PrimeBox</title>
+<style>
+  :root { color-scheme: dark; }
+  body { margin:0; min-height:100vh; display:grid; place-items:center;
+         font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+         background:#0d0d12; color:#f2f2f7; }
+  .card { text-align:center; padding:32px 24px; max-width:420px; }
+  h1 { font-size:26px; margin:0 0 8px; }
+  p { color:#a9a9b8; line-height:1.5; margin:0 0 22px; }
+  a.btn { display:inline-block; padding:14px 28px; border-radius:999px;
+          background:#6c8cff; color:#fff; text-decoration:none; font-weight:600; }
+  code { background:#1b1b24; padding:2px 6px; border-radius:6px; font-size:13px; }
+</style>
+</head>
+<body>
+  <div class="card">
+    <h1>PrimeBox</h1>
+    <p id="msg">The app is not installed on this device. Install PrimeBox to watch this title.</p>
+    <a class="btn" id="dl" href="https://github.com/opencraft-01/Sur/releases/latest">Download PrimeBox</a>
+    <p style="margin-top:18px;font-size:13px">Requested: <code id="id">—</code></p>
+  </div>
+<script>
+  var id = new URLSearchParams(location.search).get('id');
+  if (id) document.getElementById('id').textContent = id;
+  // try to hand the link to the app first; the store page is the fallback
+  if (id) location.href = 'intent://video?id=' + encodeURIComponent(id) +
+    '#Intent;scheme=primebox;package=com.primebox.app;end';
+</script>
+</body>
+</html>

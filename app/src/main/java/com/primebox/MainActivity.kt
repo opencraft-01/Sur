@@ -71,9 +71,24 @@ class MainActivity : androidx.appcompat.app.AppCompatActivity() {
         super.onPause()
     }
 
+    /** A shared https link: keep the id for the navigation root to open. */
+    private fun handleDeepLink(intent: android.content.Intent?) {
+        val url = intent?.dataString ?: return
+        val id = com.primebox.data.DeepLink.idFrom(url) ?: return
+        com.primebox.data.DevLog.log("LINK", "opened from " + url.take(80) + " -> id=" + id)
+        com.primebox.data.DeepLink.pendingId = id
+    }
+
+    override fun onNewIntent(intent: android.content.Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        handleDeepLink(intent)
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         Store.init(this)
+        handleDeepLink(intent)
         enableEdgeToEdge()
 
         setContent {

@@ -189,6 +189,28 @@ fun PrimeBoxRoot(
         stack.add(route)
     }
 
+    // A shared https link opens the title it points at, on a cold start as well.
+    LaunchedEffect(Unit) {
+        val id = com.primebox.data.DeepLink.pendingId ?: return@LaunchedEffect
+        com.primebox.data.DeepLink.pendingId = null
+        com.primebox.data.DevLog.log("LINK", "resolving id=$id")
+        if (id.startsWith("http", true)) {
+            push(Route.Detail(id, id.substringAfterLast('/'), null, null, "link|$id"))
+            return@LaunchedEffect
+        }
+        // otherwise treat the id as a title to look up in the active source
+        val api = Providers.active()
+        val hit = runCatching {
+            api?.search(id)?.firstOrNull()
+        }.getOrNull()
+        if (hit != null) {
+            push(Route.Detail(hit.url, hit.name, hit.poster, api?.name, "link|" + hit.url))
+            com.primebox.data.DevLog.log("LINK", "opened " + hit.name)
+        } else {
+            com.primebox.data.DevLog.log("LINK", "nothing found for id=$id")
+        }
+    }
+
     // The player is not a page in the stack: it floats above every page, so it can shrink into a mini
     // player (keeps playing while you browse) and into the system popup when the app is left.
     var playerRoute by remember { mutableStateOf<Route.Player?>(null) }

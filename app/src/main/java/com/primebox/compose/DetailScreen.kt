@@ -509,9 +509,12 @@ fun DetailScreen(
                                 fetchLinks(primaryData())
                             }) else emptyArray(),
                             FlowAction(Icons.Filled.Share, "Share") {
+                                // the shared link opens this title in the app, or the web
+                                // page when the app is not installed
+                                val link = com.primebox.data.DeepLink.shareUrl(loaded.url)
                                 val send = Intent(Intent.ACTION_SEND).apply {
                                     type = "text/plain"
-                                    putExtra(Intent.EXTRA_TEXT, "Watch $displayTitle\n${loaded.url}")
+                                    putExtra(Intent.EXTRA_TEXT, "Watch $displayTitle\n$link")
                                 }
                                 context.startActivity(Intent.createChooser(send, "Share"))
                             }
