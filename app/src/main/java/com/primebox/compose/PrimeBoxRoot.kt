@@ -204,7 +204,7 @@ fun PrimeBoxRoot(
             api?.search(id)?.firstOrNull()
         }.getOrNull()
         if (hit != null) {
-            push(Route.Detail(hit.url, hit.name, hit.poster, api?.name, "link|" + hit.url))
+            push(Route.Detail(hit.url, hit.name, hit.posterUrl, api?.name, "link|" + hit.url))
             com.primebox.data.DevLog.log("LINK", "opened " + hit.name)
         } else {
             com.primebox.data.DevLog.log("LINK", "nothing found for id=$id")
