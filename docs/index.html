@@ -28,8 +28,8 @@
   var id = new URLSearchParams(location.search).get('id');
   if (id) document.getElementById('id').textContent = id;
   // try to hand the link to the app first; the store page is the fallback
-  if (id) location.href = 'intent://video?id=' + encodeURIComponent(id) +
-    '#Intent;scheme=primebox;package=com.primebox.app;end';
+  // hand the id to the app; the custom scheme works even before the domain is verified
+  if (id) location.href = 'primebox://video?id=' + encodeURIComponent(id);
 </script>
 </body>
 </html>
