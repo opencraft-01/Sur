@@ -12,6 +12,7 @@ import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkVertically
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.collectIsPressedAsState
@@ -242,7 +243,7 @@ private fun SettingsScreenContent(
                         androidx.compose.animation.slideOutHorizontally(androidx.compose.animation.core.tween(420, 0, ease)) { w -> if (forward) -w / 7 else w / 5 } +
                         androidx.compose.animation.scaleOut(androidx.compose.animation.core.tween(420, 0, ease), targetScale = 0.97f))
             }
-        ) { page ->
+        ) { pageIndex ->
         val pageScroll = rememberScrollState()
 GlassPage(Modifier.fillMaxSize()) {
         Column(
@@ -259,7 +260,7 @@ GlassPage(Modifier.fillMaxSize()) {
             verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {
             // a normal user never sees how many extensions are installed
-            if (page == 0) HeroCard(
+            if (pageIndex == 0) HeroCard(
                 if (Store.isAdmin) extensionCount else 0,
                 if (Store.isAdmin) providers.size else 0,
                 themeMode,
@@ -267,7 +268,7 @@ GlassPage(Modifier.fillMaxSize()) {
                 showSources = Store.isAdmin
             )
 
-            if (page == 0) Row(Modifier.fillMaxWidth().riseIn(1), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            if (pageIndex == 0) Row(Modifier.fillMaxWidth().riseIn(1), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 QuickTile(
                     label = "Theme",
                     value = when (themeMode) { 1 -> "Light"; 2 -> "Dark"; else -> "System" },
@@ -304,11 +305,11 @@ GlassPage(Modifier.fillMaxSize()) {
             }
 
             // --------------------------------------------------------------- Appearance
-            if (page == 0) CategoryLink(
+            if (pageIndex == 0) CategoryLink(
                 "Appearance", "Theme, colours, navigation bar and glass", Icons.Filled.Palette,
                 BadgeShape.Clover4, Tone.Tertiary, 2
             ) { page = 1 }
-            if (page == 1) Category("Appearance", Icons.Filled.Palette, BadgeShape.Clover4, Tone.Tertiary, 2) {
+            if (pageIndex == 1) Category("Appearance", Icons.Filled.Palette, BadgeShape.Clover4, Tone.Tertiary, 2) {
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
                     row {
                         SwitchRow(
@@ -357,11 +358,11 @@ GlassPage(Modifier.fillMaxSize()) {
             }
 
             // ------------------------------------------------------------ Data & storage
-            if (page == 0) CategoryLink(
+            if (pageIndex == 0) CategoryLink(
                 "Data & storage", "Adult mode, data saver, caches and history", Icons.Filled.Storage,
                 BadgeShape.Cookie6, Tone.Secondary, 3
             ) { page = 2 }
-            if (page == 2) Category("Data & storage", Icons.Filled.Storage, BadgeShape.Cookie6, Tone.Secondary, 3) {
+            if (pageIndex == 2) Category("Data & storage", Icons.Filled.Storage, BadgeShape.Cookie6, Tone.Secondary, 3) {
                 row {
                     var adult by remember { mutableStateOf(Store.adultMode) }
                     SwitchRow(
@@ -420,7 +421,7 @@ GlassPage(Modifier.fillMaxSize()) {
             }
 
             // ------------------------------------------------------------------ Updates
-            if (page == 0) Category("Updates", Icons.Filled.SystemUpdate, BadgeShape.Sunny, Tone.Primary, 4) {
+            if (pageIndex == 0) Category("Updates", Icons.Filled.SystemUpdate, BadgeShape.Sunny, Tone.Primary, 4) {
                 row {
                     ListItem(
                         headlineContent = { Text("Check for updates") },
@@ -448,7 +449,7 @@ GlassPage(Modifier.fillMaxSize()) {
             }
 
             // ---------------------------------------------------------------- Developer
-            if (page == 0 && Store.isAdmin) Category("Developer", Icons.Filled.BugReport, BadgeShape.Pentagon, Tone.Secondary, 5) {
+            if (pageIndex == 0 && Store.isAdmin) Category("Developer", Icons.Filled.BugReport, BadgeShape.Pentagon, Tone.Secondary, 5) {
                 row {
                     ListItem(
                         headlineContent = { Text("Developer log") },
@@ -462,7 +463,7 @@ GlassPage(Modifier.fillMaxSize()) {
             }
 
             // -------------------------------------------------------------------- About
-            if (page == 0) Category("About", Icons.Filled.Info, BadgeShape.Flower, Tone.Tertiary, 6) {
+            if (pageIndex == 0) Category("About", Icons.Filled.Info, BadgeShape.Flower, Tone.Tertiary, 6) {
                 row {
                     ListItem(
                         headlineContent = { Text("PrimeBox ${BuildConfig.VERSION_NAME}") },
