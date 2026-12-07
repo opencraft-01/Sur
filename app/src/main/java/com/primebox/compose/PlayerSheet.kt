@@ -15,6 +15,8 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.ui.draw.clip
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Pause
@@ -296,25 +298,38 @@ fun PlayerSheetHost(
                     }
                     .graphicsLayer { alpha = ((f.value - 0.6f) / 0.25f).coerceIn(0f, 1f) }
             ) {
-                IconButton(
-                    onClick = { dismiss() },
-                    modifier = Modifier.align(Alignment.TopEnd).padding(4.dp).size(28.dp)
-                        .background(Color.Black.copy(alpha = 0.55f), CircleShape)
-                ) {
-                    Icon(Icons.Filled.Close, contentDescription = "Close player", tint = Color.White, modifier = Modifier.size(16.dp))
-                }
-                IconButton(
-                    onClick = {
-                        PlayerUi.player?.let { p -> if (p.isPlaying) p.pause() else p.play() }
+                // soft scrim so the white glyphs read on any frame
+                Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.28f)))
+                val haptic = androidx.compose.ui.platform.LocalHapticFeedback.current
+                // the same transport row as the portrait player, scaled to the small window
+                TransportRow(
+                    isPlaying = PlayerUi.playing,
+                    previousEnabled = true,
+                    nextEnabled = true,
+                    compact = true,
+                    reduceMotion = LocalReduceMotion.current,
+                    onPrevious = { PlayerUi.player?.let { it.seekTo((it.currentPosition - 10_000L).coerceAtLeast(0L)) } },
+                    onPlayPause = { PlayerUi.player?.let { p -> if (p.isPlaying || p.playWhenReady) p.pause() else p.play() } },
+                    onNext = {
+                        PlayerUi.player?.let {
+                            val end = if (it.duration > 0) it.duration else Long.MAX_VALUE
+                            it.seekTo((it.currentPosition + 10_000L).coerceAtMost(end))
+                        }
                     },
-                    modifier = Modifier.align(Alignment.Center).size(40.dp)
-                        .background(Color.Black.copy(alpha = 0.45f), CircleShape)
+                    onHaptic = { haptic.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.TextHandleMove) },
+                    modifier = Modifier.align(Alignment.Center).fillMaxWidth(0.92f)
+                        .graphicsLayer { scaleX = 0.78f; scaleY = 0.78f }
+                )
+                // close: a small glass disc tucked inside the top-right corner
+                Box(
+                    Modifier.align(Alignment.TopEnd).padding(6.dp).size(26.dp)
+                        .clip(CircleShape)
+                        .background(Color.Black.copy(alpha = 0.45f))
+                        .border(0.8.dp, Color.White.copy(alpha = 0.28f), CircleShape)
+                        .pointerInput(Unit) { detectTapGestures(onTap = { dismiss() }) },
+                    contentAlignment = Alignment.Center
                 ) {
-                    Icon(
-                        if (PlayerUi.playing) Icons.Filled.Pause else Icons.Filled.PlayArrow,
-                        contentDescription = if (PlayerUi.playing) "Pause" else "Play",
-                        tint = Color.White, modifier = Modifier.size(24.dp)
-                    )
+                    Icon(Icons.Filled.Close, contentDescription = "Close player", tint = Color.White, modifier = Modifier.size(15.dp))
                 }
             }
         }

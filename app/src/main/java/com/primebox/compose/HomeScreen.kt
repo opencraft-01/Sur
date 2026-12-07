@@ -137,6 +137,8 @@ import kotlinx.coroutines.withTimeout
 private const val CACHE_TTL_MS = 30L * 60L * 1000L
 
 /** Rows per provider kept for the life of the process, so coming back from a detail page is instant. */
+private var heroBlurWarm = false
+
 private object HomeSession {
     val rows = HashMap<String, List<HomeCache.Row>>()
     /** Horizontal scroll per row name, kept outside the route composition. */
@@ -795,8 +797,9 @@ private fun HeroPager(
                 // the blur strips belong to the glass setting: with glass off the artwork stays sharp
                 // (and they come in once the page has finished arriving, so building them never costs a frame
                 // of the poster's flight home)
-                var blurReady by remember { mutableStateOf(false) }
-                LaunchedEffect(Unit) { kotlinx.coroutines.delay(550); blurReady = true }
+                // once warm, later visits (back from a title, scrolling up, other tabs) start blurred at once
+                var blurReady by remember { mutableStateOf(heroBlurWarm) }
+                LaunchedEffect(Unit) { if (!blurReady) { kotlinx.coroutines.delay(550); blurReady = true }; heroBlurWarm = true }
                 val blurAlpha by androidx.compose.animation.core.animateFloatAsState(
                     if (blurReady) 1f else 0f, tween(300), label = "heroBlurIn"
                 )
@@ -812,6 +815,12 @@ private fun HeroPager(
                             .heroBlur(heroHaze, surface, fromTop = false)
                     )
                 }
+                // the hero's last stretch melts into the page colour, so no edge or divider shows under the chips
+                Box(
+                    Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(96.dp).background(
+                        Brush.verticalGradient(0f to Color.Transparent, 0.55f to surface.copy(alpha = 0.7f), 1f to surface)
+                    )
+                )
                 Column(
                     Modifier.align(Alignment.BottomCenter).padding(start = 24.dp, end = 24.dp, bottom = 34.dp + HERO_FILTER_ROOM),
                     horizontalAlignment = Alignment.CenterHorizontally

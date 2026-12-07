@@ -198,11 +198,8 @@ fun PrimeBoxRoot(
             push(Route.Detail(id, id.substringAfterLast('/'), null, null, "link|$id"))
             return@LaunchedEffect
         }
-        // otherwise treat the id as a title to look up in the active source
         val api = Providers.active()
-        val hit = runCatching {
-            api?.search(id)?.firstOrNull()
-        }.getOrNull()
+        val hit = runCatching { api?.search(id)?.firstOrNull() }.getOrNull()
         if (hit != null) {
             push(Route.Detail(hit.url, hit.name, hit.posterUrl, api?.name, "link|" + hit.url))
             com.primebox.data.DevLog.log("LINK", "opened " + hit.name)

@@ -79,8 +79,7 @@ jobs:
           APK=$(ls app/build/outputs/apk/release/*.apk | head -1)
           echo "APK: $APK"
           ls -lh "$APK"
-          "$ANDROID_HOME"/build-tools/36.0.0/apksigner verify --print-certs "$APK" | head -8
-          echo "SHA256: $("$ANDROID_HOME"/build-tools/36.0.0/apksigner verify --print-certs "$APK" | grep -i 'SHA-256' | head -1)"
+          "$ANDROID_HOME"/build-tools/36.0.0/apksigner verify --print-certs "$APK" | head -5
 
       - name: Build reference test extension (.cs3)
         run: |

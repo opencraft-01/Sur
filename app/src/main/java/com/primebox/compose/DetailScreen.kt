@@ -76,6 +76,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -145,7 +146,7 @@ fun DetailScreen(
     var settled by remember { mutableStateOf(false) }
     androidx.compose.runtime.LaunchedEffect(Unit) {
         // after the artwork has (nearly) landed: building the rest of the page mid-flight froze the animation
-        kotlinx.coroutines.delay(420)
+        kotlinx.coroutines.delay(200)
         settled = true
     }
     var showSources by remember { mutableStateOf(false) }
@@ -388,8 +389,12 @@ fun DetailScreen(
                     )
                     val leaving = ctx?.av?.transition?.targetState == androidx.compose.animation.EnterExitState.PostExit
                     val sharp = loaded?.backgroundPosterUrl ?: loaded?.posterUrl
-                    if (settled && !leaving && sharp != null && sharp != poster) {
-                        PosterArt(sharp, displayTitle, Modifier.fillMaxSize(), crossfadeMillis = 400)
+                    // fades away quickly on the way out instead of vanishing in one frame (that read as a flash)
+                    val sharpAlpha by androidx.compose.animation.core.animateFloatAsState(
+                        if (leaving) 0f else 1f, androidx.compose.animation.core.tween(if (leaving) 110 else 0), label = "sharpOut"
+                    )
+                    if (settled && sharp != null && sharp != poster && sharpAlpha > 0.01f) {
+                        PosterArt(sharp, displayTitle, Modifier.fillMaxSize().graphicsLayer { alpha = sharpAlpha }, crossfadeMillis = 400)
                     }
                     Box(
                         Modifier.fillMaxSize().background(
@@ -400,12 +405,21 @@ fun DetailScreen(
                             )
                         )
                     )
-                    if (LocalGlassMode.current != GlassMode.Off) {
-                        Box(Modifier.align(Alignment.TopCenter).fillMaxWidth().height(topBlurH)
-                            .heroBlur(detailHaze, surfaceC, fromTop = true))
-                        Box(Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(230.dp)
-                            .heroBlur(detailHaze, surfaceC, fromTop = false))
                     }
+                    // the blur strips sit NEXT TO the artwork they sample (inside it they would sample themselves),
+                    // and arrive once the page has settled so building them never costs a frame of the flight
+                    var blurReady by remember { mutableStateOf(false) }
+                    androidx.compose.runtime.LaunchedEffect(Unit) { kotlinx.coroutines.delay(450); blurReady = true }
+                    val blurAlpha by androidx.compose.animation.core.animateFloatAsState(
+                        if (blurReady) 1f else 0f, androidx.compose.animation.core.tween(300), label = "detailBlurIn"
+                    )
+                    if (LocalGlassMode.current != GlassMode.Off && blurReady) {
+                        Box(Modifier.align(Alignment.TopCenter).fillMaxWidth().height(topBlurH)
+                            .graphicsLayer { alpha = blurAlpha }
+                            .heroBlur(detailHaze, surfaceC, fromTop = true))
+                        Box(Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(260.dp)
+                            .graphicsLayer { alpha = blurAlpha }
+                            .heroBlur(detailHaze, surfaceC, fromTop = false))
                     }
                     val backTouch = rememberGlassTouch()
                     Box(
@@ -509,12 +523,12 @@ fun DetailScreen(
                                 fetchLinks(primaryData())
                             }) else emptyArray(),
                             FlowAction(Icons.Filled.Share, "Share") {
-                                // the shared link opens this title in the app, or the web
-                                // page when the app is not installed
-                                val link = com.primebox.data.DeepLink.shareUrl(loaded.url)
                                 val send = Intent(Intent.ACTION_SEND).apply {
                                     type = "text/plain"
-                                    putExtra(Intent.EXTRA_TEXT, "Watch $displayTitle\n$link")
+                                    putExtra(
+                                        Intent.EXTRA_TEXT,
+                                        "Watch $displayTitle\n" + com.primebox.data.DeepLink.shareUrl(loaded.url)
+                                    )
                                 }
                                 context.startActivity(Intent.createChooser(send, "Share"))
                             }

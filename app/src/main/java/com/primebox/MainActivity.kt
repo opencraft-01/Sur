@@ -87,8 +87,8 @@ class MainActivity : androidx.appcompat.app.AppCompatActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        Store.init(this)
         handleDeepLink(intent)
+        Store.init(this)
         enableEdgeToEdge()
 
         setContent {

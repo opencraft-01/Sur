@@ -3,7 +3,7 @@ package com.primebox.data
 import com.lagradost.cloudstream3.SearchResponse
 
 /** UI model for one poster card — decoupled from the library type so it can be cached. */
-/** The UI refers to this model as MediaCard in newer screens. */
+/** The newer screens call this model MediaCard. */
 typealias MediaCard = Card
 
 data class Card(
