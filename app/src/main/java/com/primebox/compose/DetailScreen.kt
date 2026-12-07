@@ -59,7 +59,6 @@ import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.SnackbarHost
-import androidx.compose.material3.Surface
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -378,6 +377,17 @@ fun DetailScreen(
                     val detailHaze = remember { dev.chrisbanes.haze.HazeState() }
                     val topBlurH = WindowInsets.statusBars.asPaddingValues().calculateTopPadding() + 110.dp
                     val surfaceC = MaterialTheme.colorScheme.surface
+                    // The travelling artwork is drawn without any of the page's own decoration (gradient, sharp
+                    // backdrop, blur). So that nothing snaps when the flight ends or begins, that decoration
+                    // fades in after the landing and out the instant the page starts to leave.
+                    val leaving = ctx?.av?.transition?.targetState == androidx.compose.animation.EnterExitState.PostExit
+                    var chromeOn by remember { mutableStateOf(false) }
+                    androidx.compose.runtime.LaunchedEffect(Unit) { kotlinx.coroutines.delay(470); chromeOn = true }
+                    val chrome by androidx.compose.animation.core.animateFloatAsState(
+                        if (chromeOn && !leaving) 1f else 0f,
+                        androidx.compose.animation.core.tween(if (chromeOn && !leaving) 320 else 80),
+                        label = "detailChrome"
+                    )
                     Box(Modifier.fillMaxSize().glassSource(glassState).hazeSource(detailHaze)) {
                     // The shared element is always the SAME image the card showed, so it flies out and
                     // lands back without swapping pictures mid-flight. The sharper backdrop fades in
@@ -387,17 +397,12 @@ fun DetailScreen(
                         displayTitle,
                         Modifier.fillMaxSize().sharedPoster(ctx, sharedKey)
                     )
-                    val leaving = ctx?.av?.transition?.targetState == androidx.compose.animation.EnterExitState.PostExit
                     val sharp = loaded?.backgroundPosterUrl ?: loaded?.posterUrl
-                    // fades away quickly on the way out instead of vanishing in one frame (that read as a flash)
-                    val sharpAlpha by androidx.compose.animation.core.animateFloatAsState(
-                        if (leaving) 0f else 1f, androidx.compose.animation.core.tween(if (leaving) 110 else 0), label = "sharpOut"
-                    )
-                    if (settled && sharp != null && sharp != poster && sharpAlpha > 0.01f) {
-                        PosterArt(sharp, displayTitle, Modifier.fillMaxSize().graphicsLayer { alpha = sharpAlpha }, crossfadeMillis = 400)
+                    if (settled && sharp != null && sharp != poster && chrome > 0.01f) {
+                        PosterArt(sharp, displayTitle, Modifier.fillMaxSize().graphicsLayer { alpha = chrome }, crossfadeMillis = 0)
                     }
                     Box(
-                        Modifier.fillMaxSize().background(
+                        Modifier.fillMaxSize().graphicsLayer { alpha = chrome }.background(
                             Brush.verticalGradient(
                                 0f to surfaceC.copy(alpha = 0.35f),
                                 0.25f to Color.Transparent,
@@ -415,10 +420,10 @@ fun DetailScreen(
                     )
                     if (LocalGlassMode.current != GlassMode.Off && blurReady) {
                         Box(Modifier.align(Alignment.TopCenter).fillMaxWidth().height(topBlurH)
-                            .graphicsLayer { alpha = blurAlpha }
+                            .graphicsLayer { alpha = blurAlpha * chrome }
                             .heroBlur(detailHaze, surfaceC, fromTop = true))
                         Box(Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(260.dp)
-                            .graphicsLayer { alpha = blurAlpha }
+                            .graphicsLayer { alpha = blurAlpha * chrome }
                             .heroBlur(detailHaze, surfaceC, fromTop = false))
                     }
                     val backTouch = rememberGlassTouch()
@@ -525,10 +530,7 @@ fun DetailScreen(
                             FlowAction(Icons.Filled.Share, "Share") {
                                 val send = Intent(Intent.ACTION_SEND).apply {
                                     type = "text/plain"
-                                    putExtra(
-                                        Intent.EXTRA_TEXT,
-                                        "Watch $displayTitle\n" + com.primebox.data.DeepLink.shareUrl(loaded.url)
-                                    )
+                                    putExtra(Intent.EXTRA_TEXT, "Watch $displayTitle\n" + com.primebox.data.DeepLink.shareUrl(loaded.url))
                                 }
                                 context.startActivity(Intent.createChooser(send, "Share"))
                             }

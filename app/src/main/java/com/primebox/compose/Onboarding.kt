@@ -181,7 +181,11 @@ fun OnboardingHost(content: @Composable () -> Unit) {
                     modifier = Modifier.size(64.dp)
                 )
             },
-            title = { Text("Adult mode", fontWeight = FontWeight.Bold) },
+            containerColor = glassSheetColor(MaterialTheme.colorScheme.surfaceContainerHigh),
+            title = {
+                GlassWindowBlur()
+                Text("Adult mode", fontWeight = FontWeight.Bold)
+            },
             text = {
                 Text(
                     "Turn it on to also see titles marked as adult (18+). Leave it off to keep them hidden. " +

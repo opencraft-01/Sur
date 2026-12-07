@@ -16,6 +16,8 @@ import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import com.primebox.data.MediaCard
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.ui.draw.clip
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Close
@@ -23,8 +25,6 @@ import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import com.primebox.data.MediaCard
-import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
@@ -327,6 +327,7 @@ fun PlayerSheetHost(
                         .clip(CircleShape)
                         .background(Color.Black.copy(alpha = 0.45f))
                         .border(0.8.dp, Color.White.copy(alpha = 0.28f), CircleShape)
+                        .liquidSheen(CircleShape, 1.6f)
                         .pointerInput(Unit) { detectTapGestures(onTap = { dismiss() }) },
                     contentAlignment = Alignment.Center
                 ) {

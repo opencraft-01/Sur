@@ -114,8 +114,8 @@ fun Modifier.sharedPoster(ctx: SharedCtx?, key: String?): Modifier {
                 // a fixed-length ease: a spring's long tail keeps the page waiting for a settle that nobody can see,
                 // and the home page's own artwork only returns once the flight has truly ended
                 androidx.compose.animation.core.tween(
-                    durationMillis = 440,
-                    easing = androidx.compose.animation.core.CubicBezierEasing(0.2f, 0f, 0f, 1f)
+                    durationMillis = 480,
+                    easing = androidx.compose.animation.core.CubicBezierEasing(0.32f, 0.72f, 0f, 1f)
                 )
             },
             clipInOverlayDuringTransition = clip
@@ -131,8 +131,8 @@ fun Modifier.sharedPoster(ctx: SharedCtx?, key: String?): Modifier {
 fun Modifier.pageRise(ctx: SharedCtx?): Modifier =
     if (ctx == null) this else with(ctx.av) {
         this@pageRise.animateEnterExit(
-            enter = fadeIn(tween(300, delayMillis = 60, easing = androidx.compose.animation.core.FastOutSlowInEasing)) +
-                slideInVertically(tween(420, delayMillis = 30, easing = androidx.compose.animation.core.CubicBezierEasing(0.05f, 0.7f, 0.1f, 1f))) { it / 14 },
+            enter = fadeIn(tween(220, delayMillis = 90, easing = androidx.compose.animation.core.FastOutSlowInEasing)) +
+                slideInVertically(tween(380, delayMillis = 60, easing = androidx.compose.animation.core.CubicBezierEasing(0.05f, 0.7f, 0.1f, 1f))) { it / 40 },
             exit = fadeOut(tween(120)) + slideOutVertically(tween(160)) { it / 24 }
         )
     }

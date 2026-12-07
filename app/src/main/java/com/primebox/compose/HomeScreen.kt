@@ -704,7 +704,7 @@ internal fun Modifier.heroBlur(state: dev.chrisbanes.haze.HazeState, surface: Co
         state,
         dev.chrisbanes.haze.HazeStyle(
             backgroundColor = surface,
-            tints = listOf(dev.chrisbanes.haze.HazeTint(surface.copy(alpha = if (fromTop) 0.10f else 0.25f))),
+            tints = listOf(dev.chrisbanes.haze.HazeTint(surface.copy(alpha = if (fromTop) 0.16f else 0.25f))),
             blurRadius = 22.dp,
             noiseFactor = 0f,
             fallbackTint = dev.chrisbanes.haze.HazeTint(surface.copy(alpha = 0.2f))
@@ -805,7 +805,7 @@ private fun HeroPager(
                 )
                 if (LocalGlassMode.current != GlassMode.Off && blurReady) {
                     Box(
-                        Modifier.align(Alignment.TopCenter).fillMaxWidth().height(statusTop + 52.dp)
+                        Modifier.align(Alignment.TopCenter).fillMaxWidth().height(statusTop + 120.dp)
                             .graphicsLayer { alpha = blurAlpha }
                             .heroBlur(heroHaze, surface, fromTop = true)
                     )
@@ -945,7 +945,7 @@ private fun FilterCapsule(
     }
     val scheme = MaterialTheme.colorScheme
     val chipColors = FilterChipDefaults.filterChipColors(
-        containerColor = if (overImage) Color.Black.copy(alpha = 0.38f) else scheme.surfaceContainerHigh,
+        containerColor = if (overImage) Color.Black.copy(alpha = 0.38f) else glassPanelColor(scheme.surfaceContainerHigh, 0.5f),
         labelColor = if (overImage) Color.White else scheme.onSurface,
         selectedContainerColor = if (overImage) Color.White else scheme.secondaryContainer,
         selectedLabelColor = if (overImage) Color.Black else scheme.onSecondaryContainer,
@@ -967,7 +967,8 @@ private fun FilterCapsule(
                 } else null,
                 shape = CircleShape,
                 colors = chipColors,
-                border = null
+                border = if (!overImage && LocalGlassMode.current != GlassMode.Off && !isSelected)
+                    androidx.compose.foundation.BorderStroke(0.8.dp, Color.White.copy(alpha = 0.16f)) else null
             )
         }
     }
