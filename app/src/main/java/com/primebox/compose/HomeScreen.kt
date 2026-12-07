@@ -617,11 +617,11 @@ fun HomeScreen(
                         .animateContentSize(spring(dampingRatio = 0.5f, stiffness = 420f)),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Box(Modifier.size(42.dp), contentAlignment = Alignment.Center) {
+                    Box(Modifier.size(32.dp), contentAlignment = Alignment.Center) {
                         androidx.compose.foundation.Image(
                             painter = androidx.compose.ui.res.painterResource(com.primebox.R.drawable.prime_logo),
                             contentDescription = "PrimeBox",
-                            modifier = Modifier.size(26.dp)
+                            modifier = Modifier.size(20.dp)
                         )
                     }
                     AnimatedVisibility(
