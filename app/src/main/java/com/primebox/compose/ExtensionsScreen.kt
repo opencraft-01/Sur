@@ -248,6 +248,7 @@ fun ExtensionsScreen(onBack: () -> Unit) {
         },
         snackbarHost = { SnackbarHost(snackbar) }
     ) { inner ->
+GlassPage(Modifier.fillMaxSize()) {
         LazyColumn(
             Modifier.fillMaxSize().glassSource(glassState),
             contentPadding = PaddingValues(
@@ -807,6 +808,7 @@ fun ExtensionsScreen(onBack: () -> Unit) {
                 }
             }
         }
+}
     }
 
     if (confirmRemove) {

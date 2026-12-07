@@ -16,6 +16,10 @@ import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.material.icons.filled.SkipNext
+import androidx.compose.material.icons.filled.SkipPrevious
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Row
 import com.primebox.data.MediaCard
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.ui.draw.clip
@@ -74,7 +78,7 @@ object PlayerUi {
 /** Open and expand: bouncy, about 300 ms. */
 private val openSpring = spring<Float>(dampingRatio = 0.82f, stiffness = 420f)
 /** Collapse: critically damped, a glide of about 580 ms into the corner. */
-private val collapseSpring = spring<Float>(dampingRatio = 1f, stiffness = 130f)
+private val collapseSpring = spring<Float>(dampingRatio = 0.92f, stiffness = 330f)
 private val miniSnapSpring = spring<Float>(dampingRatio = 0.82f, stiffness = 500f)
 private val miniDismissSpring = spring<Float>(dampingRatio = 0.9f, stiffness = 340f)
 private val dragReleaseSpring = spring<Float>(dampingRatio = 0.55f, stiffness = 500f)
@@ -302,25 +306,28 @@ fun PlayerSheetHost(
                 // soft scrim so the white glyphs read on any frame
                 Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.28f)))
                 val haptic = androidx.compose.ui.platform.LocalHapticFeedback.current
-                // the same transport row as the portrait player, scaled to the small window
-                TransportRow(
-                    isPlaying = PlayerUi.playing,
-                    previousEnabled = true,
-                    nextEnabled = true,
-                    compact = true,
-                    reduceMotion = LocalReduceMotion.current,
-                    onPrevious = { PlayerUi.player?.let { it.seekTo((it.currentPosition - 10_000L).coerceAtLeast(0L)) } },
-                    onPlayPause = { PlayerUi.player?.let { p -> if (p.isPlaying || p.playWhenReady) p.pause() else p.play() } },
-                    onNext = {
+                // three small glass discs: back 10s, play / pause, forward 10s
+                Row(
+                    Modifier.align(Alignment.Center),
+                    horizontalArrangement = Arrangement.spacedBy(14.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    MiniDisc(Icons.Filled.SkipPrevious, 30.dp, 18.dp, "Back 10 seconds") {
+                        haptic.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.TextHandleMove)
+                        PlayerUi.player?.let { it.seekTo((it.currentPosition - 10_000L).coerceAtLeast(0L)) }
+                    }
+                    MiniDisc(if (PlayerUi.playing) Icons.Filled.Pause else Icons.Filled.PlayArrow, 38.dp, 24.dp, "Play or pause") {
+                        haptic.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.TextHandleMove)
+                        PlayerUi.player?.let { p -> if (p.isPlaying || p.playWhenReady) p.pause() else p.play() }
+                    }
+                    MiniDisc(Icons.Filled.SkipNext, 30.dp, 18.dp, "Forward 10 seconds") {
+                        haptic.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.TextHandleMove)
                         PlayerUi.player?.let {
                             val end = if (it.duration > 0) it.duration else Long.MAX_VALUE
                             it.seekTo((it.currentPosition + 10_000L).coerceAtMost(end))
                         }
-                    },
-                    onHaptic = { haptic.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.TextHandleMove) },
-                    modifier = Modifier.align(Alignment.Center).fillMaxWidth(0.92f)
-                        .graphicsLayer { scaleX = 0.78f; scaleY = 0.78f }
-                )
+                    }
+                }
                 // close: a small glass disc tucked inside the top-right corner
                 Box(
                     Modifier.align(Alignment.TopEnd).padding(6.dp).size(26.dp)
@@ -335,5 +342,19 @@ fun PlayerSheetHost(
                 }
             }
         }
+    }
+}
+
+@androidx.compose.runtime.Composable
+private fun MiniDisc(icon: androidx.compose.ui.graphics.vector.ImageVector, size: Dp, glyph: Dp, label: String, onClick: () -> Unit) {
+    Box(
+        Modifier.size(size).clip(CircleShape)
+            .background(Color.Black.copy(alpha = 0.38f))
+            .border(0.8.dp, Color.White.copy(alpha = 0.30f), CircleShape)
+            .liquidSheen(CircleShape, 1.6f)
+            .pointerInput(Unit) { detectTapGestures(onTap = { onClick() }) },
+        contentAlignment = Alignment.Center
+    ) {
+        Icon(icon, contentDescription = label, tint = Color.White, modifier = Modifier.size(glyph))
     }
 }

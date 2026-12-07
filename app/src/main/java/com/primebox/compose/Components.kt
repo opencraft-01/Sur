@@ -420,22 +420,29 @@ fun EmptyState(
     onAction: (() -> Unit)? = null
 ) {
     Column(
-        modifier.fillMaxWidth().padding(horizontal = 32.dp, vertical = 40.dp),
+        modifier.fillMaxWidth().padding(horizontal = 32.dp, vertical = 48.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(8.dp)
+        verticalArrangement = Arrangement.spacedBy(10.dp)
     ) {
-        FlowStateIcon(icon)
-        Spacer(Modifier.padding(2.dp))
-        Text(title, style = MaterialTheme.typography.titleMedium, textAlign = TextAlign.Center)
+        Box(Modifier.riseIn(0)) { FlowStateIcon(icon) }
+        Spacer(Modifier.padding(4.dp))
+        Text(
+            title,
+            style = MaterialTheme.typography.titleLarge,
+            fontWeight = androidx.compose.ui.text.font.FontWeight.Bold,
+            textAlign = TextAlign.Center,
+            modifier = Modifier.riseIn(1)
+        )
         Text(
             body,
             style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
-            textAlign = TextAlign.Center
+            textAlign = TextAlign.Center,
+            modifier = Modifier.riseIn(2)
         )
         if (actionLabel != null && onAction != null) {
-            Spacer(Modifier.padding(4.dp))
-            FilledTonalButton(onClick = onAction) { Text(actionLabel) }
+            Spacer(Modifier.padding(6.dp))
+            androidx.compose.material3.Button(onClick = onAction, modifier = Modifier.riseIn(3)) { Text(actionLabel) }
         }
     }
 }

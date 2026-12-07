@@ -375,7 +375,7 @@ fun DetailScreen(
                 Box(Modifier.fillMaxWidth().height(460.dp)) {
                     val glassState = rememberGlassState()
                     val detailHaze = remember { dev.chrisbanes.haze.HazeState() }
-                    val topBlurH = WindowInsets.statusBars.asPaddingValues().calculateTopPadding() + 110.dp
+                    val topBlurH = WindowInsets.statusBars.asPaddingValues().calculateTopPadding() + 60.dp
                     val surfaceC = MaterialTheme.colorScheme.surface
                     // The travelling artwork is drawn without any of the page's own decoration (gradient, sharp
                     // backdrop, blur). So that nothing snaps when the flight ends or begins, that decoration
@@ -422,7 +422,7 @@ fun DetailScreen(
                         Box(Modifier.align(Alignment.TopCenter).fillMaxWidth().height(topBlurH)
                             .graphicsLayer { alpha = blurAlpha * chrome }
                             .heroBlur(detailHaze, surfaceC, fromTop = true))
-                        Box(Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(260.dp)
+                        Box(Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(120.dp)
                             .graphicsLayer { alpha = blurAlpha * chrome }
                             .heroBlur(detailHaze, surfaceC, fromTop = false))
                     }

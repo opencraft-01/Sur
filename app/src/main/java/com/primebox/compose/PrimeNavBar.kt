@@ -138,8 +138,10 @@ fun PrimeNavBar(
                     fallback = scheme.surfaceContainerHigh,
                     tint = scheme.surfaceContainerHigh,
                     rim = scheme.onSurface.copy(alpha = 0.22f),
-                    tintAlpha = 0.62f,
-                    blur = 20.dp
+                    tintAlpha = if (glassOn) 0.30f else 0.62f,
+                    blur = 12.dp,
+                    lensDepth = 16.dp,
+                    lensStrength = 30.dp
                 )
         ) {
             if (tc < 0.7f) {
@@ -207,8 +209,10 @@ private fun RoundButton(open: Boolean, glassState: GlassState, reduce: Boolean, 
                 fallback = scheme.surfaceContainerHigh,
                 tint = scheme.surfaceContainerHigh,
                 rim = scheme.onSurface.copy(alpha = 0.22f),
-                tintAlpha = 0.62f,
-                blur = 20.dp,
+                tintAlpha = if (glassOn) 0.30f else 0.62f,
+                blur = 12.dp,
+                lensDepth = 16.dp,
+                lensStrength = 30.dp,
                 touch = touch,
                 zoom = 0.2f
             )
@@ -242,6 +246,8 @@ private fun DockTabs(
     val iconState = rememberGlassState()
     val touch = rememberGlassTouch()
     val scope = rememberCoroutineScope()
+    val curSel by androidx.compose.runtime.rememberUpdatedState(selectedIndex)
+    val curSelect by androidx.compose.runtime.rememberUpdatedState(onSelect)
     // the selected tab's pill has to stand out from the glass around it, in light and in dark
     val pillColor = if (glassOn) {
         if (scheme.surface.luminance() > 0.5f) Color.White else Color.White.copy(alpha = 0.20f)
@@ -324,8 +330,15 @@ private fun DockTabs(
                                 x.snapTo(dragX)
                                 dragging = false
                                 dragV = 0f
-                                if (idx != selectedIndex) {
-                                    onSelect(idx)
+                                if (idx != curSel) {
+                                    // the pill glides into the new tab first; the page switch follows a beat later,
+                                    // so the heavy recomposition never freezes the pill mid-air
+                                    launch {
+                                        x.animateTo(idx * itemWpx, spring(dampingRatio = 0.78f, stiffness = 420f))
+                                        settle.animateTo(1f, tween(260))
+                                    }
+                                    delay(90)
+                                    curSelect(idx)
                                 } else {
                                     x.animateTo(idx * itemWpx, spring(dampingRatio = 0.78f, stiffness = 420f))
                                     settle.animateTo(1f, tween(260))
@@ -337,7 +350,7 @@ private fun DockTabs(
                                 x.snapTo(dragX)
                                 dragging = false
                                 dragV = 0f
-                                x.animateTo(selectedIndex * itemWpx, spring(dampingRatio = 0.78f, stiffness = 420f))
+                                x.animateTo(curSel * itemWpx, spring(dampingRatio = 0.78f, stiffness = 420f))
                                 settle.animateTo(1f, tween(260))
                             }
                         }
@@ -427,7 +440,9 @@ private fun DockTabs(
                             zoom = 0.2f,
                             lensCenter = 0.9f,
                             rimWidth = 1.4.dp,
-                            diagonalRim = true
+                            diagonalRim = true,
+                            lensDepth = 20.dp,
+                            lensStrength = 40.dp
                         )
                 )
             }

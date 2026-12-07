@@ -320,6 +320,26 @@ fun PrimeBoxRoot(
                                         androidx.compose.animation.scaleOut(tween(340), targetScale = 0.92f))
                             }.apply { targetContentZIndex = -1f }
 
+                            // Settings pops open from the gear like the player's menu: a bouncy spring scale from the
+                            // top-right corner while the page behind stays put, and shrinks back the same way
+                            targetState is Route.Settings -> run {
+                                (androidx.compose.animation.scaleIn(
+                                    androidx.compose.animation.core.spring(dampingRatio = 0.62f, stiffness = 380f),
+                                    initialScale = 0.78f,
+                                    transformOrigin = androidx.compose.ui.graphics.TransformOrigin(0.9f, 0.05f)
+                                ) + fadeIn(tween(170))) togetherWith
+                                    androidx.compose.animation.ExitTransition.None
+                            }.apply { targetContentZIndex = 1f }
+
+                            initialState is Route.Settings -> run {
+                                androidx.compose.animation.EnterTransition.None togetherWith
+                                    (androidx.compose.animation.scaleOut(
+                                        tween(240, easing = androidx.compose.animation.core.FastOutSlowInEasing),
+                                        targetScale = 0.86f,
+                                        transformOrigin = androidx.compose.ui.graphics.TransformOrigin(0.9f, 0.05f)
+                                    ) + fadeOut(tween(220)))
+                            }.apply { targetContentZIndex = -1f }
+
                             // Detail opens ABOVE the page and that page stays fully opaque under it until the
                             // poster has landed (cross-fading both left a see-through dip mid-flight, and
                             // scaling the page moved the shared poster's target while it travelled)

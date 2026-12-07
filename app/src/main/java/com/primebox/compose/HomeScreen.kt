@@ -805,7 +805,7 @@ private fun HeroPager(
                 )
                 if (LocalGlassMode.current != GlassMode.Off && blurReady) {
                     Box(
-                        Modifier.align(Alignment.TopCenter).fillMaxWidth().height(statusTop + 120.dp)
+                        Modifier.align(Alignment.TopCenter).fillMaxWidth().height(statusTop + 60.dp)
                             .graphicsLayer { alpha = blurAlpha }
                             .heroBlur(heroHaze, surface, fromTop = true)
                     )

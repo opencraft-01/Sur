@@ -237,7 +237,9 @@ fun Modifier.glassSurface(
     zoom: Float = 0.12f,
     lensCenter: Float = 1f,
     rimWidth: Dp = 1.2.dp,
-    diagonalRim: Boolean = false
+    diagonalRim: Boolean = false,
+    lensDepth: Dp = 24.dp,
+    lensStrength: Dp = 24.dp
 ): Modifier = composed {
     val mode = LocalGlassMode.current
     val api = Build.VERSION.SDK_INT
@@ -252,8 +254,8 @@ fun Modifier.glassSurface(
     val scale = if (lowEnd) 0.3f else BACKDROP_SCALE
     // liquid glass keeps the blur light so the lens has something to bend; frosted blurs more
     val blurPx = with(density) { (if (liquid) minOf(blur.value, 10f) else blur.value).dp.toPx() } * scale
-    val lensHeight = with(density) { 24.dp.toPx() } * scale
-    val lensAmount = with(density) { 24.dp.toPx() } * scale
+    val lensHeight = with(density) { lensDepth.toPx() } * scale
+    val lensAmount = with(density) { lensStrength.toPx() } * scale
 
     this.drawBackdrop(
         backdrop = state.backdrop,

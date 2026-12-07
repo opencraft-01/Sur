@@ -191,8 +191,6 @@ private fun SettingsScreenContent(
         scope.launch { snackbar.showSnackbar(message) }
     }
 
-    val pageScroll = rememberScrollState()
-    androidx.compose.runtime.LaunchedEffect(page) { pageScroll.scrollTo(0) }
 
     Scaffold(
         contentWindowInsets = WindowInsets(0, 0, 0, 0),
@@ -201,10 +199,21 @@ private fun SettingsScreenContent(
             Box(Modifier.glassBar(glassState)) {
                 LargeTopAppBar(
                     title = {
-                        Text(
-                            when (page) { 1 -> "Appearance"; 2 -> "Data & storage"; else -> "Settings" },
-                            fontWeight = FontWeight.Bold
-                        )
+                        androidx.compose.animation.AnimatedContent(
+                            targetState = page,
+                            label = "settingsTitle",
+                            transitionSpec = {
+                                (androidx.compose.animation.fadeIn(androidx.compose.animation.core.tween(260, 80)) +
+                                    androidx.compose.animation.slideInVertically(androidx.compose.animation.core.tween(320)) { it / 3 }) togetherWith
+                                    (androidx.compose.animation.fadeOut(androidx.compose.animation.core.tween(140)) +
+                                        androidx.compose.animation.slideOutVertically(androidx.compose.animation.core.tween(240)) { -it / 3 })
+                            }
+                        ) { pg ->
+                            Text(
+                                when (pg) { 1 -> "Appearance"; 2 -> "Data & storage"; else -> "Settings" },
+                                fontWeight = FontWeight.Bold
+                            )
+                        }
                     },
                     navigationIcon = {
                         IconButton(onClick = { if (page != 0) page = 0 else onBack() }) {
@@ -218,6 +227,24 @@ private fun SettingsScreenContent(
         },
         snackbarHost = { SnackbarHost(snackbar) }
     ) { inner ->
+        // sub-pages glide in like a shared axis: the new page eases in from the side with a soft scale,
+        // the old one drifts away and fades, all on one long, calm curve
+        androidx.compose.animation.AnimatedContent(
+            targetState = page,
+            label = "settingsPage",
+            transitionSpec = {
+                val forward = targetState > initialState
+                val ease = androidx.compose.animation.core.CubicBezierEasing(0.22f, 1f, 0.36f, 1f)
+                (androidx.compose.animation.fadeIn(androidx.compose.animation.core.tween(380, 90, ease)) +
+                    androidx.compose.animation.slideInHorizontally(androidx.compose.animation.core.tween(520, 0, ease)) { w -> if (forward) w / 5 else -w / 6 } +
+                    androidx.compose.animation.scaleIn(androidx.compose.animation.core.tween(520, 0, ease), initialScale = 0.94f)) togetherWith
+                    (androidx.compose.animation.fadeOut(androidx.compose.animation.core.tween(200, 0, ease)) +
+                        androidx.compose.animation.slideOutHorizontally(androidx.compose.animation.core.tween(420, 0, ease)) { w -> if (forward) -w / 7 else w / 5 } +
+                        androidx.compose.animation.scaleOut(androidx.compose.animation.core.tween(420, 0, ease), targetScale = 0.97f))
+            }
+        ) { page ->
+        val pageScroll = rememberScrollState()
+GlassPage(Modifier.fillMaxSize()) {
         Column(
             Modifier
                 .fillMaxSize()
@@ -445,6 +472,8 @@ private fun SettingsScreenContent(
                     )
                 }
             }
+        }
+}
         }
     }
 

@@ -19,6 +19,7 @@ import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.lazy.grid.itemsIndexed
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.shape.CircleShape
@@ -26,6 +27,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.CloudOff
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Extension
 import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.SearchOff
@@ -185,8 +187,8 @@ fun SearchScreen(
                         focusedIndicatorColor = Color.Transparent,
                         unfocusedIndicatorColor = Color.Transparent,
                         disabledIndicatorColor = Color.Transparent,
-                        focusedContainerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
-                        unfocusedContainerColor = MaterialTheme.colorScheme.surfaceContainerHigh
+                        focusedContainerColor = glassPanelColor(MaterialTheme.colorScheme.surfaceContainerHigh, 0.6f),
+                        unfocusedContainerColor = glassPanelColor(MaterialTheme.colorScheme.surfaceContainerHigh, 0.5f)
                     ),
                     trailingIcon = {
                         if (query.isNotEmpty()) {
@@ -247,8 +249,10 @@ fun SearchScreen(
                     horizontalArrangement = Arrangement.spacedBy(10.dp),
                     modifier = Modifier.fillMaxSize()
                 ) {
-                    items(results) { card ->
-                        PosterCard(card = card, width = null, onClick = { onOpenDetail(card, "search|${card.url}") })
+                    itemsIndexed(results, key = { _, c -> c.url }) { i, card ->
+                        Box(Modifier.riseIn(if (i < 12) i / 3 else 0, 18.dp)) {
+                            PosterCard(card = card, width = null, onClick = { onOpenDetail(card, "search|${card.url}") })
+                        }
                     }
                 }
 
@@ -278,7 +282,13 @@ fun SearchScreen(
                     }
                 }
 
-                else -> Box(Modifier.fillMaxSize())
+                loading -> Box(Modifier.fillMaxSize())
+
+                else -> EmptyState(
+                    icon = Icons.Filled.Search,
+                    title = "Find something to watch",
+                    body = "Type a movie, series or anime. Results come from every installed source at once."
+                )
             }
         }
     }

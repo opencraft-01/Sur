@@ -95,6 +95,7 @@ fun LibraryScreen(
     var headerPx by remember { mutableIntStateOf(0) }
     val headerDp = with(androidx.compose.ui.platform.LocalDensity.current) { headerPx.toDp() }
     Box(Modifier.fillMaxSize()) {
+GlassPage(Modifier.fillMaxSize()) {
     Column(Modifier.fillMaxSize().glassSource(glassState)) {
         if (tab == 2) {
             LaunchedEffect(Unit) {
@@ -210,6 +211,7 @@ fun LibraryScreen(
             }
         }
     }
+}
     Column(
         Modifier.align(androidx.compose.ui.Alignment.TopStart).fillMaxWidth()
             .onSizeChanged { headerPx = it.height }
@@ -297,10 +299,11 @@ fun LibraryScreen(
 }
 
 @Composable
-private fun Thumb(poster: String?, title: String) {
+private fun Thumb(poster: String?, title: String, landscape: Boolean = false) {
     PosterArt(
         poster, title,
-        Modifier.size(width = 52.dp, height = 78.dp).clip(MaterialTheme.shapes.medium),
+        Modifier.size(width = if (landscape) 118.dp else 52.dp, height = if (landscape) 66.dp else 78.dp)
+            .clip(MaterialTheme.shapes.medium),
         showTitleFallback = false
     )
 }
@@ -354,7 +357,7 @@ private fun DownloadRow(
                     }
                 }
             },
-            leadingContent = { Thumb(item.poster, item.title) },
+            leadingContent = { Thumb(item.poster, item.title, landscape = true) },
             // no play button any more: a tap plays, a long press opens the menu
             trailingContent = null,
             colors = ListItemDefaults.colors(containerColor = Color.Transparent),
