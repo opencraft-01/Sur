@@ -3,6 +3,6 @@
   "target": {
     "namespace": "android_app",
     "package_name": "com.primebox.app",
-    "sha256_cert_fingerprints": ["FINGERPRINT_PLACEHOLDER"]
+    "sha256_cert_fingerprints": ["BF:D6:96:36:86:C1:13:B6:94:9B:2F:8D:AD:2F:DF:54:ED:80:5F:4B:53:E7:89:52:E1:57:9F:20:1F:E2:8F:1F"]
   }
 }]
