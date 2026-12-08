@@ -253,9 +253,11 @@ fun PrimeBoxRoot(
         kotlinx.coroutines.delay(1200)
         // one failed call used to leave the app silent: try a few times
         var found: Updater.Info? = null
-        repeat(3) { attempt ->
+        // a real loop: return@repeat would only skip the rest of one iteration and
+        // keep going, which fired the update check three times on every launch
+        for (attempt in 0 until 3) {
             found = Updater.check()
-            if (found != null) return@repeat
+            if (found != null) break
             kotlinx.coroutines.delay(2500L * (attempt + 1))
         }
         val info = found
