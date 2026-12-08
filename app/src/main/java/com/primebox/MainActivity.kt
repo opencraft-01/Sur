@@ -119,7 +119,7 @@ class MainActivity : androidx.appcompat.app.AppCompatActivity() {
             PrimeBoxTheme(darkTheme = dark, dynamicColor = dynamicColor) {
                 androidx.compose.runtime.CompositionLocalProvider(
                     com.primebox.compose.LocalGlassMode provides
-                        com.primebox.compose.rememberAccessibleGlassMode(com.primebox.compose.GlassPrefs.mode),
+                        com.primebox.compose.rememberAdaptiveGlassMode(com.primebox.compose.rememberAccessibleGlassMode(com.primebox.compose.GlassPrefs.mode)),
                     com.primebox.compose.LocalReduceMotion provides com.primebox.compose.rememberReduceMotion()
                 ) {
                 // the splash: the system shows the logo on plain white / black; the same logo is drawn here on
@@ -128,8 +128,8 @@ class MainActivity : androidx.appcompat.app.AppCompatActivity() {
                 androidx.compose.runtime.CompositionLocalProvider(com.primebox.compose.LocalLogoFlight provides flight) {
                 com.primebox.compose.SplashLogoFlight(
                     state = flight,
-                    logoSize = 120.dp,
-                    splashColor = if (isSystemInDarkTheme()) androidx.compose.ui.graphics.Color.Black else androidx.compose.ui.graphics.Color.White,
+                    logoSize = 132.dp,
+                    splashColor = if (dark) androidx.compose.ui.graphics.Color.Black else androidx.compose.ui.graphics.Color.White,
                     logo = {
                         androidx.compose.foundation.Image(
                             painter = androidx.compose.ui.res.painterResource(R.drawable.prime_logo),

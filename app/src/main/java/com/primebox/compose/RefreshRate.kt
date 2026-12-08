@@ -93,7 +93,10 @@ fun RefreshPowerNotice() {
         )
         onDispose { runCatching { context.unregisterReceiver(receiver) } }
     }
-    if (RefreshPrefs.enabled && saving && !dismissed) {
+    // not while the splash logo is still flying: the dialog would cover it
+    val flight = LocalLogoFlight.current
+    val splashDone = flight == null || flight.done
+    if (RefreshPrefs.enabled && saving && !dismissed && splashDone) {
         androidx.compose.material3.AlertDialog(
             onDismissRequest = { dismissed = true },
             title = { androidx.compose.material3.Text("Battery Saver is limiting the screen") },

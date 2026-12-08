@@ -757,23 +757,21 @@ private fun HeroPager(
         ) { page, pageOffset ->
             val card = items[page]
             val sharedKey = "hero|${card.url}"
-            // only the settled page owns the shared element; neighbours must not register it
-            val settled = pager.settledPage == page
             val gs = rememberGlassState()
             // live blur of the artwork itself: heavy under the status bar and in the lower third,
             // fading to nothing towards the middle, so the picture melts into the page
             val heroHaze = remember { dev.chrisbanes.haze.HazeState() }
             val statusTop = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
+            // at rest only the page on screen pays for blur / glass; the pre-built neighbours join in the moment a swipe
+            // or the auto-advance starts, so a hero change never has three blurred full-screen pages running
+            val live by remember { derivedStateOf { kotlin.math.abs(pageOffset()) < 0.999f || pager.isScrollInProgress } }
             Box(Modifier.fillMaxSize().clickable { onOpen(card, sharedKey) }) {
-                Box(Modifier.fillMaxSize().heroMediaDrift(pageOffset).glassSource(gs).hazeSource(heroHaze)) {
-                PosterArt(
-                    card.poster,
-                    card.name,
-                    Modifier.fillMaxSize().then(
-                        if (settled) Modifier.sharedPoster(ctx, sharedKey, 0.dp) else Modifier
-                    ),
-                    crossfadeMillis = 0
-                )
+                Box(
+                    Modifier.fillMaxSize().heroMediaDrift(pageOffset).then(
+                        if (live) Modifier.glassSource(gs).hazeSource(heroHaze) else Modifier
+                    )
+                ) {
+                PosterArt(card.poster, card.name, Modifier.fillMaxSize(), crossfadeMillis = 0)
                 Box(
                     Modifier.fillMaxSize().background(
                         Brush.verticalGradient(
@@ -797,7 +795,7 @@ private fun HeroPager(
                 val blurAlpha by androidx.compose.animation.core.animateFloatAsState(
                     if (blurReady) 1f else 0f, tween(0), label = "heroBlurIn"
                 )
-                if (LocalGlassMode.current != GlassMode.Off && blurReady) {
+                if (LocalGlassMode.current != GlassMode.Off && blurReady && live) {
                     Box(
                         Modifier.align(Alignment.TopCenter).fillMaxWidth().height(statusTop + 60.dp)
                             .graphicsLayer { alpha = blurAlpha }
@@ -875,6 +873,19 @@ private fun HeroPager(
                     }
                 }
             }
+        }
+        // The container-transform source for the hero. It lives OUTSIDE the pager, so the page-change effect
+        // (recorded layers, wipe, drift) can never interfere with it, exactly like a plain thumbnail. It is
+        // painted at a whisper of alpha at rest (the real hero is drawn by the page), and the transition
+        // draws it at full strength in the overlay while it travels.
+        val sourceCard = items.getOrNull(pager.settledPage)
+        if (sourceCard != null) androidx.compose.runtime.key(sourceCard.url) {
+            PosterArt(
+                sourceCard.poster,
+                sourceCard.name,
+                Modifier.fillMaxSize().graphicsLayer { alpha = 0.004f }.sharedPoster(ctx, "hero|${sourceCard.url}", 0.dp),
+                crossfadeMillis = 0
+            )
         }
 
         if (items.size > 1) {

@@ -1,103 +1,64 @@
-@file:OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class)
+@file:OptIn(ExperimentalMaterial3Api::class)
 
 package com.primebox.compose
 
 import android.os.Build
+import androidx.activity.compose.BackHandler
+import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.core.CubicBezierEasing
+import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.ui.graphics.luminance
 import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
 import androidx.compose.animation.shrinkVertically
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.interaction.collectIsPressedAsState
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.WindowInsets
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.layout.offset
-import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.filled.BlurOn
-import androidx.compose.material.icons.filled.BugReport
-import androidx.compose.material.icons.filled.Check
-import androidx.compose.material.icons.filled.ChevronRight
-import androidx.compose.material.icons.filled.CleaningServices
-import androidx.compose.material.icons.filled.ColorLens
-import androidx.compose.material.icons.filled.DarkMode
-import androidx.compose.material.icons.filled.DeleteSweep
-import androidx.compose.material.icons.filled.ExpandMore
-import androidx.compose.material.icons.filled.Extension
-import androidx.compose.material.icons.filled.Image
-import androidx.compose.material.icons.filled.Info
-import androidx.compose.material.icons.filled.Layers
-import androidx.compose.material.icons.filled.LightMode
-import androidx.compose.material.icons.filled.LinearScale
-import androidx.compose.material.icons.filled.Palette
-import androidx.compose.material.icons.filled.PlayArrow
-import androidx.compose.material.icons.filled.SettingsBrightness
-import androidx.compose.material.icons.filled.Speed
-import androidx.compose.material.icons.filled.Shield
-import androidx.compose.material.icons.filled.Storage
-import androidx.compose.material.icons.filled.SystemUpdate
-import androidx.compose.material.icons.filled.Verified
-import androidx.compose.material.icons.filled.Warning
-import androidx.compose.material3.AlertDialog
+import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
-import androidx.compose.material3.LargeTopAppBar
-import androidx.compose.material3.ListItem
-import androidx.compose.material3.ListItemDefaults
-import androidx.compose.material3.MaterialShapes
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.RadioButton
-import androidx.compose.material3.Scaffold
-import androidx.compose.material3.SnackbarHost
-import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Switch
+import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.TopAppBarDefaults
-import androidx.compose.material3.toShape
-import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.runtime.setValue
+import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.rotate
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -107,23 +68,55 @@ import com.primebox.data.HomeCache
 import com.primebox.data.Store
 import com.primebox.data.Updater
 import com.primebox.ext.ExtensionManager
-import com.primebox.ext.Languages
-import com.primebox.ext.Providers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
-private val TransparentRow = Color.Transparent
+// ───────────────────────────────────────────────────────────────── Mochy Music's settings page, for a
+// movie and series app: a big header with the mark and a search field, bubble categories, and pages of
+// grouped cards whose rows open out into their own sub-options. Colours follow the app's true dark / true
+// light; the geometry, springs and timings are Mochy's.
 
-/** Shape + tone of the category being built, so each row's icon badge matches its category title. */
-private data class CategoryStyle(val shape: BadgeShape, val tone: Tone)
-
-private val LocalCategoryStyle = androidx.compose.runtime.compositionLocalOf { CategoryStyle(BadgeShape.Cookie9, Tone.Primary) }
-
-/** A row's leading icon: a small Material 3 shape in the category's colour. */
-@Composable
-private fun RowBadge(icon: ImageVector, tone: Tone? = null) {
-    val style = LocalCategoryStyle.current
-    ShapedIcon(icon, style.shape, tone ?: style.tone, size = 40.dp, iconSize = 22.dp)
+private enum class SPage(val title: String) {
+    Main("Settings"), Appearance("Appearance"), Data("Data & storage"), About("About & updates")
 }
+
+private object SM {
+    val CardCorner = 28.dp
+    val SubPillCorner = 22.dp
+    val BubbleCorner = 22.dp
+    val SubPillInset = 6.dp
+    val RowH = 20.dp
+    val RowV = 14.dp
+    const val ExpandMillis = 300
+    const val PillMillis = 300
+    const val FlashMillis = 450
+}
+
+private class SPal(dark: Boolean, val accent: Color) {
+    val bubble = if (dark) Color(0xFF1C1C1E) else Color(0xFFF2F2F7)
+    val subPill = if (dark) Color(0xFF282830) else Color(0xFFE6E6EC)
+    val iconBg = if (dark) Color(0xFF333338) else Color(0xFFE0E0E6)
+    val iconTint = if (dark) Color.White else Color(0xFF111114)
+    val text = if (dark) Color.White else Color(0xFF111114)
+    val muted = text.copy(alpha = 0.55f)
+    val hairline = text.copy(alpha = 0.10f)
+}
+
+private class SRow(
+    val key: String,
+    val title: String,
+    val desc: String? = null,
+    val icon: ImageVector? = null,
+    val toggle: Boolean? = null,
+    val onToggle: ((Boolean) -> Unit)? = null,
+    val value: String? = null,
+    val loading: Boolean = false,
+    val checked: Boolean? = null,          // a sub-option that is the current choice
+    val subs: List<SRow> = emptyList(),
+    val onClick: (() -> Unit)? = null
+)
+
+private class SSection(val title: String?, val rows: List<SRow>)
 
 @Composable
 fun SettingsScreen(
@@ -136,358 +129,200 @@ fun SettingsScreen(
     onOpenLog: () -> Unit,
     onBack: () -> Unit
 ) {
-    // Settings keeps the compact type scale from 6.1.0 so the whole list fits; the category
-    // titles and the top card set their own larger sizes explicitly.
-    val base = MaterialTheme.typography
-    val compact = base.copy(
-        titleLarge = base.titleLarge.copy(fontSize = 13.sp, lineHeight = 17.sp),
-        titleMedium = base.titleMedium.copy(fontSize = 12.sp, lineHeight = 16.sp),
-        bodyLarge = base.bodyLarge.copy(fontSize = 11.5.sp, lineHeight = 15.sp),
-        bodyMedium = base.bodyMedium.copy(fontSize = 11.sp, lineHeight = 14.sp),
-        bodySmall = base.bodySmall.copy(fontSize = 9.5.sp, lineHeight = 12.sp),
-        labelLarge = base.labelLarge.copy(fontSize = 9.5.sp, letterSpacing = 0.7.sp),
-        labelMedium = base.labelMedium.copy(fontSize = 9.sp),
-        labelSmall = base.labelSmall.copy(fontSize = 8.5.sp)
-    )
-    MaterialTheme(colorScheme = settingsScheme(MaterialTheme.colorScheme), typography = compact, shapes = MaterialTheme.shapes) {
-        SettingsScreenContent(
-            themeMode, onThemeChange, dynamicColor, onDynamicColorChange,
-            onShowUpdate, onOpenExtensions, onOpenLog, onBack
-        )
-    }
-}
-
-@Composable
-private fun SettingsScreenContent(
-    themeMode: Int,
-    onThemeChange: (Int) -> Unit,
-    dynamicColor: Boolean,
-    onDynamicColorChange: (Boolean) -> Unit,
-    onShowUpdate: (Updater.Info) -> Unit,
-    onOpenExtensions: () -> Unit,
-    onOpenLog: () -> Unit,
-    onBack: () -> Unit
-) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
-    val snackbar = remember { SnackbarHostState() }
-    val scrollBehavior = TopAppBarDefaults.exitUntilCollapsedScrollBehavior()
-    val glassState = rememberGlassState()
+    val focus = LocalFocusManager.current
+    val dark = MaterialTheme.colorScheme.background.luminance() < 0.5f
+    val pal = remember(dark, MaterialTheme.colorScheme.primary) { SPal(dark, MaterialTheme.colorScheme.primary) }
     val revision by ExtensionManager.revision.collectAsStateWithLifecycle()
-
-    // 0 = main list, 1 = Appearance page, 2 = Data & storage page
-    var page by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(0) }
-    androidx.activity.compose.BackHandler(enabled = page != 0) { page = 0 }
-
-    var checking by remember { mutableStateOf(false) }
-    var dataSaver by remember { mutableStateOf(Store.dataSaver) }
-    var providerMode by remember { mutableStateOf(Store.providerMode) }
-    var pickerOpen by remember { mutableStateOf(false) }
-    var confirmHistory by remember { mutableStateOf(false) }
-
-    val providers = remember(revision) { Providers.all() }
     val extensionCount = remember(revision) { ExtensionManager.loaded().size }
 
-    fun say(message: String) {
-        scope.launch { snackbar.showSnackbar(message) }
+    var page by rememberSaveable { mutableStateOf(SPage.Main) }
+    var query by rememberSaveable { mutableStateOf("") }
+    var flash by remember { mutableStateOf<String?>(null) }
+    var openKey by rememberSaveable { mutableStateOf<String?>(null) }
+    var checking by remember { mutableStateOf(false) }
+    var dataSaver by remember { mutableStateOf(Store.dataSaver) }
+    var adult by remember { mutableStateOf(Store.adultMode) }
+    var confirmHistory by remember { mutableStateOf(false) }
+    val snackbar = remember { androidx.compose.material3.SnackbarHostState() }
+
+    fun say(message: String) { scope.launch { snackbar.showSnackbar(message) } }
+
+    val searching = query.isNotBlank()
+    BackHandler(enabled = searching) { query = ""; focus.clearFocus() }
+    BackHandler(enabled = !searching && page != SPage.Main) { page = SPage.Main }
+
+    // ---- the whole page, as data -----------------------------------------------------------------------
+    fun themeName(m: Int) = when (m) { 1 -> "Light"; 2 -> "Dark"; else -> "System" }
+    val appearance = buildList {
+        add(SSection(null, buildList {
+            add(SRow("theme", "Theme", "Light, dark or follow the system", Icons.Filled.DarkMode, value = themeName(themeMode),
+                subs = listOf(0, 1, 2).map { m ->
+                    SRow("theme_$m", themeName(m), checked = themeMode == m, onClick = { onThemeChange(m) })
+                }))
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                add(SRow("dynamic", "Dynamic colour", "Match the colours of your wallpaper", Icons.Filled.ColorLens,
+                    toggle = dynamicColor, onToggle = onDynamicColorChange))
+            }
+        }))
+        add(SSection("Navigation & motion", listOf(
+            SRow("nav", "Navigation bar", "Docked, floating or liquid with a quick menu", Icons.Filled.LinearScale,
+                value = NavPrefs.style.name,
+                subs = NavStyle.entries.map { s ->
+                    SRow("nav_${s.name}", s.name, checked = NavPrefs.style == s, onClick = { NavPrefs.set(s) })
+                }),
+            SRow("refresh", "Ultra high refresh rate", "Whole app at 120 Hz, or your phone's highest rate", Icons.Filled.Speed,
+                toggle = RefreshPrefs.enabled, onToggle = { RefreshPrefs.set(context as? android.app.Activity, it) })
+        )))
+        add(SSection("Glass", listOf(
+            SRow("glass", "Glass effect",
+                when {
+                    Build.VERSION.SDK_INT < Build.VERSION_CODES.S -> "Needs Android 12 or newer"
+                    Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU -> "Frosted blur; liquid needs Android 13"
+                    else -> "Real backdrop blur on bars, sheets and overlays"
+                },
+                Icons.Filled.BlurOn,
+                value = GlassPrefs.mode.name,
+                subs = GlassMode.entries.map { g ->
+                    SRow("glass_${g.name}", g.name, checked = GlassPrefs.mode == g, onClick = { GlassPrefs.set(g) })
+                }),
+            SRow("smart", "Smart performance", "If the phone starts to lag, liquid glass drops to frosted automatically", Icons.Filled.Speed,
+                toggle = AdaptivePerf.enabled, onToggle = { AdaptivePerf.set(it) })
+        )))
+    }
+    val data = listOf(
+        SSection("Content", listOf(
+            SRow("adult", "Adult mode", "Off hides titles marked as adult on Home and in search", Icons.Filled.Shield,
+                toggle = adult, onToggle = { adult = it; Store.adultMode = it }),
+            SRow("saver", "Data saver", "Smaller posters, no background updates or prefetching on mobile data", Icons.Filled.Speed,
+                toggle = dataSaver, onToggle = { dataSaver = it; Store.dataSaver = it })
+        )),
+        SSection("Storage", listOf(
+            SRow("img", "Clear image cache", "Posters are downloaded again when needed", Icons.Filled.Image, onClick = {
+                val loader = Coil.imageLoader(context)
+                loader.memoryCache?.clear(); loader.diskCache?.clear()
+                say("Image cache cleared")
+            }),
+            SRow("home", "Clear cached home", "Home reloads from your sources", Icons.Filled.CleaningServices, onClick = {
+                HomeCache.clear(context); say("Home cache cleared")
+            }),
+            SRow("hist", "Clear history", "Watch history and recent searches", Icons.Filled.DeleteSweep, onClick = { confirmHistory = true })
+        ))
+    )
+    val about = listOf(
+        SSection(null, listOf(
+            SRow("update", "Check for updates", "Installed ${Updater.currentName()}", Icons.Filled.SystemUpdate,
+                value = if (checking) "Checking…" else null, loading = checking, onClick = {
+                    if (!checking) scope.launch {
+                        checking = true
+                        val info = Updater.check()
+                        checking = false
+                        when {
+                            info == null -> say("No release found")
+                            info.versionCode <= Updater.currentCode() -> say("You're up to date")
+                            else -> onShowUpdate(info)
+                        }
+                    }
+                }),
+            SRow("version", "PrimeBox ${BuildConfig.VERSION_NAME}", "Build ${BuildConfig.VERSION_CODE}", Icons.Filled.Verified)
+        ))
+    )
+    val pages = mapOf(SPage.Appearance to appearance, SPage.Data to data, SPage.About to about)
+
+    // searchable: every row of every page (sub-options are reached through their parent)
+    class Hit(val row: SRow, val page: SPage)
+    val hits = remember(query, themeMode, dynamicColor, adult, dataSaver, checking, NavPrefs.style, GlassPrefs.mode, RefreshPrefs.enabled) {
+        val q = query.trim()
+        if (q.isEmpty()) emptyList() else pages.flatMap { (p, secs) ->
+            secs.flatMap { it.rows }.filter {
+                it.title.contains(q, true) || (it.desc?.contains(q, true) == true) || p.title.contains(q, true)
+            }.map { Hit(it, p) }
+        }
     }
 
+    fun openPage(p: SPage, key: String? = null) {
+        query = ""; focus.clearFocus()
+        page = p
+        openKey = key
+        flash = key
+    }
+    LaunchedEffect(flash) {
+        if (flash != null) { delay(2400); flash = null }
+    }
 
-    Scaffold(
-        contentWindowInsets = WindowInsets(0, 0, 0, 0),
-        modifier = Modifier.nestedScroll(scrollBehavior.nestedScrollConnection),
-        topBar = {
-            Box(Modifier.glassBar(glassState)) {
-                LargeTopAppBar(
-                    title = {
-                        androidx.compose.animation.AnimatedContent(
-                            targetState = page,
-                            label = "settingsTitle",
-                            transitionSpec = {
-                                (androidx.compose.animation.fadeIn(androidx.compose.animation.core.tween(260, 80)) +
-                                    androidx.compose.animation.slideInVertically(androidx.compose.animation.core.tween(320)) { it / 3 }) togetherWith
-                                    (androidx.compose.animation.fadeOut(androidx.compose.animation.core.tween(140)) +
-                                        androidx.compose.animation.slideOutVertically(androidx.compose.animation.core.tween(240)) { -it / 3 })
-                            }
-                        ) { pg ->
-                            Text(
-                                when (pg) { 1 -> "Appearance"; 2 -> "Data & storage"; else -> "Settings" },
-                                fontWeight = FontWeight.Bold
-                            )
-                        }
-                    },
-                    navigationIcon = {
-                        IconButton(onClick = { if (page != 0) page = 0 else onBack() }) {
-                            Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
-                        }
-                    },
-                    colors = glassBarColors(),
-                    scrollBehavior = scrollBehavior
-                )
-            }
-        },
-        snackbarHost = { SnackbarHost(snackbar) }
-    ) { inner ->
-        // sub-pages glide in like a shared axis: the new page eases in from the side with a soft scale,
-        // the old one drifts away and fades, all on one long, calm curve
-        androidx.compose.animation.AnimatedContent(
+    Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
+        AnimatedContent(
             targetState = page,
             label = "settingsPage",
             transitionSpec = {
-                val forward = targetState > initialState
-                val ease = androidx.compose.animation.core.CubicBezierEasing(0.22f, 1f, 0.36f, 1f)
-                (androidx.compose.animation.fadeIn(androidx.compose.animation.core.tween(260, 0, ease)) +
-                    androidx.compose.animation.slideInHorizontally(androidx.compose.animation.core.tween(520, 0, ease)) { w -> if (forward) w / 5 else -w / 6 } +
-                    androidx.compose.animation.scaleIn(androidx.compose.animation.core.tween(520, 0, ease), initialScale = 0.94f)) togetherWith
-                    (androidx.compose.animation.fadeOut(androidx.compose.animation.core.tween(160, 70, ease)) +
-                        androidx.compose.animation.slideOutHorizontally(androidx.compose.animation.core.tween(420, 0, ease)) { w -> if (forward) -w / 7 else w / 5 } +
-                        androidx.compose.animation.scaleOut(androidx.compose.animation.core.tween(420, 0, ease), targetScale = 0.97f))
+                val forward = targetState.ordinal > initialState.ordinal
+                val ease = CubicBezierEasing(0.22f, 1f, 0.36f, 1f)
+                (fadeIn(tween(260, 0, ease)) +
+                    slideInHorizontally(tween(520, 0, ease)) { w -> if (forward) w / 5 else -w / 6 } +
+                    scaleIn(tween(520, 0, ease), initialScale = 0.94f)) togetherWith
+                    (fadeOut(tween(160, 70, ease)) +
+                        slideOutHorizontally(tween(420, 0, ease)) { w -> if (forward) -w / 7 else w / 5 } +
+                        scaleOut(tween(420, 0, ease), targetScale = 0.97f))
             }
-        ) { pageIndex ->
-        val pageScroll = rememberScrollState()
-GlassPage(Modifier.fillMaxSize()) {
-        Column(
-            Modifier
-                .fillMaxSize()
-                .glassSource(glassState)
-                .verticalScroll(pageScroll)
-                .padding(
-                    top = inner.calculateTopPadding() + 4.dp,
-                    bottom = inner.calculateBottomPadding() + 24.dp + LocalBarInset.current,
-                    start = 16.dp,
-                    end = 16.dp
-                ),
-            verticalArrangement = Arrangement.spacedBy(8.dp)
-        ) {
-            // a normal user never sees how many extensions are installed
-            if (pageIndex == 0) HeroCard(
-                if (Store.isAdmin) extensionCount else 0,
-                if (Store.isAdmin) providers.size else 0,
-                themeMode,
-                Modifier.riseIn(0),
-                showSources = Store.isAdmin
-            )
+        ) { pg ->
+            Column(
+                Modifier
+                    .fillMaxSize()
+                    .verticalScroll(rememberScrollState())
+                    .statusBarsPadding()
+                    .padding(bottom = 32.dp + LocalBarInset.current + WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding())
+            ) {
+                // back
+                Box(
+                    Modifier.padding(start = 12.dp, top = 6.dp).size(44.dp).clip(CircleShape)
+                        .clickable { if (pg != SPage.Main) page = SPage.Main else onBack() },
+                    contentAlignment = Alignment.Center
+                ) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back", tint = pal.text) }
 
-            if (pageIndex == 0) Row(Modifier.fillMaxWidth().riseIn(1), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                QuickTile(
-                    label = "Theme",
-                    value = when (themeMode) { 1 -> "Light"; 2 -> "Dark"; else -> "System" },
-                    icon = when (themeMode) {
-                        1 -> Icons.Filled.LightMode
-                        2 -> Icons.Filled.DarkMode
-                        else -> Icons.Filled.SettingsBrightness
-                    },
-                    shape = BadgeShape.Sunny, tone = Tone.Primary, active = themeMode != 0,
-                    modifier = Modifier.weight(1f)
-                ) { onThemeChange((themeMode + 1) % 3) }
-                if (Store.isAdmin) {
-                    QuickTile(
-                        label = "Sources", value = "$extensionCount installed", icon = Icons.Filled.Extension,
-                        shape = BadgeShape.Cookie9, tone = Tone.Tertiary, active = false,
-                        modifier = Modifier.weight(1f), onClick = onOpenExtensions
+                // header: the mark and the title (Mochy: 32dp mark over a 34sp bold title)
+                Column(Modifier.padding(horizontal = 24.dp).heightIn(min = 88.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    if (pg == SPage.Main) androidx.compose.foundation.Image(
+                        painter = painterResource(com.primebox.R.drawable.prime_logo),
+                        contentDescription = "PrimeBox", modifier = Modifier.size(32.dp)
                     )
+                    Text(pg.title, color = pal.text, fontSize = 34.sp, lineHeight = 40.sp, fontWeight = FontWeight.Bold, maxLines = 1)
                 }
-                QuickTile(
-                    label = "Glass",
-                    value = when (GlassPrefs.mode) { GlassMode.Off -> "Off"; GlassMode.Frosted -> "Frosted"; else -> "Liquid" },
-                    icon = Icons.Filled.BlurOn,
-                    shape = BadgeShape.Clover4, tone = Tone.Secondary, active = GlassPrefs.mode != GlassMode.Off,
-                    modifier = Modifier.weight(1f)
-                ) {
-                    GlassPrefs.set(
-                        when (GlassPrefs.mode) {
-                            GlassMode.Off -> GlassMode.Frosted
-                            GlassMode.Frosted -> GlassMode.Liquid
-                            else -> GlassMode.Off
-                        }
-                    )
-                }
-            }
 
-            if (pageIndex == 0) SectionLabel("Personalise", Modifier.riseIn(2))
-            // --------------------------------------------------------------- Appearance
-            if (pageIndex == 0) CategoryLink(
-                "Appearance", "Theme, colours, navigation bar and glass", Icons.Filled.Palette,
-                BadgeShape.Clover4, Tone.Tertiary, 2
-            ) { page = 1 }
-            if (pageIndex == 1) Category("Appearance", Icons.Filled.Palette, BadgeShape.Clover4, Tone.Tertiary, 2) {
-                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-                    row {
-                        SwitchRow(
-                            title = "Dynamic colour",
-                            supporting = "Match the colours of your wallpaper (Material You)",
-                            icon = Icons.Filled.ColorLens,
-                            checked = dynamicColor,
-                            onChange = onDynamicColorChange
-                        )
-                    }
-                }
-                row {
-                    ChoiceRow(
-                        title = "Navigation bar",
-                        supporting = "Docked is a thin bar, floating is a pill, liquid adds a quick menu",
-                        icon = Icons.Filled.LinearScale,
-                        options = listOf(
-                            FlowToggleOption(NavStyle.Docked, "Docked"),
-                            FlowToggleOption(NavStyle.Floating, "Floating"),
-                            FlowToggleOption(NavStyle.Liquid, "Liquid")
-                        ),
-                        selected = NavPrefs.style,
-                        onSelected = { NavPrefs.set(it) }
-                    )
-                }
-                row {
-                    val activity = LocalContext.current as? android.app.Activity
-                    SwitchRow(
-                        title = "Ultra high refresh rate",
-                        supporting = "Runs the whole app at 120 Hz. Phones without 120 Hz use their highest refresh rate.",
-                        icon = Icons.Filled.Speed,
-                        checked = RefreshPrefs.enabled,
-                        onChange = { RefreshPrefs.set(activity, it) }
-                    )
-                }
-                row {
-                    ChoiceRow(
-                        title = "Glass effect",
-                        supporting = when {
-                            Build.VERSION.SDK_INT < Build.VERSION_CODES.S ->
-                                "Needs Android 12 or newer. This device shows a soft solid surface instead."
-                            Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU ->
-                                "Frosted blur is active. Liquid refraction needs Android 13 or newer."
-                            else -> "Real backdrop blur on bars and image overlays; sheets blur the screen behind them."
-                        },
-                        icon = Icons.Filled.BlurOn,
-                        options = listOf(
-                            FlowToggleOption(GlassMode.Off, "Off"),
-                            FlowToggleOption(GlassMode.Frosted, "Frosted"),
-                            FlowToggleOption(GlassMode.Liquid, "Liquid")
-                        ),
-                        selected = GlassPrefs.mode,
-                        onSelected = { GlassPrefs.set(it) }
-                    )
-                }
-            }
-
-            // ------------------------------------------------------------ Data & storage
-            if (pageIndex == 0) CategoryLink(
-                "Data & storage", "Adult mode, data saver, caches and history", Icons.Filled.Storage,
-                BadgeShape.Cookie6, Tone.Secondary, 3
-            ) { page = 2 }
-            if (pageIndex == 2) Category("Data & storage", Icons.Filled.Storage, BadgeShape.Cookie6, Tone.Secondary, 3) {
-                row {
-                    var adult by remember { mutableStateOf(Store.adultMode) }
-                    SwitchRow(
-                        title = "Adult mode",
-                        supporting = "Off hides titles marked as adult content on Home and in search",
-                        icon = Icons.Filled.Shield,
-                        checked = adult,
-                        onChange = {
-                            adult = it
-                            Store.adultMode = it
-                        }
-                    )
-                }
-                row {
-                    SwitchRow(
-                        title = "Data saver",
-                        supporting = "On mobile data: smaller posters, no background updates, no source prefetching",
-                        icon = Icons.Filled.Speed,
-                        checked = dataSaver,
-                        onChange = {
-                            dataSaver = it
-                            Store.dataSaver = it
-                        }
-                    )
-                }
-                row {
-                    ActionRow(
-                        title = "Clear image cache",
-                        supporting = "Posters and artwork are downloaded again when needed",
-                        icon = Icons.Filled.Image
-                    ) {
-                        // posters are loaded by Coil, that is the cache to clear
-                        val loader = Coil.imageLoader(context)
-                        loader.memoryCache?.clear()
-                        loader.diskCache?.clear()
-                        say("Image cache cleared")
-                    }
-                }
-                row {
-                    ActionRow(
-                        title = "Clear cached home",
-                        supporting = "The home screen reloads from your sources",
-                        icon = Icons.Filled.CleaningServices
-                    ) {
-                        HomeCache.clear(context)
-                        say("Home cache cleared")
-                    }
-                }
-                row {
-                    ActionRow(
-                        title = "Clear history",
-                        supporting = "Watch history and recent searches",
-                        icon = Icons.Filled.DeleteSweep
-                    ) { confirmHistory = true }
-                }
-            }
-
-            // ------------------------------------------------------------------ Updates
-            if (pageIndex == 0) SectionLabel("App", Modifier.riseIn(4))
-            if (pageIndex == 0) Category("Updates", Icons.Filled.SystemUpdate, BadgeShape.Sunny, Tone.Primary, 4) {
-                row {
-                    ListItem(
-                        headlineContent = { Text("Check for updates") },
-                        supportingContent = { Text("Installed: ${Updater.currentName()} (build ${Updater.currentCode()})") },
-                        leadingContent = { RowBadge(Icons.Filled.SystemUpdate) },
-                        trailingContent = {
-                            if (checking) CircularProgressIndicator(Modifier.size(24.dp), strokeWidth = 2.dp)
-                            else Icon(Icons.Filled.ChevronRight, contentDescription = null)
-                        },
-                        colors = ListItemDefaults.colors(containerColor = TransparentRow),
-                        modifier = Modifier.clickable(enabled = !checking) {
-                            scope.launch {
-                                checking = true
-                                val info = Updater.check()
-                                checking = false
-                                when {
-                                    info == null -> say("No release found")
-                                    info.versionCode <= Updater.currentCode() -> say("You're up to date")
-                                    else -> onShowUpdate(info)
+                if (pg == SPage.Main) {
+                    SettingsSearch(query, { query = it }, pal)
+                    Spacer(Modifier.height(18.dp))
+                    if (searching) {
+                        Column(Modifier.padding(horizontal = 20.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                            if (hits.isEmpty()) Text("No settings match “${query.trim()}”", color = pal.muted, fontSize = 14.sp,
+                                modifier = Modifier.padding(horizontal = 4.dp, vertical = 12.dp))
+                            hits.forEach { h ->
+                                Bubble(h.row.title, h.row.icon ?: Icons.Filled.Settings, pal, subtitle = h.page.title) {
+                                    openPage(h.page, h.row.key)
                                 }
                             }
                         }
-                    )
-                }
-            }
-
-            // ---------------------------------------------------------------- Developer
-            if (page == 0 && Store.isAdmin) Category("Developer", Icons.Filled.BugReport, BadgeShape.Pentagon, Tone.Secondary, 5) {
-                row {
-                    ListItem(
-                        headlineContent = { Text("Developer log") },
-                        supportingContent = { Text("Live log of providers, sources, downloads and crashes") },
-                        leadingContent = { RowBadge(Icons.Filled.BugReport) },
-                        trailingContent = { Icon(Icons.Filled.ChevronRight, contentDescription = null) },
-                        colors = ListItemDefaults.colors(containerColor = TransparentRow),
-                        modifier = Modifier.clickable(onClick = onOpenLog)
-                    )
-                }
-            }
-
-            // -------------------------------------------------------------------- About
-            if (pageIndex == 0) Category("About", Icons.Filled.Info, BadgeShape.Flower, Tone.Tertiary, 6) {
-                row {
-                    ListItem(
-                        headlineContent = { Text("PrimeBox ${BuildConfig.VERSION_NAME}") },
-                        supportingContent = { Text("Build ${BuildConfig.VERSION_CODE}") },
-                        leadingContent = { RowBadge(Icons.Filled.Verified) },
-                        colors = ListItemDefaults.colors(containerColor = TransparentRow)
-                    )
+                    } else {
+                        Box(Modifier.fillMaxWidth().padding(horizontal = 20.dp).height(0.8.dp).background(pal.hairline))
+                        Spacer(Modifier.height(18.dp))
+                        Column(Modifier.padding(horizontal = 20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                            Bubble("Appearance", Icons.Filled.Palette, pal) { page = SPage.Appearance }
+                            Bubble("Data & storage", Icons.Filled.Storage, pal) { page = SPage.Data }
+                            if (Store.isAdmin) Bubble("Sources", Icons.Filled.Extension, pal, subtitle = "$extensionCount installed") { onOpenExtensions() }
+                            Bubble("About & updates", Icons.Filled.Info, pal) { page = SPage.About }
+                            if (Store.isAdmin) Bubble("Developer log", Icons.Filled.BugReport, pal) { onOpenLog() }
+                        }
+                    }
+                } else {
+                    val secs = pages[pg].orEmpty()
+                    secs.forEach { sec ->
+                        SettingsGroup(sec, pal, openKey, flash) { k -> openKey = if (openKey == k) null else k }
+                        Spacer(Modifier.height(16.dp))
+                    }
                 }
             }
         }
-}
-        }
+        androidx.compose.material3.SnackbarHost(snackbar, Modifier.align(Alignment.BottomCenter).padding(bottom = 24.dp + LocalBarInset.current))
     }
 
     if (confirmHistory) {
@@ -499,10 +334,8 @@ GlassPage(Modifier.fillMaxSize()) {
             text = { Text("Your watch history and recent searches will be removed from this device.") },
             confirmButton = {
                 TextButton(onClick = {
-                    Store.clearHistory()
-                    Store.clearRecentSearches()
-                    confirmHistory = false
-                    say("History cleared")
+                    Store.clearHistory(); Store.clearRecentSearches()
+                    confirmHistory = false; say("History cleared")
                 }) { Text("Clear") }
             },
             dismissButton = { TextButton(onClick = { confirmHistory = false }) { Text("Cancel") } }
@@ -510,354 +343,143 @@ GlassPage(Modifier.fillMaxSize()) {
     }
 }
 
-// ---------------------------------------------------------------------------- pieces
+// ───────────────────────────────────────────────────────────────── search field + category bubble
 
-/** App summary: a big cookie mark over soft decorative shapes, name, version and three counters. */
 @Composable
-private fun HeroCard(
-    extensions: Int,
-    sources: Int,
-    themeMode: Int,
-    modifier: Modifier = Modifier,
-    showSources: Boolean = true
-) {
-    Surface(
-        shape = MaterialTheme.shapes.extraLarge,
-        color = MaterialTheme.colorScheme.surfaceContainerHigh,
-        modifier = modifier.fillMaxWidth()
+private fun SettingsSearch(value: String, onChange: (String) -> Unit, pal: SPal) {
+    Row(
+        Modifier.padding(horizontal = 20.dp).fillMaxWidth().height(52.dp)
+            .clip(RoundedCornerShape(26.dp)).background(pal.bubble).padding(horizontal = 16.dp),
+        verticalAlignment = Alignment.CenterVertically
     ) {
-        Box(Modifier.clip(MaterialTheme.shapes.extraLarge)) {
-            // decorative M3 shapes, tonal and quiet
-            Box(
-                Modifier
-                    .align(Alignment.TopEnd)
-                    .offset(x = 46.dp, y = (-46).dp)
-                    .size(170.dp)
-                    .background(MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.55f), MaterialShapes.Cookie12Sided.toShape())
+        Icon(Icons.Filled.Search, null, tint = pal.muted, modifier = Modifier.size(22.dp))
+        Spacer(Modifier.width(12.dp))
+        Box(Modifier.weight(1f)) {
+            if (value.isEmpty()) Text("Search settings", color = pal.muted, fontSize = 16.sp)
+            BasicTextField(
+                value = value, onValueChange = onChange, singleLine = true,
+                textStyle = androidx.compose.ui.text.TextStyle(color = pal.text, fontSize = 16.sp),
+                cursorBrush = SolidColor(pal.accent),
+                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+                modifier = Modifier.fillMaxWidth()
             )
-            Box(
-                Modifier
-                    .align(Alignment.TopEnd)
-                    .offset(x = (-70).dp, y = 70.dp)
-                    .size(54.dp)
-                    .background(MaterialTheme.colorScheme.tertiaryContainer.copy(alpha = 0.6f), MaterialShapes.Clover4Leaf.toShape())
-            )
-            Column(Modifier.padding(20.dp)) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    // the app logo itself, no background plate
-                    androidx.compose.foundation.Image(
-                        painter = androidx.compose.ui.res.painterResource(com.primebox.R.drawable.prime_logo),
-                        contentDescription = "PrimeBox",
-                        modifier = Modifier.size(72.dp)
-                    )
-                    Spacer(Modifier.width(14.dp))
-                    Column {
-                        Text(
-                            "PrimeBox",
-                            style = MaterialTheme.typography.headlineMedium,
-                            fontSize = 30.sp,
-                            fontWeight = FontWeight.Bold,
-                            color = MaterialTheme.colorScheme.onSurface
-                        )
-                        Spacer(Modifier.height(6.dp))
-                        Text(
-                            "Version ${BuildConfig.VERSION_NAME}  \u2022  build ${BuildConfig.VERSION_CODE}",
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier
-                                .clip(CircleShape)
-                                .background(MaterialTheme.colorScheme.surfaceContainerHighest)
-                                .padding(horizontal = 12.dp, vertical = 5.dp)
-                        )
-                    }
-                }
-                Spacer(Modifier.height(18.dp))
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(2.dp)) {
-                    if (Store.isAdmin) {
-                        HeroStat("$extensions", "Extensions", Icons.Filled.Extension, BadgeShape.Cookie6, Tone.Secondary, 0, Modifier.weight(1f))
-                    }
-                    if (showSources) {
-                        HeroStat("$sources", "Sources", Icons.Filled.Layers, BadgeShape.Clover4, Tone.Tertiary, 1, Modifier.weight(1f))
-                    }
-                    HeroStat(
-                        when (themeMode) { 1 -> "Light"; 2 -> "Dark"; else -> "Auto" }, "Theme",
-                        Icons.Filled.Palette, BadgeShape.Sunny, Tone.Primary, 2, Modifier.weight(1f)
-                    )
+        }
+        if (value.isNotEmpty()) Icon(
+            Icons.Filled.Close, "Clear", tint = pal.muted,
+            modifier = Modifier.size(20.dp).clip(CircleShape).clickable { onChange("") }
+        )
+    }
+}
+
+@Composable
+private fun Bubble(title: String, icon: ImageVector, pal: SPal, subtitle: String? = null, onClick: () -> Unit) {
+    Row(
+        Modifier.fillMaxWidth().height(64.dp).clip(RoundedCornerShape(SM.BubbleCorner))
+            .background(pal.bubble).clickable(onClick = onClick).padding(horizontal = 16.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Box(Modifier.size(40.dp).clip(CircleShape).background(pal.iconBg), contentAlignment = Alignment.Center) {
+            Icon(icon, null, tint = pal.iconTint, modifier = Modifier.size(20.dp))
+        }
+        Spacer(Modifier.width(12.dp))
+        Column(Modifier.weight(1f)) {
+            Text(title, color = pal.text, fontSize = 17.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            if (subtitle != null) Text(subtitle, color = pal.muted, fontSize = 12.sp, maxLines = 1)
+        }
+    }
+}
+
+// ───────────────────────────────────────────────────────────────── a group of rows
+
+@Composable
+private fun SettingsGroup(section: SSection, pal: SPal, openKey: String?, flashKey: String?, onToggleOpen: (String) -> Unit) {
+    Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp)) {
+        section.title?.let {
+            Text(it.uppercase(), color = pal.muted, fontSize = 12.sp, fontWeight = FontWeight.SemiBold,
+                modifier = Modifier.padding(start = 12.dp, bottom = 8.dp))
+        }
+        Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(SM.CardCorner)).background(pal.bubble).padding(vertical = 6.dp)) {
+            section.rows.forEach { row -> RowCluster(row, pal, openKey == row.key, flashKey, { onToggleOpen(row.key) }) }
+        }
+    }
+}
+
+@Composable
+private fun RowCluster(row: SRow, pal: SPal, isOpen: Boolean, flashKey: String?, onToggleOpen: () -> Unit) {
+    val hasSubs = row.subs.isNotEmpty()
+    val visibleSubs = hasSubs && isOpen
+    // the sub-menu pill fades in and insets at the same time: the group opens out of the card
+    val pillAlpha by animateFloatAsState(if (visibleSubs) 1f else 0f, tween(SM.PillMillis), label = "pillAlpha")
+    val pillInset by animateDpAsState(if (visibleSubs) SM.SubPillInset else 0.dp, tween(SM.PillMillis), label = "pillInset")
+    Box(
+        Modifier.fillMaxWidth().padding(horizontal = pillInset, vertical = pillInset / 2)
+            .clip(RoundedCornerShape(SM.SubPillCorner)).background(pal.subPill.copy(alpha = pillAlpha))
+    ) {
+        Column {
+            RowItem(row, pal, flashKey == row.key, hasSubs, isOpen) {
+                when {
+                    row.toggle != null -> row.onToggle?.invoke(!row.toggle)
+                    hasSubs -> onToggleOpen()
+                    else -> row.onClick?.invoke()
                 }
             }
-        }
-    }
-}
-
-@Composable
-private fun HeroStat(
-    value: String,
-    label: String,
-    icon: ImageVector,
-    shape: BadgeShape,
-    tone: Tone,
-    position: Int,
-    modifier: Modifier = Modifier
-) {
-    val big = 22.dp
-    val small = 6.dp
-    val cornerShape = when (position) {
-        0 -> RoundedCornerShape(big, small, small, big)
-        2 -> RoundedCornerShape(small, big, big, small)
-        else -> RoundedCornerShape(small)
-    }
-    Column(
-        modifier
-            .clip(cornerShape)
-            .background(MaterialTheme.colorScheme.surfaceContainer)
-            .padding(vertical = 12.dp),
-        horizontalAlignment = Alignment.CenterHorizontally
-    ) {
-        ShapedIcon(icon, shape, tone, size = 34.dp, iconSize = 18.dp, index = position + 2)
-        Spacer(Modifier.height(8.dp))
-        Text(value, style = MaterialTheme.typography.titleLarge, fontSize = 18.sp, fontWeight = FontWeight.Bold)
-        Text(label, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-    }
-}
-
-/**
- * A quick setting: a shaped icon, its name and its current value. An active tile fills with the
- * secondary container. It squeezes on a spring while pressed.
- */
-@Composable
-private fun QuickTile(
-    label: String,
-    value: String,
-    icon: ImageVector,
-    shape: BadgeShape,
-    tone: Tone,
-    active: Boolean,
-    modifier: Modifier = Modifier,
-    onClick: () -> Unit
-) {
-    val interaction = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
-    val pressed by interaction.collectIsPressedAsState()
-    val scale by animateFloatAsState(if (pressed) 0.95f else 1f, spring(dampingRatio = 0.55f, stiffness = 500f), label = "quickPress")
-    val container by androidx.compose.animation.animateColorAsState(
-        if (active) MaterialTheme.colorScheme.secondaryContainer else MaterialTheme.colorScheme.surfaceContainerHigh,
-        label = "quickContainer"
-    )
-    Surface(
-        shape = MaterialTheme.shapes.extraLarge,
-        color = container,
-        modifier = modifier
-            .graphicsLayer { scaleX = scale; scaleY = scale }
-            .clip(MaterialTheme.shapes.extraLarge)
-            .clickable(interactionSource = interaction, indication = null, onClick = onClick)
-    ) {
-        Column(Modifier.padding(14.dp)) {
-            ShapedIcon(icon, shape, tone, size = 46.dp, iconSize = 24.dp)
-            Spacer(Modifier.height(22.dp))
-            Text(label, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, maxLines = 1)
-            Text(
-                value,
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                maxLines = 1,
-                overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis
-            )
-        }
-    }
-}
-
-/** A category on the main list: tapping it opens that category's own page. */
-@Composable
-private fun CategoryLink(
-    title: String,
-    summary: String,
-    icon: ImageVector,
-    shape: BadgeShape,
-    tone: Tone,
-    index: Int,
-    onClick: () -> Unit
-) {
-    Surface(
-        onClick = onClick,
-        shape = RoundedCornerShape(32.dp),
-        color = MaterialTheme.colorScheme.surfaceContainer,
-        modifier = Modifier.fillMaxWidth().riseIn(index).padding(top = 6.dp)
-    ) {
-        Row(Modifier.padding(end = 20.dp), verticalAlignment = Alignment.CenterVertically) {
-            Column(Modifier.weight(1f)) {
-                CategoryHeader(
-                    title, icon, shape, tone,
-                    modifier = Modifier.padding(start = 12.dp, end = 12.dp, top = 12.dp),
-                    index = index, titleSize = 24.sp
-                )
-                Text(
-                    summary,
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.padding(start = 82.dp, end = 8.dp, bottom = 18.dp).offset(y = (-8).dp)
-                )
-            }
-            Icon(Icons.Filled.ChevronRight, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
-        }
-    }
-}
-
-/**
- * One settings category as a single card: the big bold title with its shaped icon on top, then that
- * category's settings under it, separated by thin inset dividers.
- */
-@Composable
-private fun Category(
-    title: String,
-    icon: ImageVector,
-    shape: BadgeShape,
-    tone: Tone,
-    index: Int,
-    build: SegmentScope.() -> Unit
-) {
-    val rows = SegmentScope().apply(build).rows
-    Surface(
-        shape = RoundedCornerShape(32.dp),
-        color = MaterialTheme.colorScheme.surfaceContainer,
-        modifier = Modifier.fillMaxWidth().riseIn(index).padding(top = 6.dp)
-    ) {
-        Column(Modifier.padding(bottom = 8.dp).animateContentSize(spring(dampingRatio = 0.85f, stiffness = 500f))) {
-            CategoryHeader(
-                title, icon, shape, tone,
-                modifier = Modifier.padding(start = 12.dp, end = 12.dp, top = 12.dp),
-                index = index, titleSize = 24.sp
-            )
-            androidx.compose.runtime.CompositionLocalProvider(LocalCategoryStyle provides CategoryStyle(shape, tone)) {
-                rows.forEachIndexed { i, row ->
-                    if (i > 0) {
-                        HorizontalDivider(
-                            Modifier.padding(start = 70.dp, end = 20.dp),
-                            color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f)
-                        )
-                    }
-                    row()
+            row.subs.forEach { sub ->
+                AnimatedVisibility(
+                    visible = visibleSubs,
+                    enter = expandVertically(tween(SM.ExpandMillis)) + fadeIn(tween(SM.ExpandMillis)),
+                    exit = shrinkVertically(tween(SM.ExpandMillis)) + fadeOut(tween(SM.ExpandMillis))
+                ) {
+                    RowItem(sub, pal, false, false, false, indented = true) { sub.onClick?.invoke() }
                 }
             }
         }
     }
 }
 
-/**
- * The settings page uses a deeper, slightly blue-violet dark palette (near-black page, raised cards).
- * Light mode is left alone. The blend follows the theme switch, so it cross-fades with the rest.
- */
 @Composable
-private fun settingsScheme(base: androidx.compose.material3.ColorScheme): androidx.compose.material3.ColorScheme {
-    val dark = base.background.luminance() < 0.5f
-    val t by animateFloatAsState(
-        if (dark) 1f else 0f,
-        androidx.compose.animation.core.tween(560, easing = androidx.compose.animation.core.FastOutSlowInEasing),
-        label = "settingsDark"
-    )
-    fun mix(from: Color, to: Long) = androidx.compose.ui.graphics.lerp(from, Color(to), t)
-    return base.copy(
-        background = mix(base.background, 0xFF15151D),
-        surface = mix(base.surface, 0xFF15151D),
-        surfaceContainerLowest = mix(base.surfaceContainerLowest, 0xFF101016),
-        surfaceContainerLow = mix(base.surfaceContainerLow, 0xFF1A1A22),
-        surfaceContainer = mix(base.surfaceContainer, 0xFF1F1F29),
-        surfaceContainerHigh = mix(base.surfaceContainerHigh, 0xFF282833),
-        surfaceContainerHighest = mix(base.surfaceContainerHighest, 0xFF32323F)
-    )
-}
-
-@Composable
-private fun SwitchRow(
-    title: String,
-    supporting: String,
-    icon: ImageVector,
-    checked: Boolean,
-    onChange: (Boolean) -> Unit
-) {
-    ListItem(
-        headlineContent = { Text(title) },
-        supportingContent = { Text(supporting) },
-        leadingContent = { RowBadge(icon) },
-        trailingContent = {
-            Switch(
-                checked = checked,
-                onCheckedChange = onChange,
-                thumbContent = if (checked) {
-                    { Icon(Icons.Filled.Check, contentDescription = null, modifier = Modifier.size(16.dp)) }
-                } else null
-            )
-        },
-        colors = ListItemDefaults.colors(containerColor = TransparentRow),
-        modifier = Modifier.clickable(role = Role.Switch) { onChange(!checked) }
-    )
-}
-
-@Composable
-private fun ActionRow(title: String, supporting: String, icon: ImageVector, onClick: () -> Unit) {
-    ListItem(
-        headlineContent = { Text(title) },
-        supportingContent = { Text(supporting) },
-        leadingContent = { RowBadge(icon) },
-        colors = ListItemDefaults.colors(containerColor = TransparentRow),
-        modifier = Modifier.clickable(onClick = onClick)
-    )
-}
-
-/** A setting with a few options, shown as a connected toggle group under its title. */
-@Composable
-private fun <T> ChoiceRow(
-    title: String,
-    supporting: String,
-    icon: ImageVector,
-    options: List<FlowToggleOption<T>>,
-    selected: T,
-    onSelected: (T) -> Unit
-) {
-    Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 14.dp)) {
-        Row(verticalAlignment = Alignment.Top) {
-            RowBadge(icon)
+private fun RowItem(row: SRow, pal: SPal, flashing: Boolean, hasSubs: Boolean, isOpen: Boolean, indented: Boolean = false, onClick: () -> Unit) {
+    val flash by animateFloatAsState(if (flashing) 1f else 0f, tween(SM.FlashMillis), label = "flash")
+    val turn by animateFloatAsState(if (isOpen) 90f else 0f, spring(dampingRatio = 0.8f, stiffness = 400f), label = "chevron")
+    Row(
+        Modifier.fillMaxWidth()
+            .drawBehind { if (flash > 0.01f) drawRect(pal.accent.copy(alpha = 0.22f * flash)) }
+            .clickable(onClick = onClick)
+            .padding(start = SM.RowH + if (indented) 16.dp else 0.dp, end = SM.RowH, top = SM.RowV, bottom = SM.RowV),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        row.icon?.let {
+            Box(Modifier.size(32.dp).clip(CircleShape).background(pal.iconBg), contentAlignment = Alignment.Center) {
+                Icon(it, null, tint = pal.iconTint, modifier = Modifier.size(16.dp))
+            }
             Spacer(Modifier.width(16.dp))
-            Column {
-                Text(title, style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurface)
-                Text(
-                    supporting,
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
+        }
+        Column(Modifier.weight(1f)) {
+            Text(row.title, color = pal.text, fontSize = 15.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            row.desc?.let {
+                Spacer(Modifier.height(2.dp))
+                Text(it, color = pal.muted, fontSize = 12.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
             }
         }
-        Spacer(Modifier.height(12.dp))
-        FlowConnectedToggleGroup(options = options, selected = selected, onSelected = onSelected)
+        when {
+            row.loading -> { Spacer(Modifier.width(8.dp)); CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp, color = pal.accent) }
+            row.toggle != null -> {
+                Spacer(Modifier.width(8.dp))
+                Switch(
+                    checked = row.toggle, onCheckedChange = { row.onToggle?.invoke(it) },
+                    colors = SwitchDefaults.colors(
+                        checkedThumbColor = Color.White, checkedTrackColor = pal.accent,
+                        uncheckedThumbColor = pal.text.copy(alpha = 0.8f), uncheckedTrackColor = pal.text.copy(alpha = 0.15f),
+                        uncheckedBorderColor = Color.Transparent
+                    )
+                )
+            }
+            row.checked == true -> { Spacer(Modifier.width(8.dp)); Icon(Icons.Filled.Check, null, tint = pal.accent, modifier = Modifier.size(20.dp)) }
+            row.value != null -> { Spacer(Modifier.width(8.dp)); Text(row.value, color = pal.muted, fontSize = 13.sp) }
+        }
+        if (hasSubs) {
+            Spacer(Modifier.width(6.dp))
+            Icon(Icons.Filled.ChevronRight, null, tint = pal.muted,
+                modifier = Modifier.size(22.dp).graphicsLayer { rotationZ = turn; transformOrigin = TransformOrigin(0.5f, 0.5f) })
+        }
     }
-}
-
-/** A radio row inside the content source picker. */
-@Composable
-private fun SourceChoice(
-    title: String,
-    subtitle: String,
-    selected: Boolean,
-    leading: @Composable () -> Unit,
-    onClick: () -> Unit
-) {
-    ListItem(
-        headlineContent = { Text(title) },
-        supportingContent = { Text(subtitle, maxLines = 2) },
-        leadingContent = { Box(Modifier.size(32.dp), contentAlignment = Alignment.Center) { leading() } },
-        trailingContent = { RadioButton(selected = selected, onClick = null) },
-        colors = ListItemDefaults.colors(containerColor = TransparentRow),
-        modifier = Modifier.selectable(selected = selected, role = Role.RadioButton, onClick = onClick)
-    )
-}
-
-/** A quiet label that groups the cards under it. */
-@Composable
-private fun SectionLabel(text: String, modifier: Modifier = Modifier) {
-    Text(
-        text.uppercase(),
-        style = MaterialTheme.typography.labelMedium,
-        fontWeight = FontWeight.Bold,
-        letterSpacing = 1.2.sp,
-        color = MaterialTheme.colorScheme.primary,
-        modifier = modifier.padding(start = 20.dp, top = 18.dp, bottom = 2.dp)
-    )
 }

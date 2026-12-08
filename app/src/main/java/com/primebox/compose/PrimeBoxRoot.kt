@@ -15,7 +15,6 @@ import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.ExperimentalSharedTransitionApi
 import androidx.compose.animation.SharedTransitionLayout
-import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
@@ -338,14 +337,17 @@ fun PrimeBoxRoot(
 
                             // Settings grows out of the gear and shrinks back into it: the shape, the spring and the
                             // fade all run inside the page (settingsReveal); the page behind just stays put
+                            // the exiting page must stay on screen while Settings grows over it (opening) and
+                            // while it shrinks back into the gear (closing): a "no-op" fade that nevertheless
+                            // lasts as long as the motion keeps the outgoing content alive
                             targetState is Route.Settings -> run {
                                 androidx.compose.animation.EnterTransition.None togetherWith
-                                    androidx.compose.animation.ExitTransition.None
+                                    fadeOut(tween(900), targetAlpha = 0.999f)
                             }.apply { targetContentZIndex = 1f }
 
                             initialState is Route.Settings -> run {
                                 androidx.compose.animation.EnterTransition.None togetherWith
-                                    androidx.compose.animation.ExitTransition.None
+                                    fadeOut(tween(520), targetAlpha = 0.999f)
                             }.apply { targetContentZIndex = 1f }
 
                             // Detail opens ABOVE the page and that page stays fully opaque under it until the

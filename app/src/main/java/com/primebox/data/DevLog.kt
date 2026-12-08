@@ -63,7 +63,6 @@ object DevLog {
     /** Captures crashes so they show up in the log instead of vanishing. */
     @Volatile private var crashFile: java.io.File? = null
 
-    /** Called once from the application so a crash outlives the process. */
     fun attach(context: android.content.Context) {
         crashFile = java.io.File(context.filesDir, "last_crash.txt")
     }

@@ -76,6 +76,11 @@ object Store {
         get() = sp.getInt("glass_mode_v2", 2)
         set(value) = sp.edit().putInt("glass_mode_v2", value).apply()
 
+    /** Smart performance: drop liquid glass to frosted when frames are being missed. On by default. */
+    var smartPerf: Boolean
+        get() = sp.getBoolean("smart_perf", true)
+        set(value) = sp.edit().putBoolean("smart_perf", value).apply()
+
     /** Ultra high refresh rate: run the whole app at the display's fastest mode. On by default. */
     var ultraRefresh: Boolean
         get() = sp.getBoolean("ultra_refresh", true)
