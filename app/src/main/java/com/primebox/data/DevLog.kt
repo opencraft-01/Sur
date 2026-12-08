@@ -61,12 +61,41 @@ object DevLog {
     fun dump(): String = synchronized(this) { lines.joinToString("\n") }
 
     /** Captures crashes so they show up in the log instead of vanishing. */
+    @Volatile private var crashFile: java.io.File? = null
+
+    /** Called once from the application so a crash survives the process dying. */
+    fun attach(context: android.content.Context) {
+        crashFile = java.io.File(context.filesDir, "last_crash.txt")
+    }
+
+    /** Replays the previous run's crash into the live log, then clears it. */
+    fun replayCrash() {
+        val f = crashFile ?: return
+        runCatching {
+            if (!f.exists()) return
+            val text = f.readText()
+            if (text.isNotBlank()) {
+                log("CRASH", "previous run crashed:")
+                text.lines().filter { it.isNotBlank() }.take(40).forEach { log("CRASH", "  $it") }
+            }
+            f.delete()
+        }
+    }
+
     fun installCrashHandler() {
         val previous = Thread.getDefaultUncaughtExceptionHandler()
         Thread.setDefaultUncaughtExceptionHandler { thread, throwable ->
             runCatching {
                 log("CRASH", "${throwable.javaClass.name}: ${throwable.message}")
                 throwable.stackTrace.take(12).forEach { log("CRASH", "  at $it") }
+                // write it down: the in-memory log dies with the process
+                crashFile?.let { f ->
+                    val body = buildString {
+                        appendLine("${throwable.javaClass.name}: ${throwable.message}")
+                        throwable.stackTrace.take(30).forEach { appendLine("  at $it") }
+                    }
+                    f.writeText(body)
+                }
             }
             previous?.uncaughtException(thread, throwable)
         }

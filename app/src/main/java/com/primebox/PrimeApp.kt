@@ -23,7 +23,9 @@ class PrimeApp : Application(), ImageLoaderFactory {
     override fun onCreate() {
         super.onCreate()
         Store.init(this)
+        com.primebox.data.DevLog.attach(this)
         com.primebox.data.DevLog.installCrashHandler()
+        com.primebox.data.DevLog.replayCrash()
         com.primebox.data.DevLog.log("APP", "PrimeBox ${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE}) starting")
         com.primebox.data.DevLog.log(
             "APP",
@@ -115,7 +117,7 @@ class PrimeApp : Application(), ImageLoaderFactory {
             }
             // posters rarely send useful cache headers; cache them regardless
             .respectCacheHeaders(false)
-            .memoryCache { MemoryCache.Builder(this).maxSizePercent(0.20).build() }
+            .memoryCache { MemoryCache.Builder(this).maxSizePercent(0.12).build() }
             .diskCache {
                 DiskCache.Builder()
                     .directory(cacheDir.resolve("poster_cache"))
