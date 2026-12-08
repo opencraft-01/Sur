@@ -3,6 +3,7 @@
 package com.primebox.compose
 
 import androidx.compose.animation.core.animateDp
+import androidx.compose.animation.core.animateFloat
 import androidx.compose.foundation.border
 import androidx.compose.foundation.background
 import androidx.compose.material.icons.filled.Settings
