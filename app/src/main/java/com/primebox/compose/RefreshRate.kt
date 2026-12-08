@@ -77,7 +77,7 @@ object RefreshPrefs {
 fun RefreshPowerNotice() {
     val context = androidx.compose.ui.platform.LocalContext.current
     var saving by androidx.compose.runtime.remember { mutableStateOf(false) }
-    var dismissed by androidx.compose.runtime.rememberSaveable { mutableStateOf(false) }
+    var dismissed by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
     androidx.compose.runtime.DisposableEffect(context) {
         val pm = context.getSystemService(android.content.Context.POWER_SERVICE) as android.os.PowerManager
         saving = pm.isPowerSaveMode
