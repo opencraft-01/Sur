@@ -8,6 +8,7 @@ import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.lazy.items
@@ -648,6 +649,57 @@ fun PlayerScreen(
         // bands above and below it (a blurred, dimmed copy of the picture), so there are no black bars.
         val inlineMode = !fullscreen && !portraitFull
         var pvRef by remember { mutableStateOf<PlayerView?>(null) }
+
+        // Auto-crop: films with black bars baked into the picture (scope movies in a 16:9 file, say) would sit as
+        // a small strip inside the frame. The frame stays a fixed 16:9; the picture is scaled so its live area
+        // fills it. The bars are measured from real frames; the smallest bars seen win, so a dark scene can
+        // never make it over-crop.
+        var barFraction by remember(title) { mutableFloatStateOf(0f) }
+        LaunchedEffect(pvRef, title, inlineMode) {
+            if (!inlineMode) return@LaunchedEffect
+            var samples = 0
+            var smallest = 1f
+            while (true) {
+                kotlinx.coroutines.delay(if (samples < 12) 700L else 5_000L)
+                val tv = pvRef?.videoSurfaceView as? android.view.TextureView ?: continue
+                val vs = player.videoSize
+                if (!tv.isAvailable || !player.isPlaying || vs.width <= 0 || vs.height <= 0) continue
+                val a = vs.width * vs.pixelWidthHeightRatio / vs.height
+                val bmp = runCatching { tv.getBitmap(48, 108) }.getOrNull() ?: continue
+                val w = bmp.width; val h = bmp.height
+                val px = IntArray(w * h)
+                bmp.getPixels(px, 0, w, 0, 0, w, h)
+                bmp.recycle()
+                // only the part of the picture that is inside the 16:9 frame counts
+                val frameAspect = 16f / 9f
+                val vis0 = if (a < frameAspect) ((1f - a / frameAspect) / 2f * h).toInt() else 0
+                val vis1 = h - vis0
+                fun rowBlack(y: Int): Boolean {
+                    var sum = 0; var bright = 0
+                    for (x in 0 until w) {
+                        val c = px[y * w + x]
+                        val l = (((c shr 16) and 255) * 3 + ((c shr 8) and 255) * 6 + (c and 255)) / 10
+                        sum += l; if (l > 45) bright++
+                    }
+                    return sum / w < 14 && bright * 50 < w
+                }
+                var top = 0
+                while (vis0 + top < vis1 && rowBlack(vis0 + top)) top++
+                var bottom = 0
+                while (vis1 - 1 - bottom > vis0 + top && rowBlack(vis1 - 1 - bottom)) bottom++
+                val span = (vis1 - vis0).coerceAtLeast(1)
+                val bars = ((top + bottom).toFloat() / span).coerceIn(0f, 0.45f)
+                samples++
+                smallest = minOf(smallest, bars)
+                // three looks before acting, so a black first frame can't crop anything
+                if (samples >= 3) barFraction = if (smallest < 0.04f) 0f else smallest
+            }
+        }
+        val cropScale by androidx.compose.animation.core.animateFloatAsState(
+            targetValue = if (inlineMode && barFraction > 0f) 1f / (1f - barFraction) else 1f,
+            animationSpec = androidx.compose.animation.core.spring(dampingRatio = 0.9f, stiffness = 120f),
+            label = "autoCrop"
+        )
         Box(if (inlineMode) Modifier.fillMaxWidth() else Modifier.fillMaxSize()) {
             if (inlineMode) {
                 AmbientBackdrop(
@@ -678,6 +730,8 @@ fun PlayerScreen(
                         it.resizeMode = if (fullscreen) resizeMode else androidx.media3.ui.AspectRatioFrameLayout.RESIZE_MODE_ZOOM
                     },
                     modifier = Modifier.fillMaxSize()
+                        .clipToBounds()
+                        .graphicsLayer { scaleX = cropScale; scaleY = cropScale }
                         .glassSource(videoHaze)
                         // the picture dissolves into the shade around it at its top and bottom edge, so
                         // there is no line where the film stops and the page starts

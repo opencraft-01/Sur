@@ -7,7 +7,7 @@
         Material Views stay on the classpath because CS3 extensions may inflate them.
     -->
     <style name="Theme.PrimeBox" parent="Theme.Material3.DayNight.NoActionBar">
-        <item name="android:windowBackground">@color/splash_bg</item>
+        <item name="android:windowBackground">@drawable/splash_window</item>
         <item name="android:windowLayoutInDisplayCutoutMode" tools:targetApi="o_mr1">shortEdges</item>
     </style>
 </resources>

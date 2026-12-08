@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- window background for every Android version: plain white / black with the logo in the middle from the very
+     first frame, at the size the in-app splash logo uses -->
+<layer-list xmlns:android="http://schemas.android.com/apk/res/android">
+    <item android:drawable="@color/splash_bg" />
+    <item android:width="122.5dp" android:height="132dp" android:gravity="center">
+        <bitmap android:src="@drawable/prime_logo" android:gravity="fill" />
+    </item>
+</layer-list>

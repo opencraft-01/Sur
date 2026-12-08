@@ -129,6 +129,7 @@ class MainActivity : androidx.appcompat.app.AppCompatActivity() {
                 com.primebox.compose.SplashLogoFlight(
                     state = flight,
                     logoSize = 132.dp,
+                    holdMillis = 700L,
                     splashColor = if (dark) androidx.compose.ui.graphics.Color.Black else androidx.compose.ui.graphics.Color.White,
                     logo = {
                         androidx.compose.foundation.Image(

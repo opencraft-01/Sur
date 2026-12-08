@@ -163,7 +163,10 @@ private fun HeroPage(
             .fillMaxSize()
             .graphicsLayer {
                 val d = pageOffset()
-                // the page keeps the pager's own slide: the next card really comes in from the right
+                // the pager slides every page by d * width; this cancels it exactly, so the cards stay put and the
+                // wipe alone does the changing (Mochy's PageWipe.kt: translationX = -d * size.width). Without it the
+                // incoming card slides in from the side and leaves a black gap behind the fading one.
+                translationX = -d * size.width
                 // a whole page away it is entirely behind its neighbour: draw nothing
                 alpha = if (abs(d) >= WipeHidden) 0f else 1f
             },

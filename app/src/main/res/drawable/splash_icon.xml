@@ -1,7 +1,14 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- the system splash shows only the plain white / black screen; the logo is drawn by the app itself
-     (SplashLogoFlight), so there is exactly one logo and it can fly into the top bar -->
-<shape xmlns:android="http://schemas.android.com/apk/res/android" android:shape="rectangle">
-    <size android:width="1dp" android:height="1dp" />
-    <solid android:color="@android:color/transparent" />
-</shape>
+<!-- Android 12+ splash icon. A 288dp canvas (what the system draws the icon in) with the logo at exactly the size
+     SplashLogoFlight draws it (132dp tall), so the hand-over to the app's own logo is invisible. -->
+<layer-list xmlns:android="http://schemas.android.com/apk/res/android">
+    <item android:width="288dp" android:height="288dp">
+        <shape android:shape="rectangle">
+            <size android:width="288dp" android:height="288dp" />
+            <solid android:color="@android:color/transparent" />
+        </shape>
+    </item>
+    <item android:width="122.5dp" android:height="132dp" android:gravity="center">
+        <bitmap android:src="@drawable/prime_logo" android:gravity="fill" />
+    </item>
+</layer-list>
