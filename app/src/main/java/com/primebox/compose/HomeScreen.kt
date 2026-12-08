@@ -741,26 +741,19 @@ private fun HeroPager(
         if (target != pager.currentPage) pager.scrollToPage(target)
     }
 
-    // a single autoplay job that never fights a drag or an in-flight scroll
+    // the auto advance lives inside HeroPageChange; it stops while a title is open over this page
     val pageCovered = LocalPageCovered.current
-    LaunchedEffect(heroIds, dragged, pageCovered) {
-        if (items.size < 2 || dragged || pageCovered) return@LaunchedEffect
-        while (true) {
-            delay(5000)
-            if (dragged || pager.isScrollInProgress) continue
-            pager.animateScrollToPage((pager.settledPage + 1) % items.size)
-        }
-    }
     val surface = MaterialTheme.colorScheme.surface
 
     Box(modifier.fillMaxWidth().height(HERO_HEIGHT + HERO_FILTER_ROOM)) {
-        HorizontalPager(
-            state = pager,
-            modifier = Modifier.fillMaxSize(),
+        HeroPageChange(
+            pager = pager,
+            pageCount = items.size,
+            autoAdvance = items.size > 1 && !pageCovered,
             beyondViewportPageCount = 1,
             // page identity is the content url, so a rotated list cannot reuse a slot
             key = { page -> items.getOrNull(page)?.url ?: "hero-page-$page" }
-        ) { page ->
+        ) { page, pageOffset ->
             val card = items[page]
             val sharedKey = "hero|${card.url}"
             // only the settled page owns the shared element; neighbours must not register it
@@ -771,7 +764,7 @@ private fun HeroPager(
             val heroHaze = remember { dev.chrisbanes.haze.HazeState() }
             val statusTop = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
             Box(Modifier.fillMaxSize().clickable { onOpen(card, sharedKey) }) {
-                Box(Modifier.fillMaxSize().glassSource(gs).hazeSource(heroHaze)) {
+                Box(Modifier.fillMaxSize().heroMediaDrift(pageOffset).glassSource(gs).hazeSource(heroHaze)) {
                 PosterArt(
                     card.poster,
                     card.name,
@@ -822,7 +815,8 @@ private fun HeroPager(
                     )
                 )
                 Column(
-                    Modifier.align(Alignment.BottomCenter).padding(start = 24.dp, end = 24.dp, bottom = 34.dp + HERO_FILTER_ROOM),
+                    Modifier.align(Alignment.BottomCenter).padding(start = 24.dp, end = 24.dp, bottom = 34.dp + HERO_FILTER_ROOM)
+                        .heroTextDrift(pageOffset),
                     horizontalAlignment = Alignment.CenterHorizontally
                 ) {
                     Text(
