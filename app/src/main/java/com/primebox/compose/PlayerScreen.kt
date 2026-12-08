@@ -299,7 +299,6 @@ fun PlayerScreen(
             url.startsWith("/") -> Uri.fromFile(File(url))
             else -> Uri.parse(url)
         }
-        if (retryTick == 0) kotlinx.coroutines.delay(480)
         val mime: String? = when {
             isLocalFile -> if (retryTick == 0) kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { sniffMime(url) } else null
             type.equals("M3U8", true) -> MimeTypes.APPLICATION_M3U8
@@ -366,7 +365,7 @@ fun PlayerScreen(
                     if (!orientationApplied) {
                         orientationApplied = true
                         // a wide video turns the phone to landscape, a tall one fills the portrait screen
-                        if (tall) { portraitFull = true; fullscreen = false }
+                        // one fixed 16:9 frame for every film: wide, tall, cropped or stretched sources are all fitted into it
                         DevLog.log("PLAYER", "auto screen: ${if (tall) "portrait fullscreen" else "stays inline"}")
                     }
                 }
@@ -476,13 +475,32 @@ fun PlayerScreen(
         }
     }
 
-    // leaving the app pauses the film, except into the popup window
+    // leaving the app pauses the film, except into the popup window. The popup flag can arrive a moment
+    // after ON_STOP, so the decision is taken after a short wait; coming back resumes what we paused.
     DisposableEffect(lifecycleOwner, player) {
+        var pausedByStop = false
+        val decor = activity?.window?.decorView
         val observer = LifecycleEventObserver { _, event ->
-            if (event == Lifecycle.Event.ON_STOP) {
-                val inPopup = android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.N &&
-                    activity?.isInPictureInPictureMode == true
-                if (!inPopup) player.pause()
+            when (event) {
+                Lifecycle.Event.ON_STOP -> {
+                    val wasPlaying = runCatching { player.playWhenReady }.getOrDefault(false)
+                    decor?.postDelayed({
+                        val inPopup = Pip.inPip || (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.N &&
+                            activity?.isInPictureInPictureMode == true)
+                        val visible = lifecycleOwner.lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)
+                        if (!inPopup && !visible && wasPlaying) {
+                            runCatching { player.pause() }
+                            pausedByStop = true
+                        }
+                    }, 300)
+                }
+                Lifecycle.Event.ON_START -> {
+                    if (pausedByStop) {
+                        pausedByStop = false
+                        runCatching { player.play() }
+                    }
+                }
+                else -> {}
             }
         }
         lifecycleOwner.lifecycle.addObserver(observer)
@@ -496,7 +514,9 @@ fun PlayerScreen(
     // orientation + system bars follow the fullscreen flag (and are left alone while mini / popup)
     SideEffect { PlayerUi.immersive = fullscreen || portraitFull }
     // folding into the mini player ends fullscreen
-    LaunchedEffect(minimized) { if (minimized) { fullscreen = false; portraitFull = false } }
+    LaunchedEffect(minimized) {
+        if (minimized) { fullscreen = false; portraitFull = false }
+    }
 
     DisposableEffect(fullscreen, portraitFull, compact, minimized) {
         activity?.requestedOrientation = when {
@@ -543,7 +563,7 @@ fun PlayerScreen(
     BackHandler(enabled = !minimized && !inPip) {
         if (fullscreen) {
             fullscreen = false
-            portraitFull = videoPortrait
+            portraitFull = false
         } else {
             closeOrMini()
         }
@@ -574,7 +594,7 @@ fun PlayerScreen(
                 factory = { ctx -> newVideoView(ctx) },
                 update = {
                     it.player = player
-                    it.resizeMode = androidx.media3.ui.AspectRatioFrameLayout.RESIZE_MODE_FIT
+                    it.resizeMode = androidx.media3.ui.AspectRatioFrameLayout.RESIZE_MODE_ZOOM
                 },
                 modifier = Modifier.fillMaxSize()
             )
@@ -655,7 +675,7 @@ fun PlayerScreen(
                     factory = { ctx -> newVideoView(ctx).also { pvRef = it } },
                     update = {
                         it.player = player
-                        it.resizeMode = if (fullscreen) resizeMode else androidx.media3.ui.AspectRatioFrameLayout.RESIZE_MODE_FIT
+                        it.resizeMode = if (fullscreen) resizeMode else androidx.media3.ui.AspectRatioFrameLayout.RESIZE_MODE_ZOOM
                     },
                     modifier = Modifier.fillMaxSize()
                         .glassSource(videoHaze)
@@ -676,13 +696,13 @@ fun PlayerScreen(
                         resizeMode = resizeMode,
                         onResizeMode = { resizeMode = it },
                         onBack = {
-                            if (fullscreen) { fullscreen = false; portraitFull = videoPortrait } else closeOrMini()
+                            if (fullscreen) { fullscreen = false; portraitFull = false } else closeOrMini()
                         },
                         onToggleFullscreen = {
                             if (fullscreen) {
                                 // leaving landscape: a tall video goes back to filling the portrait screen
                                 fullscreen = false
-                                portraitFull = videoPortrait
+                                portraitFull = false
                             } else {
                                 portraitFull = false
                                 fullscreen = true

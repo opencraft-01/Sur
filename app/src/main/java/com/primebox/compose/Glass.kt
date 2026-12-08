@@ -253,7 +253,7 @@ fun Modifier.glassSurface(
         shape is androidx.compose.foundation.shape.CornerBasedShape
     val scale = if (lowEnd) 0.3f else BACKDROP_SCALE
     // liquid glass keeps the blur light so the lens has something to bend; frosted blurs more
-    val blurPx = with(density) { (if (liquid) minOf(blur.value, 10f) else blur.value).dp.toPx() } * scale
+    val blurPx = with(density) { (if (liquid) minOf(blur.value, 18f) else blur.value).dp.toPx() } * scale
     val lensHeight = with(density) { lensDepth.toPx() } * scale
     val lensAmount = with(density) { lensStrength.toPx() } * scale
 

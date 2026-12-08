@@ -798,10 +798,10 @@ private fun HeroPager(
                 // (and they come in once the page has finished arriving, so building them never costs a frame
                 // of the poster's flight home)
                 // once warm, later visits (back from a title, scrolling up, other tabs) start blurred at once
-                var blurReady by remember { mutableStateOf(heroBlurWarm) }
+                var blurReady by remember { mutableStateOf(true) }
                 LaunchedEffect(Unit) { if (!blurReady) { kotlinx.coroutines.delay(550); blurReady = true }; heroBlurWarm = true }
                 val blurAlpha by androidx.compose.animation.core.animateFloatAsState(
-                    if (blurReady) 1f else 0f, tween(300), label = "heroBlurIn"
+                    if (blurReady) 1f else 0f, tween(0), label = "heroBlurIn"
                 )
                 if (LocalGlassMode.current != GlassMode.Off && blurReady) {
                     Box(

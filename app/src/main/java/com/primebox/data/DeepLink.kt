@@ -8,22 +8,20 @@ package com.primebox.data
  */
 object DeepLink {
 
-    /** Web form, used once the GitHub Pages site is published. */
+    /** Base of every shareable link; matches the GitHub Pages host in the manifest. */
     const val BASE = "https://opencraft-01.github.io/Sur/video"
 
     @Volatile
     var pendingId: String? = null
 
     /**
-     * The link that actually goes out when the user taps Share.
-     *
-     * The custom scheme needs no hosting and no domain verification, so it works today.
-     * The https form is kept in [BASE] for the web page and for when Pages is live.
+     * The link Share actually sends. The custom scheme needs no hosting and no domain
+     * verification, so it opens the app today; [webUrl] is the https form for the page.
      */
     fun shareUrl(id: String): String =
         "primebox://video?id=" + java.net.URLEncoder.encode(id, "UTF-8")
 
-    /** The https variant, for pages and for anyone who prefers a normal link. */
+    /** The https variant, used by the GitHub Pages fallback page. */
     fun webUrl(id: String): String = BASE + "?id=" + java.net.URLEncoder.encode(id, "UTF-8")
 
     /** Reads ?id= from a link, or the last path segment when no query is present. */

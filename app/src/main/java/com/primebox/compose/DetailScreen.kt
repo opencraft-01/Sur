@@ -366,6 +366,7 @@ fun DetailScreen(
 
     // ---- UI ----
     Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.surface)) {
+GlassPage(Modifier.fillMaxSize()) {
         LazyColumn(
             Modifier.fillMaxSize().pageRise(ctx),
             contentPadding = PaddingValues(bottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding() + 24.dp)
@@ -414,7 +415,7 @@ fun DetailScreen(
                     // the blur strips sit NEXT TO the artwork they sample (inside it they would sample themselves),
                     // and arrive once the page has settled so building them never costs a frame of the flight
                     var blurReady by remember { mutableStateOf(false) }
-                    androidx.compose.runtime.LaunchedEffect(Unit) { kotlinx.coroutines.delay(450); blurReady = true }
+                    androidx.compose.runtime.LaunchedEffect(Unit) { kotlinx.coroutines.delay(260); blurReady = true }
                     val blurAlpha by androidx.compose.animation.core.animateFloatAsState(
                         if (blurReady) 1f else 0f, androidx.compose.animation.core.tween(300), label = "detailBlurIn"
                     )
@@ -748,6 +749,7 @@ fun DetailScreen(
                 }
             }
         }
+}
 
         SnackbarHost(snackbar, Modifier.align(Alignment.BottomCenter).navigationBarsPadding())
     }

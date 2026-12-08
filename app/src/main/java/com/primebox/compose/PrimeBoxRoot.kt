@@ -2,6 +2,7 @@
 
 package com.primebox.compose
 
+import androidx.compose.animation.core.animateDp
 import androidx.compose.foundation.border
 import androidx.compose.foundation.background
 import androidx.compose.material.icons.filled.Settings
@@ -324,20 +325,20 @@ fun PrimeBoxRoot(
                             // top-right corner while the page behind stays put, and shrinks back the same way
                             targetState is Route.Settings -> run {
                                 (androidx.compose.animation.scaleIn(
-                                    androidx.compose.animation.core.spring(dampingRatio = 0.62f, stiffness = 380f),
-                                    initialScale = 0.78f,
-                                    transformOrigin = androidx.compose.ui.graphics.TransformOrigin(0.9f, 0.05f)
-                                ) + fadeIn(tween(170))) togetherWith
-                                    androidx.compose.animation.ExitTransition.None
+                                    androidx.compose.animation.core.spring(dampingRatio = 0.68f, stiffness = 300f),
+                                    initialScale = 0.08f,
+                                    transformOrigin = androidx.compose.ui.graphics.TransformOrigin(0.915f, 0.075f)
+                                ) + fadeIn(tween(90))) togetherWith
+                                    fadeOut(tween(320, 60))
                             }.apply { targetContentZIndex = 1f }
 
                             initialState is Route.Settings -> run {
                                 androidx.compose.animation.EnterTransition.None togetherWith
                                     (androidx.compose.animation.scaleOut(
-                                        tween(240, easing = androidx.compose.animation.core.FastOutSlowInEasing),
-                                        targetScale = 0.86f,
-                                        transformOrigin = androidx.compose.ui.graphics.TransformOrigin(0.9f, 0.05f)
-                                    ) + fadeOut(tween(220)))
+                                        tween(340, easing = androidx.compose.animation.core.CubicBezierEasing(0.32f, 0.72f, 0f, 1f)),
+                                        targetScale = 0.08f,
+                                        transformOrigin = androidx.compose.ui.graphics.TransformOrigin(0.915f, 0.075f)
+                                    ) + fadeOut(tween(160, delayMillis = 180)))
                             }.apply { targetContentZIndex = -1f }
 
                             // Detail opens ABOVE the page and that page stays fully opaque under it until the
@@ -408,16 +409,25 @@ fun PrimeBoxRoot(
                                 pop()
                             })
 
-                            is Route.Settings -> SettingsScreen(
-                                onOpenLog = { push(Route.Log) },
-                                themeMode = themeMode,
-                                onThemeChange = onThemeChange,
-                                dynamicColor = dynamicColor,
-                                onDynamicColorChange = onDynamicColorChange,
-                                onShowUpdate = { updateInfo = it },
-                                onOpenExtensions = { push(Route.Extensions) },
-                                onBack = { pop() }
-                            )
+                            is Route.Settings -> {
+                                // the page unfolds out of the gear: round like the icon first, square once it has landed
+                                val corner by transition.animateDp(
+                                    label = "settingsCorner",
+                                    transitionSpec = { tween(420, easing = androidx.compose.animation.core.CubicBezierEasing(0.32f, 0.72f, 0f, 1f)) }
+                                ) { st -> if (st == androidx.compose.animation.EnterExitState.Visible) 0.dp else 48.dp }
+                                Box(Modifier.fillMaxSize().clip(RoundedCornerShape(corner))) {
+                                SettingsScreen(
+                                    onOpenLog = { push(Route.Log) },
+                                    themeMode = themeMode,
+                                    onThemeChange = onThemeChange,
+                                    dynamicColor = dynamicColor,
+                                    onDynamicColorChange = onDynamicColorChange,
+                                    onShowUpdate = { updateInfo = it },
+                                    onOpenExtensions = { push(Route.Extensions) },
+                                    onBack = { pop() }
+                                )
+                                }
+                            }
 
                             is Route.Detail -> Unit
                             is Route.Player -> Unit
@@ -436,7 +446,7 @@ fun PrimeBoxRoot(
                     transitionSpec = {
                         val settle = androidx.compose.animation.core.CubicBezierEasing(0.05f, 0.7f, 0.1f, 1f)
                         when {
-                            initialState == null -> (fadeIn(tween(200, easing = settle)) togetherWith
+                            initialState == null -> (fadeIn(tween(300, easing = settle)) togetherWith
                                 androidx.compose.animation.ExitTransition.None).apply { targetContentZIndex = 1f }
                             targetState == null -> (androidx.compose.animation.EnterTransition.None togetherWith
                                 fadeOut(tween(260, easing = androidx.compose.animation.core.FastOutSlowInEasing))).apply { targetContentZIndex = -1f }

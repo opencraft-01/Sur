@@ -3,6 +3,7 @@ package com.primebox.compose
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.Canvas
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.fillMaxSize
@@ -87,17 +88,19 @@ val LocalPanelGlass = compositionLocalOf<GlassState?> { null }
 private fun GlassScenery() {
     val s = MaterialTheme.colorScheme
     Canvas(Modifier.fillMaxSize()) {
+        // the page's own colour, untouched: true black stays true black, light stays light. Only a faint
+        // neutral light and a few hairline rings give the glass something to bend.
         drawRect(s.surface)
-        fun pool(c: Color, cx: Float, cy: Float, r: Float, a: Float) {
+        val dark = s.surface.luminance() < 0.5f
+        val light = if (dark) Color.White else Color.Black
+        fun pool(cx: Float, cy: Float, r: Float, a: Float) {
             val center = GOffset(size.width * cx, size.height * cy)
             val radius = size.maxDimension * r
-            drawCircle(Brush.radialGradient(listOf(c.copy(alpha = a), Color.Transparent), center = center, radius = radius), radius, center)
+            drawCircle(Brush.radialGradient(listOf(light.copy(alpha = a), Color.Transparent), center = center, radius = radius), radius, center)
         }
-        pool(s.primary, 0.12f, 0.06f, 0.55f, 0.50f)
-        pool(s.tertiary, 1.00f, 0.30f, 0.50f, 0.42f)
-        pool(s.secondary, 0.05f, 0.62f, 0.55f, 0.38f)
-        pool(s.primary, 0.95f, 0.95f, 0.50f, 0.34f)
-        val ring = Color.White.copy(alpha = 0.10f)
+        pool(0.15f, 0.05f, 0.5f, if (dark) 0.06f else 0.035f)
+        pool(1.0f, 0.55f, 0.5f, if (dark) 0.05f else 0.03f)
+        val ring = light.copy(alpha = if (dark) 0.07f else 0.05f)
         for (i in 1..3) {
             drawCircle(ring, size.minDimension * (0.25f + i * 0.2f), GOffset(size.width * 0.8f, size.height * 0.2f), style = Stroke(1.5f))
             drawCircle(ring, size.minDimension * (0.2f + i * 0.22f), GOffset(size.width * 0.1f, size.height * 0.8f), style = Stroke(1.5f))

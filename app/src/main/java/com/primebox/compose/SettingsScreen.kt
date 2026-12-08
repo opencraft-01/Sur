@@ -12,7 +12,6 @@ import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkVertically
-import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.collectIsPressedAsState
@@ -236,14 +235,15 @@ private fun SettingsScreenContent(
             transitionSpec = {
                 val forward = targetState > initialState
                 val ease = androidx.compose.animation.core.CubicBezierEasing(0.22f, 1f, 0.36f, 1f)
-                (androidx.compose.animation.fadeIn(androidx.compose.animation.core.tween(380, 90, ease)) +
+                (androidx.compose.animation.fadeIn(androidx.compose.animation.core.tween(260, 0, ease)) +
                     androidx.compose.animation.slideInHorizontally(androidx.compose.animation.core.tween(520, 0, ease)) { w -> if (forward) w / 5 else -w / 6 } +
                     androidx.compose.animation.scaleIn(androidx.compose.animation.core.tween(520, 0, ease), initialScale = 0.94f)) togetherWith
-                    (androidx.compose.animation.fadeOut(androidx.compose.animation.core.tween(200, 0, ease)) +
+                    (androidx.compose.animation.fadeOut(androidx.compose.animation.core.tween(160, 70, ease)) +
                         androidx.compose.animation.slideOutHorizontally(androidx.compose.animation.core.tween(420, 0, ease)) { w -> if (forward) -w / 7 else w / 5 } +
                         androidx.compose.animation.scaleOut(androidx.compose.animation.core.tween(420, 0, ease), targetScale = 0.97f))
+                    .apply { targetContentZIndex = 1f }
             }
-        ) { pageIndex ->
+        ) { page ->
         val pageScroll = rememberScrollState()
 GlassPage(Modifier.fillMaxSize()) {
         Column(
@@ -260,7 +260,7 @@ GlassPage(Modifier.fillMaxSize()) {
             verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {
             // a normal user never sees how many extensions are installed
-            if (pageIndex == 0) HeroCard(
+            if (page == 0) HeroCard(
                 if (Store.isAdmin) extensionCount else 0,
                 if (Store.isAdmin) providers.size else 0,
                 themeMode,
@@ -268,7 +268,7 @@ GlassPage(Modifier.fillMaxSize()) {
                 showSources = Store.isAdmin
             )
 
-            if (pageIndex == 0) Row(Modifier.fillMaxWidth().riseIn(1), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            if (page == 0) Row(Modifier.fillMaxWidth().riseIn(1), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 QuickTile(
                     label = "Theme",
                     value = when (themeMode) { 1 -> "Light"; 2 -> "Dark"; else -> "System" },
@@ -304,12 +304,13 @@ GlassPage(Modifier.fillMaxSize()) {
                 }
             }
 
+            if (page == 0) SectionLabel("Personalise", Modifier.riseIn(2))
             // --------------------------------------------------------------- Appearance
-            if (pageIndex == 0) CategoryLink(
+            if (page == 0) CategoryLink(
                 "Appearance", "Theme, colours, navigation bar and glass", Icons.Filled.Palette,
                 BadgeShape.Clover4, Tone.Tertiary, 2
             ) { page = 1 }
-            if (pageIndex == 1) Category("Appearance", Icons.Filled.Palette, BadgeShape.Clover4, Tone.Tertiary, 2) {
+            if (page == 1) Category("Appearance", Icons.Filled.Palette, BadgeShape.Clover4, Tone.Tertiary, 2) {
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
                     row {
                         SwitchRow(
@@ -358,11 +359,11 @@ GlassPage(Modifier.fillMaxSize()) {
             }
 
             // ------------------------------------------------------------ Data & storage
-            if (pageIndex == 0) CategoryLink(
+            if (page == 0) CategoryLink(
                 "Data & storage", "Adult mode, data saver, caches and history", Icons.Filled.Storage,
                 BadgeShape.Cookie6, Tone.Secondary, 3
             ) { page = 2 }
-            if (pageIndex == 2) Category("Data & storage", Icons.Filled.Storage, BadgeShape.Cookie6, Tone.Secondary, 3) {
+            if (page == 2) Category("Data & storage", Icons.Filled.Storage, BadgeShape.Cookie6, Tone.Secondary, 3) {
                 row {
                     var adult by remember { mutableStateOf(Store.adultMode) }
                     SwitchRow(
@@ -421,7 +422,8 @@ GlassPage(Modifier.fillMaxSize()) {
             }
 
             // ------------------------------------------------------------------ Updates
-            if (pageIndex == 0) Category("Updates", Icons.Filled.SystemUpdate, BadgeShape.Sunny, Tone.Primary, 4) {
+            if (page == 0) SectionLabel("App", Modifier.riseIn(4))
+            if (page == 0) Category("Updates", Icons.Filled.SystemUpdate, BadgeShape.Sunny, Tone.Primary, 4) {
                 row {
                     ListItem(
                         headlineContent = { Text("Check for updates") },
@@ -449,7 +451,7 @@ GlassPage(Modifier.fillMaxSize()) {
             }
 
             // ---------------------------------------------------------------- Developer
-            if (pageIndex == 0 && Store.isAdmin) Category("Developer", Icons.Filled.BugReport, BadgeShape.Pentagon, Tone.Secondary, 5) {
+            if (page == 0 && Store.isAdmin) Category("Developer", Icons.Filled.BugReport, BadgeShape.Pentagon, Tone.Secondary, 5) {
                 row {
                     ListItem(
                         headlineContent = { Text("Developer log") },
@@ -463,7 +465,7 @@ GlassPage(Modifier.fillMaxSize()) {
             }
 
             // -------------------------------------------------------------------- About
-            if (pageIndex == 0) Category("About", Icons.Filled.Info, BadgeShape.Flower, Tone.Tertiary, 6) {
+            if (page == 0) Category("About", Icons.Filled.Info, BadgeShape.Flower, Tone.Tertiary, 6) {
                 row {
                     ListItem(
                         headlineContent = { Text("PrimeBox ${BuildConfig.VERSION_NAME}") },
@@ -834,5 +836,18 @@ private fun SourceChoice(
         trailingContent = { RadioButton(selected = selected, onClick = null) },
         colors = ListItemDefaults.colors(containerColor = TransparentRow),
         modifier = Modifier.selectable(selected = selected, role = Role.RadioButton, onClick = onClick)
+    )
+}
+
+/** A quiet label that groups the cards under it. */
+@Composable
+private fun SectionLabel(text: String, modifier: Modifier = Modifier) {
+    Text(
+        text.uppercase(),
+        style = MaterialTheme.typography.labelMedium,
+        fontWeight = FontWeight.Bold,
+        letterSpacing = 1.2.sp,
+        color = MaterialTheme.colorScheme.primary,
+        modifier = modifier.padding(start = 20.dp, top = 18.dp, bottom = 2.dp)
     )
 }
