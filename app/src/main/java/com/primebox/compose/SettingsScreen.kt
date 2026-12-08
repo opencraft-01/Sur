@@ -337,6 +337,16 @@ GlassPage(Modifier.fillMaxSize()) {
                     )
                 }
                 row {
+                    val activity = LocalContext.current as? android.app.Activity
+                    SwitchRow(
+                        title = "Ultra high refresh rate",
+                        supporting = "Runs the whole app at 120 Hz. Phones without 120 Hz use their highest refresh rate.",
+                        icon = Icons.Filled.Speed,
+                        checked = RefreshPrefs.enabled,
+                        onChange = { RefreshPrefs.set(activity, it) }
+                    )
+                }
+                row {
                     ChoiceRow(
                         title = "Glass effect",
                         supporting = when {

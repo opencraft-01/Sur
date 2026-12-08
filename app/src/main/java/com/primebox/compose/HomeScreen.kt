@@ -621,7 +621,7 @@ fun HomeScreen(
                         androidx.compose.foundation.Image(
                             painter = androidx.compose.ui.res.painterResource(com.primebox.R.drawable.prime_logo),
                             contentDescription = "PrimeBox",
-                            modifier = Modifier.size(20.dp)
+                            modifier = Modifier.size(20.dp).logoFlightTarget(LocalLogoFlight.current)
                         )
                     }
                     AnimatedVisibility(
@@ -677,6 +677,7 @@ fun HomeScreen(
                         .size(44.dp)
                         .clip(BadgeShape.Cookie6.asShape())
                         .background(MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.9f))
+                        .settingsOriginTarget()
                         .clickable(onClick = onOpenSettings),
                     contentAlignment = Alignment.Center
                 ) {
@@ -769,7 +770,7 @@ private fun HeroPager(
                     card.poster,
                     card.name,
                     Modifier.fillMaxSize().then(
-                        if (settled) Modifier.sharedPoster(ctx, sharedKey) else Modifier
+                        if (settled) Modifier.sharedPoster(ctx, sharedKey, 0.dp) else Modifier
                     ),
                     crossfadeMillis = 0
                 )

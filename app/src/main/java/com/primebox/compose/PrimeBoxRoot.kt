@@ -253,11 +253,9 @@ fun PrimeBoxRoot(
         kotlinx.coroutines.delay(1200)
         // one failed call used to leave the app silent: try a few times
         var found: Updater.Info? = null
-        // a real loop: return@repeat would only skip the rest of one iteration and
-        // keep going, which fired the update check three times on every launch
-        for (attempt in 0 until 3) {
+        repeat(3) { attempt ->
             found = Updater.check()
-            if (found != null) break
+            if (found != null) return@repeat
             kotlinx.coroutines.delay(2500L * (attempt + 1))
         }
         val info = found
@@ -295,8 +293,22 @@ fun PrimeBoxRoot(
         androidx.compose.runtime.CompositionLocalProvider(LocalBarInset provides barInset) {
         Box(Modifier.fillMaxSize()) {
         Box(Modifier.fillMaxSize().padding(bottom = inner.calculateBottomPadding()).glassSource(glassState)) {
+            // the page behind recedes on the same clocks as the container: the open spring going out,
+            // the close ease coming back
+            val recede by androidx.compose.animation.core.animateFloatAsState(
+                targetValue = if (detailTop != null) 1f else 0f,
+                animationSpec = if (detailTop != null) androidx.compose.animation.core.spring(
+                    ContainerOpenDamping, ContainerOpenStiffness, 0.001f
+                ) else tween(ContainerCloseMillis, easing = ContainerCloseEasing),
+                label = "pageRecede"
+            )
             SharedTransitionLayout {
                 AnimatedContent(
+                    modifier = Modifier.graphicsLayer {
+                        val k = 1f - (1f - ContainerRecedeScale) * recede
+                        scaleX = k; scaleY = k
+                        alpha = 1f - (1f - ContainerRecedeAlpha) * recede
+                    },
                     targetState = base,
                     label = "route",
                     transitionSpec = {
@@ -323,25 +335,17 @@ fun PrimeBoxRoot(
                                         androidx.compose.animation.scaleOut(tween(340), targetScale = 0.92f))
                             }.apply { targetContentZIndex = -1f }
 
-                            // Settings pops open from the gear like the player's menu: a bouncy spring scale from the
-                            // top-right corner while the page behind stays put, and shrinks back the same way
+                            // Settings grows out of the gear and shrinks back into it: the shape, the spring and the
+                            // fade all run inside the page (settingsReveal); the page behind just stays put
                             targetState is Route.Settings -> run {
-                                (androidx.compose.animation.scaleIn(
-                                    androidx.compose.animation.core.spring(dampingRatio = 0.68f, stiffness = 300f),
-                                    initialScale = 0.08f,
-                                    transformOrigin = androidx.compose.ui.graphics.TransformOrigin(0.915f, 0.075f)
-                                ) + fadeIn(tween(90))) togetherWith
-                                    fadeOut(tween(320, 60))
+                                androidx.compose.animation.EnterTransition.None togetherWith
+                                    androidx.compose.animation.ExitTransition.None
                             }.apply { targetContentZIndex = 1f }
 
                             initialState is Route.Settings -> run {
                                 androidx.compose.animation.EnterTransition.None togetherWith
-                                    (androidx.compose.animation.scaleOut(
-                                        tween(340, easing = androidx.compose.animation.core.CubicBezierEasing(0.32f, 0.72f, 0f, 1f)),
-                                        targetScale = 0.08f,
-                                        transformOrigin = androidx.compose.ui.graphics.TransformOrigin(0.915f, 0.075f)
-                                    ) + fadeOut(tween(160, delayMillis = 180)))
-                            }.apply { targetContentZIndex = -1f }
+                                    androidx.compose.animation.ExitTransition.None
+                            }.apply { targetContentZIndex = 1f }
 
                             // Detail opens ABOVE the page and that page stays fully opaque under it until the
                             // poster has landed (cross-fading both left a see-through dip mid-flight, and
@@ -412,12 +416,16 @@ fun PrimeBoxRoot(
                             })
 
                             is Route.Settings -> {
-                                // the page unfolds out of the gear: round like the icon first, square once it has landed
-                                val corner by transition.animateDp(
-                                    label = "settingsCorner",
-                                    transitionSpec = { tween(420, easing = androidx.compose.animation.core.CubicBezierEasing(0.32f, 0.72f, 0f, 1f)) }
-                                ) { st -> if (st == androidx.compose.animation.EnterExitState.Visible) 0.dp else 48.dp }
-                                Box(Modifier.fillMaxSize().clip(RoundedCornerShape(corner))) {
+                                // 0 = the gear, 1 = the full page; spring out (a little overshoot), eased back in
+                                val reveal by transition.animateFloat(
+                                    label = "settingsReveal",
+                                    transitionSpec = {
+                                        if (targetState == androidx.compose.animation.EnterExitState.Visible)
+                                            androidx.compose.animation.core.spring(dampingRatio = 0.78f, stiffness = 360f)
+                                        else tween(340, easing = androidx.compose.animation.core.CubicBezierEasing(0.4f, 0f, 0.2f, 1f))
+                                    }
+                                ) { st -> if (st == androidx.compose.animation.EnterExitState.Visible) 1f else 0f }
+                                Box(Modifier.fillMaxSize().settingsReveal { reveal }) {
                                 SettingsScreen(
                                     onOpenLog = { push(Route.Log) },
                                     themeMode = themeMode,
@@ -446,12 +454,16 @@ fun PrimeBoxRoot(
                         indication = null
                     ) { } else Modifier,
                     transitionSpec = {
-                        val settle = androidx.compose.animation.core.CubicBezierEasing(0.05f, 0.7f, 0.1f, 1f)
+                        // all the visible movement comes from the shared bounds; the route itself only fades in
+                        // and, on the way back, shrinks and fades away like Mochy's pop transition
                         when {
-                            initialState == null -> (fadeIn(tween(300, easing = settle)) togetherWith
+                            initialState == null -> (fadeIn(tween(300)) togetherWith
                                 androidx.compose.animation.ExitTransition.None).apply { targetContentZIndex = 1f }
                             targetState == null -> (androidx.compose.animation.EnterTransition.None togetherWith
-                                fadeOut(tween(260, easing = androidx.compose.animation.core.FastOutSlowInEasing))).apply { targetContentZIndex = -1f }
+                                (androidx.compose.animation.scaleOut(
+                                    tween(260), targetScale = 0.82f,
+                                    transformOrigin = androidx.compose.ui.graphics.TransformOrigin(0.5f, 0.22f)
+                                ) + fadeOut(tween(180)))).apply { targetContentZIndex = 1f }
                             else -> fadeIn(tween(220)) togetherWith fadeOut(tween(120))
                         }
                     }

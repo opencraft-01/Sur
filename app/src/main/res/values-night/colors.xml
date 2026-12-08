@@ -1,0 +1,4 @@
+<resources>
+    <!-- ...and true black by night -->
+    <color name="splash_bg">#000000</color>
+</resources>

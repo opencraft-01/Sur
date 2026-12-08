@@ -1,3 +1,5 @@
 <resources>
     <color name="ic_launcher_background">#FFFFFF</color>
+    <!-- the window behind the first frame and the system splash: white by day -->
+    <color name="splash_bg">#FFFFFF</color>
 </resources>

@@ -83,45 +83,8 @@ class SharedCtx(
  * soft spring with no overshoot. No-op without a scope or a key.
  */
 @Composable
-fun Modifier.sharedPoster(ctx: SharedCtx?, key: String?): Modifier {
-    if (ctx == null || key == null) return this
-    val screenWidthPx = with(androidx.compose.ui.platform.LocalDensity.current) {
-        androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp.dp.toPx()
-    }
-    val clip = remember(screenWidthPx) {
-        object : androidx.compose.animation.SharedTransitionScope.OverlayClip {
-            override fun getClipPath(
-                sharedContentState: androidx.compose.animation.SharedTransitionScope.SharedContentState,
-                bounds: androidx.compose.ui.geometry.Rect,
-                layoutDirection: androidx.compose.ui.unit.LayoutDirection,
-                density: androidx.compose.ui.unit.Density
-            ): androidx.compose.ui.graphics.Path {
-                val cardRadius = with(density) { 14.dp.toPx() }
-                val cardWidth = with(density) { 112.dp.toPx() }
-                val t = ((bounds.width - cardWidth) / (screenWidthPx - cardWidth)).coerceIn(0f, 1f)
-                val r = cardRadius * (1f - t)
-                return androidx.compose.ui.graphics.Path().apply {
-                    addRoundRect(androidx.compose.ui.geometry.RoundRect(bounds, androidx.compose.ui.geometry.CornerRadius(r, r)))
-                }
-            }
-        }
-    }
-    return with(ctx.st) {
-        this@sharedPoster.sharedElement(
-            sharedContentState = rememberSharedContentState(key = key),
-            animatedVisibilityScope = ctx.av,
-            boundsTransform = { _, _ ->
-                // a fixed-length ease: a spring's long tail keeps the page waiting for a settle that nobody can see,
-                // and the home page's own artwork only returns once the flight has truly ended
-                androidx.compose.animation.core.tween(
-                    durationMillis = 480,
-                    easing = androidx.compose.animation.core.CubicBezierEasing(0.32f, 0.72f, 0f, 1f)
-                )
-            },
-            clipInOverlayDuringTransition = clip
-        )
-    }
-}
+fun Modifier.sharedPoster(ctx: SharedCtx?, key: String?, cornerRadius: Dp = 14.dp): Modifier =
+    detailTransformSource(ctx, key, cornerRadius)
 
 /**
  * What the page does around the travelling artwork: its content fades and rises a beat after the

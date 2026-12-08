@@ -63,7 +63,7 @@ object DevLog {
     /** Captures crashes so they show up in the log instead of vanishing. */
     @Volatile private var crashFile: java.io.File? = null
 
-    /** Called once from the application so a crash survives the process dying. */
+    /** Called once from the application so a crash outlives the process. */
     fun attach(context: android.content.Context) {
         crashFile = java.io.File(context.filesDir, "last_crash.txt")
     }
@@ -88,13 +88,13 @@ object DevLog {
             runCatching {
                 log("CRASH", "${throwable.javaClass.name}: ${throwable.message}")
                 throwable.stackTrace.take(12).forEach { log("CRASH", "  at $it") }
-                // write it down: the in-memory log dies with the process
                 crashFile?.let { f ->
-                    val body = buildString {
-                        appendLine("${throwable.javaClass.name}: ${throwable.message}")
-                        throwable.stackTrace.take(30).forEach { appendLine("  at $it") }
-                    }
-                    f.writeText(body)
+                    f.writeText(
+                        buildString {
+                            appendLine("${throwable.javaClass.name}: ${throwable.message}")
+                            throwable.stackTrace.take(30).forEach { appendLine("  at $it") }
+                        }
+                    )
                 }
             }
             previous?.uncaughtException(thread, throwable)

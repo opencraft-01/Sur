@@ -76,6 +76,11 @@ object Store {
         get() = sp.getInt("glass_mode_v2", 2)
         set(value) = sp.edit().putInt("glass_mode_v2", value).apply()
 
+    /** Ultra high refresh rate: run the whole app at the display's fastest mode. On by default. */
+    var ultraRefresh: Boolean
+        get() = sp.getBoolean("ultra_refresh", true)
+        set(value) = sp.edit().putBoolean("ultra_refresh", value).apply()
+
     /** Stable identity (class + plugin file) of the chosen provider; see Providers.active(). */
     /** "all" runs every extension together; anything else limits the app to that provider. */
     var providerMode: String

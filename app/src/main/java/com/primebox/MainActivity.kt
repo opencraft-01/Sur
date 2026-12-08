@@ -17,6 +17,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.dp
 import com.primebox.compose.PrimeBoxRoot
 import com.primebox.compose.PrimeBoxTheme
 import com.primebox.data.Store
@@ -62,6 +63,7 @@ class MainActivity : androidx.appcompat.app.AppCompatActivity() {
     override fun onResume() {
         super.onResume()
         com.lagradost.cloudstream3.CloudStreamApp.setActivity(this)
+        com.primebox.compose.RefreshPrefs.apply(this)
         com.primebox.data.DevLog.log("APP", "app in foreground")
     }
 
@@ -90,6 +92,11 @@ class MainActivity : androidx.appcompat.app.AppCompatActivity() {
         handleDeepLink(intent)
         Store.init(this)
         enableEdgeToEdge()
+        com.primebox.compose.RefreshPrefs.apply(this)
+        // our own overlay already shows the same logo on the first frame, so the system splash steps aside at once
+        if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.S) {
+            splashScreen.setOnExitAnimationListener { it.remove() }
+        }
 
         setContent {
             var themeMode by remember { mutableIntStateOf(Store.themeMode) }
@@ -115,6 +122,24 @@ class MainActivity : androidx.appcompat.app.AppCompatActivity() {
                         com.primebox.compose.rememberAccessibleGlassMode(com.primebox.compose.GlassPrefs.mode),
                     com.primebox.compose.LocalReduceMotion provides com.primebox.compose.rememberReduceMotion()
                 ) {
+                // the splash: the system shows the logo on plain white / black; the same logo is drawn here on
+                // the first frame, holds while the app comes up, then flies into the top bar's logo
+                val flight = com.primebox.compose.rememberLogoFlightState()
+                androidx.compose.runtime.CompositionLocalProvider(com.primebox.compose.LocalLogoFlight provides flight) {
+                com.primebox.compose.SplashLogoFlight(
+                    state = flight,
+                    logoSize = 120.dp,
+                    splashColor = if (isSystemInDarkTheme()) androidx.compose.ui.graphics.Color.Black else androidx.compose.ui.graphics.Color.White,
+                    logo = {
+                        androidx.compose.foundation.Image(
+                            painter = androidx.compose.ui.res.painterResource(R.drawable.prime_logo),
+                            contentDescription = null,
+                            modifier = Modifier.fillMaxSize(),
+                            contentScale = androidx.compose.ui.layout.ContentScale.Fit
+                        )
+                    }
+                ) {
+                com.primebox.compose.RefreshPowerNotice()
                 Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
                     com.primebox.compose.OnboardingHost {
                         PrimeBoxRoot(
@@ -130,6 +155,8 @@ class MainActivity : androidx.appcompat.app.AppCompatActivity() {
                             }
                         )
                     }
+                }
+                }
                 }
                 }
             }

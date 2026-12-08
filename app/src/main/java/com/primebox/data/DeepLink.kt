@@ -14,10 +14,7 @@ object DeepLink {
     @Volatile
     var pendingId: String? = null
 
-    /**
-     * The link Share actually sends. The custom scheme needs no hosting and no domain
-     * verification, so it opens the app today; [webUrl] is the https form for the page.
-     */
+    /** The link Share sends: no hosting or domain verification needed. */
     fun shareUrl(id: String): String =
         "primebox://video?id=" + java.net.URLEncoder.encode(id, "UTF-8")
 

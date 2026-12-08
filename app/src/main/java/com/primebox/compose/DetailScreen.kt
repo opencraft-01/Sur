@@ -365,10 +365,10 @@ fun DetailScreen(
     }
 
     // ---- UI ----
-    Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.surface)) {
+    Box(Modifier.fillMaxSize().detailTransformTarget(ctx, sharedKey).background(MaterialTheme.colorScheme.surface)) {
 GlassPage(Modifier.fillMaxSize()) {
         LazyColumn(
-            Modifier.fillMaxSize().pageRise(ctx),
+            Modifier.fillMaxSize(),
             contentPadding = PaddingValues(bottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding() + 24.dp)
         ) {
             // ---- header: artwork, scrim, title ----
@@ -383,7 +383,7 @@ GlassPage(Modifier.fillMaxSize()) {
                     // fades in after the landing and out the instant the page starts to leave.
                     val leaving = ctx?.av?.transition?.targetState == androidx.compose.animation.EnterExitState.PostExit
                     var chromeOn by remember { mutableStateOf(false) }
-                    androidx.compose.runtime.LaunchedEffect(Unit) { kotlinx.coroutines.delay(470); chromeOn = true }
+                    androidx.compose.runtime.LaunchedEffect(Unit) { kotlinx.coroutines.delay(260); chromeOn = true }
                     val chrome by androidx.compose.animation.core.animateFloatAsState(
                         if (chromeOn && !leaving) 1f else 0f,
                         androidx.compose.animation.core.tween(if (chromeOn && !leaving) 320 else 80),
@@ -396,7 +396,7 @@ GlassPage(Modifier.fillMaxSize()) {
                     PosterArt(
                         poster ?: loaded?.posterUrl ?: loaded?.backgroundPosterUrl,
                         displayTitle,
-                        Modifier.fillMaxSize().sharedPoster(ctx, sharedKey)
+                        Modifier.fillMaxSize()
                     )
                     val sharp = loaded?.backgroundPosterUrl ?: loaded?.posterUrl
                     if (settled && sharp != null && sharp != poster && chrome > 0.01f) {

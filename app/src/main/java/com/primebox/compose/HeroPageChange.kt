@@ -113,15 +113,20 @@ fun HeroPageChange(
         label = "heroWipeCurve",
     )
 
-    // The auto advance. Paused while a finger is down, resumed when it lifts.
+    // The auto advance. It must NOT be keyed on the scroll state: its own animateScrollToPage flips
+    // isScrollInProgress, which would cancel the very animation it just started and leave the pager
+    // half way (then snapping back). It is keyed on the settled page instead, and skips a turn while
+    // a finger is down.
     if (autoAdvance && pageCount > 1) {
-        LaunchedEffect(pager.currentPage, pager.isScrollInProgress) {
-            if (pager.isScrollInProgress) return@LaunchedEffect
-            delay(advanceMillis)
-            pager.animateScrollToPage(
-                page = (pager.currentPage + 1) % pageCount,
-                animationSpec = tween(slideMillis, easing = HeroSlideEasing),
-            )
+        LaunchedEffect(pager.settledPage, pageCount) {
+            while (true) {
+                delay(advanceMillis)
+                if (pager.isScrollInProgress) continue
+                pager.animateScrollToPage(
+                    page = (pager.settledPage + 1) % pageCount,
+                    animationSpec = tween(slideMillis, easing = HeroSlideEasing),
+                )
+            }
         }
     }
 
@@ -158,8 +163,7 @@ private fun HeroPage(
             .fillMaxSize()
             .graphicsLayer {
                 val d = pageOffset()
-                // the page physically slides with the pager
-                translationX = -d * size.width
+                // the page keeps the pager's own slide: the next card really comes in from the right
                 // a whole page away it is entirely behind its neighbour: draw nothing
                 alpha = if (abs(d) >= WipeHidden) 0f else 1f
             },
