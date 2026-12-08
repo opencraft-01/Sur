@@ -133,7 +133,9 @@ fun SettingsScreen(
     val scope = rememberCoroutineScope()
     val focus = LocalFocusManager.current
     val dark = MaterialTheme.colorScheme.background.luminance() < 0.5f
-    val pal = remember(dark, MaterialTheme.colorScheme.primary) { SPal(dark, MaterialTheme.colorScheme.primary) }
+    // MaterialTheme may only be read in a composable scope, so capture the colour first
+    val accent = MaterialTheme.colorScheme.primary
+    val pal = remember(dark, accent) { SPal(dark, accent) }
     val revision by ExtensionManager.revision.collectAsStateWithLifecycle()
     val extensionCount = remember(revision) { ExtensionManager.loaded().size }
 
