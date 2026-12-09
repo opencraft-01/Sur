@@ -65,5 +65,12 @@ fun rememberAdaptiveGlassMode(requested: GlassMode): GlassMode {
         window.addOnFrameMetricsAvailableListener(listener, handler)
         onDispose { runCatching { window.removeOnFrameMetricsAvailableListener(listener) } }
     }
-    return if (AdaptivePerf.enabled && AdaptivePerf.capped && requested == GlassMode.Liquid) GlassMode.Frosted else requested
+    // the lens shader is the costliest glass layer: while a list is moving it rests, and returns when the list stops
+    val busy = AdaptivePerf.enabled && ScrollPerf.scrolling
+    return if (AdaptivePerf.enabled && (AdaptivePerf.capped || busy) && requested == GlassMode.Liquid) GlassMode.Frosted else requested
+}
+
+/** true while any main list is being dragged or flung */
+object ScrollPerf {
+    var scrolling by androidx.compose.runtime.mutableStateOf(false)
 }

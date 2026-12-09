@@ -2,6 +2,7 @@
 
 package com.primebox.compose
 
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.foundation.border
 import androidx.compose.ui.draw.blur
 import androidx.compose.material.icons.filled.Person
@@ -350,7 +351,10 @@ fun HomeScreen(
 
     LaunchedEffect(listState) {
         snapshotFlow { listState.isScrollInProgress || listState.firstVisibleItemIndex > 0 }
-            .collect { homeScrolling = it }
+            .collect { homeScrolling = it; ScrollPerf.scrolling = listState.isScrollInProgress }
+    }
+    androidx.compose.runtime.DisposableEffect(Unit) {
+        onDispose { ScrollPerf.scrolling = false }
     }
 
     // the PrimeBox name folds into the logo while the page is scrolled up, and comes back scrolling down
@@ -779,7 +783,20 @@ private fun HeroPager(
     val pageCovered = LocalPageCovered.current
     val surface = MaterialTheme.colorScheme.surface
 
-    Box(modifier.fillMaxWidth().height(HERO_HEIGHT + HERO_FILTER_ROOM)) {
+    // One tap handler for the whole hero, on its outermost box. The pages are stacked on the same spot, so a handler on
+    // each page depends on which of them the touch reaches; this one asks the pager which card is showing, so a
+    // tap anywhere on the picture always opens the card you see. (Swipes are not taps and go to the pager.)
+    val openCurrent by androidx.compose.runtime.rememberUpdatedState(onOpen)
+    Box(
+        modifier.fillMaxWidth().height(HERO_HEIGHT + HERO_FILTER_ROOM)
+            .pointerInput(items) {
+                androidx.compose.foundation.gestures.detectTapGestures {
+                    val card = items.getOrNull(pager.currentPage) ?: return@detectTapGestures
+                    com.primebox.data.DevLog.log("HERO", "tap opens \"${card.name}\" (page ${pager.currentPage})")
+                    openCurrent(card, "hero|${card.url}")
+                }
+            }
+    ) {
         HeroPageChange(
             pager = pager,
             pageCount = items.size,
@@ -802,7 +819,7 @@ private fun HeroPager(
             // take the tap: otherwise the invisible next card, drawn on top, opens its own details
             val offsetNow by androidx.compose.runtime.rememberUpdatedState(pageOffset)
             val showing by remember { derivedStateOf { kotlin.math.abs(offsetNow()) < 0.5f } }
-            Box(Modifier.fillMaxSize().clickable(enabled = showing) { onOpen(card, sharedKey) }) {
+            Box(Modifier.fillMaxSize()) {
                 Box(
                     // the sources stay attached for the page's whole life: adding and removing a haze source while the
                     // pager is laying out crashed with "LayoutCoordinate operations are only valid when isAttached"

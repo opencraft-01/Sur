@@ -178,6 +178,7 @@ fun SplashLogoFlight(
         }
     }
 
+    val view = androidx.compose.ui.platform.LocalView.current
     // the flight itself: wait for the target, hold, fly, land
     LaunchedEffect(state) {
         if (state.done) return@LaunchedEffect
@@ -188,9 +189,29 @@ fun SplashLogoFlight(
                 snapshotFlow { state.targetBounds != null && readyToFly }.first { it }
             }
         }
-        // let the screen behind draw its first (heavy) frame while the logo still stands
+        // let the screen behind draw its first (heavy) frames while the logo still stands
         kotlinx.coroutines.delay(holdMillis)
+        // ...and only take off once the app is drawing smoothly: eight frames in a row that each came in on time.
+        // A flight that starts while Home is still being built stutters, which reads as a broken animation.
+        val refresh = runCatching {
+            (view.context as? android.app.Activity)?.display?.refreshRate
+        }.getOrNull()?.takeIf { it > 30f } ?: 60f
+        val budgetNanos = (1_000_000_000f / refresh * 1.6f).toLong()
+        val waitStart = System.nanoTime()
+        var smooth = 0
+        var last = 0L
+        while (smooth < 8 && System.nanoTime() - waitStart < 2_500_000_000L) {
+            val now = androidx.compose.runtime.withFrameNanos { it }
+            if (last != 0L && now - last <= budgetNanos) smooth++ else smooth = 0
+            last = now
+        }
+        com.primebox.data.DevLog.log(
+            "SPLASH",
+            "flight start after " + ((System.nanoTime() - waitStart) / 1_000_000) + " ms of settling, target=" +
+                (state.targetBounds?.let { "${it.left.toInt()},${it.top.toInt()} ${it.width.toInt()}x${it.height.toInt()}" } ?: "none")
+        )
         state.flight.animateTo(1f, tween(flightMillis, easing = LinearEasing))
+        com.primebox.data.DevLog.log("SPLASH", "flight landed")
         state.landed = true
         state.done = true
         SplashGate.played = true

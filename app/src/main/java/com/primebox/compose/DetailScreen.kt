@@ -2,6 +2,8 @@
 
 package com.primebox.compose
 
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.draw.blur
 import androidx.compose.ui.unit.sp
 import androidx.compose.foundation.shape.CircleShape
 import android.content.Intent
@@ -376,7 +378,6 @@ GlassPage(Modifier.fillMaxSize()) {
             item {
                 Box(Modifier.fillMaxWidth().height(460.dp)) {
                     val glassState = rememberGlassState()
-                    val detailHaze = remember { dev.chrisbanes.haze.HazeState() }
                     val topBlurH = WindowInsets.statusBars.asPaddingValues().calculateTopPadding() + 60.dp
                     val surfaceC = MaterialTheme.colorScheme.surface
                     // The travelling artwork is drawn without any of the page's own decoration (gradient, sharp
@@ -390,7 +391,7 @@ GlassPage(Modifier.fillMaxSize()) {
                         androidx.compose.animation.core.tween(if (chromeOn && !leaving) 320 else 80),
                         label = "detailChrome"
                     )
-                    Box(Modifier.fillMaxSize().glassSource(glassState).hazeSource(detailHaze)) {
+                    Box(Modifier.fillMaxSize().glassSource(glassState)) {
                     // The shared element is always the SAME image the card showed, so it flies out and
                     // lands back without swapping pictures mid-flight. The sharper backdrop fades in
                     // over it once the screen has settled, and goes again as the screen leaves.
@@ -420,13 +421,38 @@ GlassPage(Modifier.fillMaxSize()) {
                     val blurAlpha by androidx.compose.animation.core.animateFloatAsState(
                         if (blurReady) 1f else 0f, androidx.compose.animation.core.tween(300), label = "detailBlurIn"
                     )
-                    if (LocalGlassMode.current != GlassMode.Off && blurReady) {
-                        Box(Modifier.align(Alignment.TopCenter).fillMaxWidth().height(topBlurH)
-                            .graphicsLayer { alpha = blurAlpha * chrome }
-                            .heroBlur(detailHaze, surfaceC, fromTop = true))
-                        Box(Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(120.dp)
-                            .graphicsLayer { alpha = blurAlpha * chrome }
-                            .heroBlur(detailHaze, surfaceC, fromTop = false))
+                    if (LocalGlassMode.current != GlassMode.Off && blurReady &&
+                        android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.S
+                    ) {
+                        // the artwork's own blurred copy, masked to the top and bottom strips: no backdrop capture
+                        val topPx = with(androidx.compose.ui.platform.LocalDensity.current) { topBlurH.toPx() }
+                        val botPx = with(androidx.compose.ui.platform.LocalDensity.current) { 120.dp.toPx() }
+                        Box(
+                            Modifier.fillMaxSize()
+                                .graphicsLayer {
+                                    alpha = blurAlpha * chrome
+                                    compositingStrategy = androidx.compose.ui.graphics.CompositingStrategy.Offscreen
+                                }
+                                .drawWithContent {
+                                    drawContent()
+                                    val h = size.height
+                                    drawRect(
+                                        brush = Brush.verticalGradient(
+                                            0f to Color.Black,
+                                            (topPx / h).coerceIn(0f, 0.45f) to Color.Transparent,
+                                            ((h - botPx) / h).coerceIn(0.5f, 1f) to Color.Transparent,
+                                            1f to Color.Black
+                                        ),
+                                        blendMode = androidx.compose.ui.graphics.BlendMode.DstIn
+                                    )
+                                }
+                        ) {
+                            PosterArt(
+                                loaded?.backgroundPosterUrl ?: loaded?.posterUrl ?: poster, displayTitle,
+                                Modifier.fillMaxSize().blur(24.dp, androidx.compose.ui.draw.BlurredEdgeTreatment.Unbounded),
+                                crossfadeMillis = 0
+                            )
+                        }
                     }
                     val backTouch = rememberGlassTouch()
                     Box(

@@ -2,6 +2,8 @@
 
 package com.primebox.compose
 
+import androidx.compose.runtime.snapshotFlow
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.Arrangement
@@ -116,6 +118,15 @@ fun SearchScreen(
         delay(150)
         runCatching { focus.requestFocus() }
     }
+    // if anything ever takes focus away while the user is still typing, hand it back and bring the keyboard up again
+    var fieldFocused by remember { mutableStateOf(false) }
+    var lastTyped by remember { mutableStateOf(0L) }
+    LaunchedEffect(loading, results) {
+        if (!fieldFocused && System.currentTimeMillis() - lastTyped < 4_000L) {
+            runCatching { focus.requestFocus() }
+            keyboard?.show()
+        }
+    }
 
     fun runSearch(text: String, hideKeyboard: Boolean = true) {
         val q = text.trim()
@@ -182,6 +193,10 @@ fun SearchScreen(
     val titleBlock = 62.dp
     val headerH = statusTop + 18.dp + titleBlock + 48.dp + 16.dp
     val gridState = SearchSession.gridState
+    LaunchedEffect(gridState) {
+        snapshotFlow { gridState.isScrollInProgress }.collect { ScrollPerf.scrolling = it }
+    }
+    androidx.compose.runtime.DisposableEffect(Unit) { onDispose { ScrollPerf.scrolling = false } }
     val collapsed by remember {
         androidx.compose.runtime.derivedStateOf {
             gridState.firstVisibleItemIndex > 0 || gridState.firstVisibleItemScrollOffset > 24
@@ -336,12 +351,13 @@ fun SearchScreen(
                             color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1
                         )
                         androidx.compose.foundation.text.BasicTextField(
-                            value = query, onValueChange = { query = it }, singleLine = true,
+                            value = query, onValueChange = { query = it; lastTyped = System.currentTimeMillis() }, singleLine = true,
                             textStyle = MaterialTheme.typography.bodyMedium.copy(fontSize = 15.sp, color = inkColor),
                             cursorBrush = androidx.compose.ui.graphics.SolidColor(MaterialTheme.colorScheme.primary),
                             keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
                             keyboardActions = KeyboardActions(onSearch = { runSearch(query); keyboardController?.hide() }),
                             modifier = Modifier.fillMaxWidth().focusRequester(focus)
+                                .onFocusChanged { fieldFocused = it.isFocused }
                         )
                     }
                     if (query.isNotEmpty()) {
