@@ -73,7 +73,7 @@ import kotlin.math.roundToInt
 
 /** Which navigation bar the app uses. Docked is the default. */
 enum class NavStyle {
-    Docked, Floating, Liquid;
+    Docked, Floating;
 
     companion object {
         fun of(value: Int) = entries.getOrElse(value) { Docked }

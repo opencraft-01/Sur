@@ -2,6 +2,10 @@
 
 package com.primebox.compose
 
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.layout.boundsInRoot
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.animation.AnimatedVisibilityScope
 import androidx.compose.animation.ExperimentalSharedTransitionApi
 import androidx.compose.animation.SharedTransitionScope
@@ -16,6 +20,13 @@ import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
+import androidx.compose.ui.unit.sp
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.runtime.State
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.interaction.collectIsPressedAsState
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
@@ -228,13 +239,43 @@ fun LanguageBadge(lang: String?, modifier: Modifier = Modifier, cutOnLeft: Boole
     )
 }
 
+/** A small dark chip on the artwork (quality, audio language). No glass: a card is one flat layer. */
+@Composable
+fun CardChip(text: String, modifier: Modifier = Modifier) {
+    Text(
+        text,
+        modifier = modifier
+            .clip(androidx.compose.foundation.shape.RoundedCornerShape(8.dp))
+            .background(Color.Black.copy(alpha = 0.55f))
+            .padding(horizontal = 7.dp, vertical = 3.dp),
+        color = Color.White,
+        fontSize = 10.sp,
+        lineHeight = 12.sp,
+        fontWeight = androidx.compose.ui.text.font.FontWeight.Bold,
+        maxLines = 1
+    )
+}
+
+private val CardCorner = 20.dp
+
+/** springs down a little under the finger and back with a bounce, like Mochy's cards */
+@Composable
+internal fun rememberPressScale(interaction: androidx.compose.foundation.interaction.MutableInteractionSource): State<Float> {
+    val pressed by interaction.collectIsPressedAsState()
+    return androidx.compose.animation.core.animateFloatAsState(
+        targetValue = if (pressed) 0.955f else 1f,
+        animationSpec = androidx.compose.animation.core.spring(dampingRatio = 0.55f, stiffness = 520f),
+        label = "cardPress"
+    )
+}
+
 /** Portrait poster (2:3) with the title underneath. `width == null` fills the parent (grids). */
 @Composable
 fun PosterCard(
     card: MediaCard,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
-    width: Dp? = 120.dp,
+    width: Dp? = 132.dp,
     ctx: SharedCtx? = null,
     sharedKey: String? = null,
     showTitle: Boolean = true
@@ -242,41 +283,56 @@ fun PosterCard(
     // adult mode shows wide 16:9 cards at a larger size, everything else keeps 2:3 posters
     val wide = com.primebox.data.Store.adultMode
     val cardWidth = if (wide) (width?.times(1.6f) ?: 190.dp) else width
+    val shape = androidx.compose.foundation.shape.RoundedCornerShape(CardCorner)
+    val interaction = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
+    val press = rememberPressScale(interaction)
     Column(if (cardWidth != null) modifier.width(cardWidth) else modifier) {
-        Card(
-            onClick = onClick,
-            shape = MaterialTheme.shapes.medium,
-            modifier = Modifier.fillMaxWidth().aspectRatio(if (wide) 16f / 9f else 2f / 3f)
+        Box(
+            Modifier
+                .fillMaxWidth()
+                .aspectRatio(if (wide) 16f / 9f else 2f / 3f)
+                .graphicsLayer { scaleX = press.value; scaleY = press.value }
+                .clip(shape)
+                .background(MaterialTheme.colorScheme.surfaceContainerHigh)
+                .border(0.8.dp, Color.White.copy(alpha = 0.09f), shape)
+                .clickable(interactionSource = interaction, indication = null, onClick = onClick)
         ) {
-            Box(Modifier.fillMaxSize()) {
-                val gs = rememberGlassState()
-                Box(Modifier.fillMaxSize().glassSource(gs)) {
-                    PosterArt(card.poster, card.name, Modifier.fillMaxSize().sharedPoster(ctx, sharedKey))
-                }
-                if (!card.quality.isNullOrBlank()) {
-                    QualityBadge(card.quality, Modifier.align(Alignment.TopStart).padding(6.dp), gs)
-                }
-                val titleLang = com.primebox.ext.Languages.fromTitle(card.name)
-                val audioTag = when (titleLang) {
-                    null -> if (card.name.contains("hindi", true)) "Hindi" else "Multi"
-                    "multi" -> "Multi"
-                    else -> com.primebox.ext.Languages.name(titleLang)
-                }
-                QualityBadge(
-                    audioTag,
-                    Modifier.align(Alignment.TopEnd).padding(6.dp),
-                    gs
-                )
+            PosterArt(card.poster, card.name, Modifier.fillMaxSize().sharedPoster(ctx, sharedKey, CardCorner))
+            // a whisper of shade at the foot so the chips and the rank numbers always read
+            Box(
+                Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(56.dp)
+                    .background(Brush.verticalGradient(listOf(Color.Transparent, Color.Black.copy(alpha = 0.38f))))
+            )
+            if (!card.quality.isNullOrBlank()) {
+                CardChip(card.quality, Modifier.align(Alignment.TopStart).padding(7.dp))
             }
+            val titleLang = com.primebox.ext.Languages.fromTitle(card.name)
+            val audioTag = when (titleLang) {
+                null -> if (card.name.contains("hindi", true)) "Hindi" else "Multi"
+                "multi" -> "Multi"
+                else -> com.primebox.ext.Languages.name(titleLang)
+            }
+            CardChip(audioTag, Modifier.align(Alignment.TopEnd).padding(7.dp))
         }
         if (showTitle) {
             Text(
                 card.name,
-                style = MaterialTheme.typography.labelLarge,
+                fontSize = 13.sp,
+                lineHeight = 17.sp,
+                fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold,
                 maxLines = 2,
                 overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.padding(start = 2.dp, end = 2.dp, top = 6.dp)
+                modifier = Modifier.padding(start = 3.dp, end = 3.dp, top = 8.dp)
             )
+            card.type?.takeIf { it.isNotBlank() }?.let {
+                Text(
+                    it,
+                    fontSize = 11.sp,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    modifier = Modifier.padding(start = 3.dp, end = 3.dp, top = 1.dp)
+                )
+            }
         }
     }
 }
@@ -287,86 +343,100 @@ fun LandscapeCard(
     card: MediaCard,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
-    width: Dp = 196.dp,
+    width: Dp = 210.dp,
     subtitle: String? = null,
     ctx: SharedCtx? = null,
     sharedKey: String? = null
 ) {
+    val shape = androidx.compose.foundation.shape.RoundedCornerShape(CardCorner)
+    val interaction = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
+    val press = rememberPressScale(interaction)
     Column(modifier.width(width)) {
-        Card(
-            onClick = onClick,
-            shape = MaterialTheme.shapes.medium,
-            modifier = Modifier.fillMaxWidth().aspectRatio(16f / 9f)
+        Box(
+            Modifier
+                .fillMaxWidth()
+                .aspectRatio(16f / 9f)
+                .graphicsLayer { scaleX = press.value; scaleY = press.value }
+                .clip(shape)
+                .background(MaterialTheme.colorScheme.surfaceContainerHigh)
+                .border(0.8.dp, Color.White.copy(alpha = 0.09f), shape)
+                .clickable(interactionSource = interaction, indication = null, onClick = onClick)
         ) {
-            Box(Modifier.fillMaxSize()) {
-                val gs = rememberGlassState()
-                Box(Modifier.fillMaxSize().glassSource(gs)) {
-                    PosterArt(card.poster, card.name, Modifier.fillMaxSize().sharedPoster(ctx, sharedKey))
-                }
-                Box(
-                    Modifier.align(Alignment.BottomStart).padding(8.dp).size(28.dp).glassSurface(
-                        state = gs,
-                        shape = CircleShape,
-                        fallback = Color.Black.copy(alpha = 0.45f),
-                        tint = Color.Black,
-                        rim = Color.White.copy(alpha = 0.3f),
-                        tintAlpha = 0.2f,
-                        blur = 10.dp
-                    ),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Icon(Icons.Filled.PlayArrow, contentDescription = null, tint = Color.White, modifier = Modifier.padding(4.dp))
-                }
-                if (!card.quality.isNullOrBlank()) {
-                    QualityBadge(card.quality, Modifier.align(Alignment.TopEnd).padding(6.dp), gs)
-                }
-                LanguageBadge(com.primebox.ext.Languages.fromTitle(card.name) ?: card.lang, Modifier.align(Alignment.TopStart), cutOnLeft = false)
+            PosterArt(card.poster, card.name, Modifier.fillMaxSize().sharedPoster(ctx, sharedKey, CardCorner))
+            Box(
+                Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(64.dp)
+                    .background(Brush.verticalGradient(listOf(Color.Transparent, Color.Black.copy(alpha = 0.55f))))
+            )
+            Box(
+                Modifier.align(Alignment.BottomStart).padding(10.dp).size(30.dp)
+                    .clip(CircleShape).background(Color.Black.copy(alpha = 0.5f))
+                    .border(0.8.dp, Color.White.copy(alpha = 0.25f), CircleShape),
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(Icons.Filled.PlayArrow, contentDescription = null, tint = Color.White, modifier = Modifier.size(18.dp))
             }
+            if (!card.quality.isNullOrBlank()) {
+                CardChip(card.quality, Modifier.align(Alignment.TopEnd).padding(7.dp))
+            }
+            val lang = com.primebox.ext.Languages.fromTitle(card.name) ?: card.lang
+            if (!lang.isNullOrBlank()) CardChip(com.primebox.ext.Languages.name(lang), Modifier.align(Alignment.TopStart).padding(7.dp))
         }
         Text(
             card.name,
-            style = MaterialTheme.typography.labelLarge,
+            fontSize = 13.sp,
+            fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.padding(start = 2.dp, top = 6.dp)
+            modifier = Modifier.padding(start = 3.dp, end = 3.dp, top = 8.dp)
         )
         if (!subtitle.isNullOrBlank()) {
             Text(
                 subtitle,
-                style = MaterialTheme.typography.labelSmall,
+                fontSize = 11.sp,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 maxLines = 1,
-                modifier = Modifier.padding(start = 2.dp)
+                modifier = Modifier.padding(start = 3.dp, end = 3.dp, top = 1.dp)
             )
         }
     }
 }
 
 @Composable
-fun PosterSkeleton(width: Dp = 120.dp) {
-    Box(Modifier.width(width).aspectRatio(2f / 3f).clip(MaterialTheme.shapes.medium).shimmer())
-}
-
-// ------------------------------------------------------------------- layout
-
-@Composable
 fun SectionHeader(title: String, modifier: Modifier = Modifier, onSeeAll: (() -> Unit)? = null) {
     Row(
-        modifier.fillMaxWidth().padding(start = 16.dp, end = 8.dp, top = 12.dp),
+        modifier.fillMaxWidth().padding(start = 18.dp, end = 12.dp, top = 22.dp, bottom = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.SpaceBetween
     ) {
         Text(
             title,
-            style = MaterialTheme.typography.titleMedium,
+            fontSize = 22.sp,
+            lineHeight = 26.sp,
+            fontWeight = androidx.compose.ui.text.font.FontWeight.Bold,
+            letterSpacing = (-0.6).sp,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
             modifier = Modifier.weight(1f)
         )
         if (onSeeAll != null) {
-            TextButton(onClick = onSeeAll) {
-                Text("See all")
-                Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = null, modifier = Modifier.size(18.dp))
+            val interaction = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
+            val press = rememberPressScale(interaction)
+            var pillBounds by remember { mutableStateOf<androidx.compose.ui.geometry.Rect?>(null) }
+            Row(
+                Modifier
+                    .onGloballyPositioned { pillBounds = it.boundsInRoot() }
+                    .graphicsLayer { scaleX = press.value; scaleY = press.value }
+                    .clip(CircleShape)
+                    .background(MaterialTheme.colorScheme.onSurface.copy(alpha = 0.08f))
+                    .clickable(interactionSource = interaction, indication = null, onClick = {
+                        SeeAllOrigin.bounds = pillBounds
+                        onSeeAll()
+                    })
+                    .padding(start = 12.dp, end = 6.dp, top = 5.dp, bottom = 5.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text("See all", fontSize = 12.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold)
+                Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = null, modifier = Modifier.size(16.dp))
             }
         }
     }

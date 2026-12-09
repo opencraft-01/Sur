@@ -46,6 +46,11 @@ object Store {
         get() = sp.getBoolean("onboarded", false)
         set(value) = sp.edit().putBoolean("onboarded", value).apply()
 
+    /** Path of the profile photo picked on the Home screen; blank means none. */
+    var profilePhoto: String
+        get() = sp.getString("profile_photo", "") ?: ""
+        set(value) = sp.edit().putString("profile_photo", value).apply()
+
     /** Adult mode: off hides titles that are clearly marked as adult content. */
     var adultMode: Boolean
         get() = sp.getBoolean("adult_mode", false)

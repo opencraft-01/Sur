@@ -28,9 +28,18 @@ private fun lerp(a: Float, b: Float, t: Float) = a + (b - a) * t
  * (spring, so it overshoots a touch), the page inside unfolding with it. Closing runs it backwards until it is
  * the gear again. [progress] is 0 = the gear, 1 = the full page.
  */
-fun Modifier.settingsReveal(progress: () -> Float): Modifier = graphicsLayer {
+fun Modifier.settingsReveal(progress: () -> Float): Modifier = originReveal({ SettingsOrigin.bounds }, progress)
+
+/** Where the tapped "See all" pill is, so the full list grows out of it and shrinks back into it. */
+object SeeAllOrigin {
+    var bounds: Rect? = null
+}
+
+fun Modifier.seeAllReveal(progress: () -> Float): Modifier = originReveal({ SeeAllOrigin.bounds }, progress)
+
+fun Modifier.originReveal(origin: () -> Rect?, progress: () -> Float): Modifier = graphicsLayer {
     val p = progress()
-    val g = SettingsOrigin.bounds ?: Rect(size.width - 44f * density - 16f * density, 40f * density, size.width - 16f * density, 84f * density)
+    val g = origin() ?: Rect(size.width - 44f * density - 16f * density, 40f * density, size.width - 16f * density, 84f * density)
     shape = object : Shape {
         override fun createOutline(size: Size, layoutDirection: LayoutDirection, density: Density): Outline {
             val left = lerp(g.left, 0f, p)

@@ -169,7 +169,7 @@ fun SettingsScreen(
             }
         }))
         add(SSection("Navigation & motion", listOf(
-            SRow("nav", "Navigation bar", "Docked, floating or liquid with a quick menu", Icons.Filled.LinearScale,
+            SRow("nav", "Navigation bar", "Docked or floating", Icons.Filled.LinearScale,
                 value = NavPrefs.style.name,
                 subs = NavStyle.entries.map { s ->
                     SRow("nav_${s.name}", s.name, checked = NavPrefs.style == s, onClick = { NavPrefs.set(s) })

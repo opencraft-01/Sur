@@ -2,7 +2,10 @@
 
 package com.primebox.compose
 
+import androidx.compose.material.icons.filled.Person
 import androidx.compose.foundation.background
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.platform.LocalDensity
 import android.app.Activity
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateContentSize
@@ -169,7 +172,8 @@ fun HomeScreen(
     onOpenDetail: (Card, String) -> Unit,
     onOpenExtensions: () -> Unit,
     onOpenSwitcher: () -> Unit,
-    onOpenSettings: () -> Unit
+    onOpenSettings: () -> Unit,
+    onOpenSeeAll: (HomeCache.Row) -> Unit = {}
 ) {
     val context = LocalContext.current
     val revision by ExtensionManager.revision.collectAsStateWithLifecycle()
@@ -191,7 +195,6 @@ fun HomeScreen(
     var reload by remember { mutableIntStateOf(0) }
     var handledReload by remember { mutableIntStateOf(0) }
     var refreshing by remember { mutableStateOf(false) }
-    var sheetRow by remember { mutableStateOf<HomeCache.Row?>(null) }
 
     var lastProvider by remember { mutableStateOf<String?>(null) }
 
@@ -340,42 +343,6 @@ fun HomeScreen(
         Store.history().take(12).map { Card(it.title, it.url, it.poster, null, null, it.provider) }
     }
 
-    sheetRow?.let { row ->
-        ModalBottomSheet(
-            onDismissRequest = { sheetRow = null },
-            sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
-            containerColor = glassSheetColor(MaterialTheme.colorScheme.surfaceContainerLow)
-        ) {
-            GlassWindowBlur()
-            Column(Modifier.padding(horizontal = 16.dp)) {
-                Text(row.name, style = MaterialTheme.typography.titleLarge)
-                Text(
-                    "${row.items.size} titles",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-                LazyVerticalGrid(
-                    columns = GridCells.Adaptive(104.dp),
-                    contentPadding = PaddingValues(top = 14.dp, bottom = 24.dp + LocalBarInset.current),
-                    verticalArrangement = Arrangement.spacedBy(12.dp),
-                    horizontalArrangement = Arrangement.spacedBy(10.dp),
-                    modifier = Modifier.fillMaxSize()
-                ) {
-                    gridItems(row.items) { card ->
-                        PosterCard(
-                            card = card,
-                            width = null,
-                            onClick = {
-                                sheetRow = null
-                                onOpenDetail(card, "grid|${row.name}|${card.url}")
-                            }
-                        )
-                    }
-                }
-            }
-        }
-    }
-
     // the PrimeBox name folds into the logo while the page is scrolled up, and comes back scrolling down
     var brandFolded by remember { mutableStateOf(false) }
     LaunchedEffect(listState) {
@@ -409,6 +376,7 @@ fun HomeScreen(
 
     val scrim by animateFloatAsState(if (solidBar) 0f else 1f, label = "barScrim")
     val listGlass = rememberGlassState()
+    val reveal = rememberRevealSeenState()
     val surface = MaterialTheme.colorScheme.surface
     val top10Index = remember(visibleRows) {
         visibleRows.indexOfFirst { r ->
@@ -518,7 +486,7 @@ fun HomeScreen(
                     else -> {
                         if (continueWatching.isNotEmpty()) {
                             item(key = "continue") {
-                                Column {
+                                Column(Modifier.revealOnAppear("row|continue", reveal, cascade = true)) {
                                     SectionHeader("Continue Watching")
                                     LazyRow(
                                         state = HomeSession.rowState("continue"),
@@ -529,7 +497,8 @@ fun HomeScreen(
                                             val key = "continue|${card.url}"
                                             LandscapeCard(
                                                 card, onClick = { onOpenDetail(card, key) },
-                                                subtitle = card.api, ctx = ctx, sharedKey = key
+                                                subtitle = card.api, ctx = ctx, sharedKey = key,
+                                                modifier = Modifier.revealOnAppear("card|$key", reveal, cascade = true)
                                             )
                                         }
                                     }
@@ -538,15 +507,15 @@ fun HomeScreen(
                         }
 
                         itemsIndexed(visibleRows) { index, row ->
-                            Column(Modifier.animateItem()) {
+                            Column(Modifier.revealOnAppear("row|${row.name}", reveal, cascade = true)) {
                                 SectionHeader(
                                     if (index == top10Index) "Top 10 • ${row.name}" else row.name,
-                                    onSeeAll = { sheetRow = row }
+                                    onSeeAll = { onOpenSeeAll(row) }
                                 )
                                 LazyRow(
                                     state = HomeSession.rowState(row.name),
                                     contentPadding = PaddingValues(horizontal = 16.dp),
-                                    horizontalArrangement = Arrangement.spacedBy(if (index == top10Index) 4.dp else 10.dp)
+                                    horizontalArrangement = Arrangement.spacedBy(if (index == top10Index) 8.dp else 12.dp)
                                 ) {
                                     if (index == top10Index && !row.horizontal) {
                                         val ranked = row.items
@@ -555,7 +524,7 @@ fun HomeScreen(
                                             .take(10)
                                         itemsIndexed(ranked) { rank, card ->
                                             val key = "${row.name}|${card.url}"
-                                            Top10Card(rank + 1, card, ctx, key) { onOpenDetail(card, key) }
+                                            Top10Card(rank + 1, card, ctx, key, Modifier.revealOnAppear("card|$key", reveal, cascade = true)) { onOpenDetail(card, key) }
                                         }
                                     } else {
                                         items(row.items) { card ->
@@ -563,12 +532,14 @@ fun HomeScreen(
                                             if (row.horizontal) {
                                                 LandscapeCard(
                                                     card, onClick = { onOpenDetail(card, key) },
-                                                    subtitle = card.type, ctx = ctx, sharedKey = key
+                                                    subtitle = card.type, ctx = ctx, sharedKey = key,
+                                                    modifier = Modifier.revealOnAppear("card|$key", reveal, cascade = true)
                                                 )
                                             } else {
                                                 PosterCard(
                                                     card, onClick = { onOpenDetail(card, key) },
-                                                    ctx = ctx, sharedKey = key, showTitle = false
+                                                    ctx = ctx, sharedKey = key, showTitle = true,
+                                                    modifier = Modifier.revealOnAppear("card|$key", reveal, cascade = true)
                                                 )
                                             }
                                         }
@@ -581,22 +552,62 @@ fun HomeScreen(
             }
         }
 
-        // Transparent over the hero image (white content, dark scrim), solid once the list scrolls
-        // (theme content colours). Colours animate, so light mode no longer shows dark-on-dark text.
+        // ---- the top bar, Mochy Music's way ------------------------------------------------------------------
+        // the brand mark over the hero swaps for a bold "Home" once the hero has scrolled away (blur + scale + fade),
+        // and a progressive glass grows under the bar as the page moves up beneath it
         val content by animateColorAsState(
             if (solidBar) MaterialTheme.colorScheme.onSurface else Color.White,
             animationSpec = tween(250), label = "barContent"
         )
-        val pillContainer by animateColorAsState(
-            if (solidBar) MaterialTheme.colorScheme.secondaryContainer else Color.Black.copy(alpha = 0.38f),
-            animationSpec = tween(250), label = "pill"
+        val density = LocalDensity.current
+        val collapsePx = with(density) { (HERO_HEIGHT - 140.dp).toPx() }
+        val heroProgress by remember(collapsePx) {
+            derivedStateOf {
+                if (listState.firstVisibleItemIndex == 0) (listState.firstVisibleItemScrollOffset / collapsePx).coerceIn(0f, 1f) else 1f
+            }
+        }
+        val isScrolled by remember { derivedStateOf { heroProgress > 0.5f } }
+        val topBarProgress by animateFloatAsState(
+            targetValue = if (isScrolled) 1f else 0f,
+            animationSpec = tween(600, easing = androidx.compose.animation.core.FastOutSlowInEasing),
+            label = "topBarProgress"
         )
-        val pillContent by animateColorAsState(
-            if (solidBar) MaterialTheme.colorScheme.onSecondaryContainer else Color.White,
-            animationSpec = tween(250), label = "pillContent"
-        )
+        val statusTop = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
+        val glassOn = LocalGlassMode.current != GlassMode.Off
+        val showGlass by remember { derivedStateOf { heroProgress > 0.01f } }
+        if (showGlass) {
+            Box(
+                Modifier
+                    .align(Alignment.TopStart)
+                    .fillMaxWidth()
+                    .height(statusTop + 52.dp + 22.dp)
+                    .graphicsLayer {
+                        alpha = heroProgress
+                        compositingStrategy = androidx.compose.ui.graphics.CompositingStrategy.Offscreen
+                    }
+                    .then(
+                        if (glassOn) Modifier.glassSurface(
+                            state = listGlass,
+                            shape = androidx.compose.ui.graphics.RectangleShape,
+                            fallback = surface.copy(alpha = 0.92f),
+                            tint = surface,
+                            rim = Color.Transparent,
+                            tintAlpha = 0.5f,
+                            blur = 24.dp,
+                            rimWidth = 0.dp
+                        ) else Modifier.background(surface.copy(alpha = 0.9f))
+                    )
+                    .drawWithContent {
+                        drawContent()
+                        // the glass melts into the page at its lower edge, no line where it stops
+                        drawRect(
+                            brush = Brush.verticalGradient(0f to Color.Black, 0.6f to Color.Black, 1f to Color.Transparent),
+                            blendMode = androidx.compose.ui.graphics.BlendMode.DstIn
+                        )
+                    }
+            )
+        }
 
-        // fully transparent bar: only its controls (each on its own Material 3 shape) float above the page
         Column(
             Modifier
                 .align(Alignment.TopStart)
@@ -604,76 +615,88 @@ fun HomeScreen(
                 .statusBarsPadding()
         ) {
             Row(
-                Modifier.fillMaxWidth().padding(start = 16.dp, end = 8.dp).height(52.dp),
+                Modifier.fillMaxWidth().padding(start = 18.dp, end = 12.dp).height(52.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 val shapeFill = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.82f)
-                // logo + name are ONE Material 3 pill. Scrolling the page up folds the name into the logo
-                // (right to left, with a bounce); scrolling back down lets it out again.
-                Row(
-                    Modifier
-                        .clip(CircleShape)
-                        .background(shapeFill)
-                        .animateContentSize(spring(dampingRatio = 0.5f, stiffness = 420f)),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Box(Modifier.size(32.dp), contentAlignment = Alignment.Center) {
+                Box(contentAlignment = Alignment.CenterStart) {
+                    // brand over the hero
+                    Row(
+                        Modifier.graphicsLayer {
+                            val a = 1f - topBarProgress
+                            alpha = a
+                            val sc = 1f - topBarProgress * 0.25f
+                            scaleX = sc; scaleY = sc
+                            transformOrigin = androidx.compose.ui.graphics.TransformOrigin(0f, 0.5f)
+                            renderEffect = if (a > 0.001f) barBlur(topBarProgress * 15f) else null
+                        },
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
                         androidx.compose.foundation.Image(
                             painter = androidx.compose.ui.res.painterResource(com.primebox.R.drawable.prime_logo),
                             contentDescription = "PrimeBox",
-                            modifier = Modifier.size(20.dp).logoFlightTarget(LocalLogoFlight.current)
+                            modifier = Modifier.size(30.dp).logoFlightTarget(LocalLogoFlight.current)
                         )
-                    }
-                    AnimatedVisibility(
-                        visible = !brandFolded,
-                        enter = expandHorizontally(spring(dampingRatio = 0.5f, stiffness = 420f), expandFrom = Alignment.Start) +
-                            slideInHorizontally(spring(dampingRatio = 0.55f, stiffness = 420f)) { -it / 2 } + fadeIn(tween(180)),
-                        exit = shrinkHorizontally(spring(dampingRatio = 0.6f, stiffness = 480f), shrinkTowards = Alignment.Start) +
-                            slideOutHorizontally(tween(220)) { -it / 2 } + fadeOut(tween(160))
-                    ) {
+                        Spacer(Modifier.width(8.dp))
                         Text(
                             "PrimeBox",
                             maxLines = 1,
                             softWrap = false,
-                            style = MaterialTheme.typography.titleMedium,
+                            fontSize = 20.sp,
                             fontWeight = FontWeight.Black,
                             fontStyle = FontStyle.Italic,
-                            letterSpacing = 0.5.sp,
-                            color = MaterialTheme.colorScheme.onSurface,
-                            modifier = Modifier.padding(start = 0.dp, end = 16.dp)
+                            letterSpacing = (-0.4).sp,
+                            color = Color.White
                         )
                     }
+                    // "Home" once the hero is gone
+                    Text(
+                        "Home",
+                        maxLines = 1,
+                        fontSize = 32.sp,
+                        fontWeight = FontWeight.Bold,
+                        letterSpacing = (-1.9).sp,
+                        color = MaterialTheme.colorScheme.onSurface,
+                        modifier = Modifier.graphicsLayer {
+                            alpha = topBarProgress
+                            renderEffect = if (topBarProgress > 0.001f) barBlur((1f - topBarProgress) * 15f) else null
+                        }
+                    )
                 }
                 // only the admin may change which source the home screen shows
                 if (com.primebox.data.Store.isAdmin) {
-                Spacer(Modifier.width(8.dp))
-                androidx.compose.material3.Surface(
-                    shape = androidx.compose.foundation.shape.CircleShape,
-                    color = shapeFill,
-                    modifier = Modifier.height(34.dp).clickable { onOpenSwitcher() }
-                ) {
-                    Row(
-                        Modifier.padding(horizontal = 12.dp),
-                        verticalAlignment = Alignment.CenterVertically
+                    Spacer(Modifier.width(12.dp))
+                    androidx.compose.material3.Surface(
+                        shape = androidx.compose.foundation.shape.CircleShape,
+                        color = shapeFill,
+                        modifier = Modifier.height(34.dp).clickable { onOpenSwitcher() }
                     ) {
-                        Icon(
-                            Icons.Filled.Layers,
-                            contentDescription = "Change source",
-                            modifier = Modifier.size(14.dp)
-                        )
-                        Spacer(Modifier.width(5.dp))
-                        Text(
-                            "Source",
-                            maxLines = 1,
-                            style = MaterialTheme.typography.labelMedium,
-                            fontWeight = FontWeight.Bold
-                        )
+                        Row(
+                            Modifier.padding(horizontal = 12.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Icon(Icons.Filled.Layers, contentDescription = "Change source", modifier = Modifier.size(14.dp))
+                            Spacer(Modifier.width(5.dp))
+                            Text("Source", maxLines = 1, style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold)
+                        }
                     }
                 }
-                }
                 Spacer(Modifier.weight(1f))
+                ProfileAvatar(
+                    Modifier.graphicsLayer {
+                        val sc = 1f - topBarProgress * 0.1f
+                        scaleX = sc; scaleY = sc
+                        transformOrigin = androidx.compose.ui.graphics.TransformOrigin(1f, 0.5f)
+                    }
+                )
+                Spacer(Modifier.width(10.dp))
                 Box(
                     Modifier
+                        .graphicsLayer {
+                            val sc = 1f - topBarProgress * 0.1f
+                            scaleX = sc; scaleY = sc
+                            transformOrigin = androidx.compose.ui.graphics.TransformOrigin(1f, 0.5f)
+                        }
                         .size(44.dp)
                         .clip(BadgeShape.Cookie6.asShape())
                         .background(MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.9f))
@@ -765,7 +788,10 @@ private fun HeroPager(
             // at rest only the page on screen pays for blur / glass; the pre-built neighbours join in the moment a swipe
             // or the auto-advance starts, so a hero change never has three blurred full-screen pages running
             val live by remember { derivedStateOf { kotlin.math.abs(pageOffset()) < 0.999f || pager.isScrollInProgress } }
-            Box(Modifier.fillMaxSize().clickable { onOpen(card, sharedKey) }) {
+            // the cards all sit on the same spot (the wipe changes them in place), so only the one actually showing may
+            // take the tap: otherwise the invisible next card, drawn on top, opens its own details
+            val showing by remember { derivedStateOf { kotlin.math.abs(pageOffset()) < 0.5f } }
+            Box(Modifier.fillMaxSize().clickable(enabled = showing) { onOpen(card, sharedKey) }) {
                 Box(
                     Modifier.fillMaxSize().heroMediaDrift(pageOffset).then(
                         if (live) Modifier.glassSource(gs).hazeSource(heroHaze) else Modifier
@@ -912,20 +938,21 @@ private fun HeroPager(
 
 /** "Top 10" tile: a large outlined rank numeral tucked behind the poster. */
 @Composable
-private fun Top10Card(rank: Int, card: Card, ctx: SharedCtx?, key: String, onClick: () -> Unit) {
-    Box(Modifier.width(112.dp)) {
-        PosterCard(card, onClick = onClick, width = 112.dp, ctx = ctx, sharedKey = key, showTitle = false)
-        // the rank sits on the poster, bottom-left, in a highlight colour with a soft shadow so it reads on any artwork
+private fun Top10Card(rank: Int, card: Card, ctx: SharedCtx?, key: String, modifier: Modifier = Modifier, onClick: () -> Unit) {
+    Box(modifier.width(132.dp)) {
+        PosterCard(card, onClick = onClick, width = 132.dp, ctx = ctx, sharedKey = key, showTitle = false)
+        // the rank sits on the poster, bottom-left, big and italic, in the accent colour with a soft shadow so it reads on any artwork
         Text(
             rank.toString(),
             style = MaterialTheme.typography.displayLarge.copy(
-                fontSize = 64.sp,
+                fontSize = 72.sp,
                 fontWeight = FontWeight.Black,
                 fontStyle = FontStyle.Italic,
-                shadow = androidx.compose.ui.graphics.Shadow(Color.Black.copy(alpha = 0.85f), Offset(0f, 4f), 14f)
+                letterSpacing = (-4).sp,
+                shadow = androidx.compose.ui.graphics.Shadow(Color.Black.copy(alpha = 0.85f), Offset(0f, 4f), 16f)
             ),
             color = MaterialTheme.colorScheme.primary,
-            modifier = Modifier.align(Alignment.BottomStart).padding(start = 8.dp, bottom = 2.dp)
+            modifier = Modifier.align(Alignment.BottomStart).padding(start = 10.dp, bottom = 0.dp)
         )
     }
 }
@@ -1000,4 +1027,57 @@ private fun rowPriority(name: String): Int {
     if (n.contains("movie")) score -= 5
     if (n.contains("anime")) score += 4
     return score
+}
+
+// blur steps of 3 px, cached, so the 600 ms swap in the top bar reuses a handful of effects instead of one per frame
+private val barBlurCache = HashMap<Int, androidx.compose.ui.graphics.RenderEffect>()
+private fun barBlur(px: Float): androidx.compose.ui.graphics.RenderEffect? {
+    if (android.os.Build.VERSION.SDK_INT < android.os.Build.VERSION_CODES.S) return null
+    val step = (px / 3f).toInt() * 3
+    if (step < 1) return null
+    return barBlurCache.getOrPut(step) { androidx.compose.ui.graphics.BlurEffect(step.toFloat(), step.toFloat()) }
+}
+
+
+/** Round profile photo slot next to the gear: tap to pick a picture, it is copied into the app and kept. */
+@Composable
+private fun ProfileAvatar(modifier: Modifier = Modifier) {
+    val context = androidx.compose.ui.platform.LocalContext.current
+    var path by remember { mutableStateOf(com.primebox.data.Store.profilePhoto) }
+    val picker = androidx.activity.compose.rememberLauncherForActivityResult(
+        androidx.activity.result.contract.ActivityResultContracts.GetContent()
+    ) { uri ->
+        if (uri != null) {
+            val file = java.io.File(context.filesDir, "profile_${System.currentTimeMillis()}.jpg")
+            val ok = runCatching {
+                context.contentResolver.openInputStream(uri)?.use { input ->
+                    file.outputStream().use { out -> input.copyTo(out) }
+                }
+            }.isSuccess
+            if (ok) {
+                java.io.File(path).takeIf { path.isNotBlank() }?.delete()
+                com.primebox.data.Store.profilePhoto = file.absolutePath
+                path = file.absolutePath
+            }
+        }
+    }
+    Box(
+        modifier
+            .size(44.dp)
+            .clip(androidx.compose.foundation.shape.CircleShape)
+            .background(MaterialTheme.colorScheme.surfaceContainerHigh)
+            .clickable { picker.launch("image/*") },
+        contentAlignment = Alignment.Center
+    ) {
+        if (path.isNotBlank() && java.io.File(path).exists()) {
+            coil.compose.AsyncImage(
+                model = java.io.File(path),
+                contentDescription = "Profile photo",
+                contentScale = androidx.compose.ui.layout.ContentScale.Crop,
+                modifier = Modifier.fillMaxSize()
+            )
+        } else {
+            Icon(Icons.Filled.Person, contentDescription = "Add profile photo")
+        }
+    }
 }

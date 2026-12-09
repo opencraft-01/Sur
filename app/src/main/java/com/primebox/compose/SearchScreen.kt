@@ -13,6 +13,15 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.asPaddingValues
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.unit.sp
+import androidx.compose.runtime.State
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBarsPadding
@@ -165,58 +174,37 @@ fun SearchScreen(
         runSearch(q)
     }
 
-    val glass = LocalGlassMode.current != GlassMode.Off
     val glassState = rememberGlassState()
-    Scaffold(
-        contentWindowInsets = WindowInsets(0, 0, 0, 0),
-        topBar = {
-            Row(
-                Modifier.fillMaxWidth().glassBar(glassState).statusBarsPadding().padding(horizontal = 8.dp, vertical = 8.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                IconButton(onClick = onBack) {
-                    Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
-                }
-                TextField(
-                    value = query,
-                    onValueChange = { query = it },
-                    placeholder = { Text("Search movies, series, anime…") },
-                    singleLine = true,
-                    shape = CircleShape,
-                    colors = TextFieldDefaults.colors(
-                        focusedIndicatorColor = Color.Transparent,
-                        unfocusedIndicatorColor = Color.Transparent,
-                        disabledIndicatorColor = Color.Transparent,
-                        focusedContainerColor = glassPanelColor(MaterialTheme.colorScheme.surfaceContainerHigh, 0.6f),
-                        unfocusedContainerColor = glassPanelColor(MaterialTheme.colorScheme.surfaceContainerHigh, 0.5f)
-                    ),
-                    trailingIcon = {
-                        if (query.isNotEmpty()) {
-                            IconButton(onClick = { query = ""; focus.requestFocus() }) {
-                                Icon(Icons.Filled.Close, contentDescription = "Clear")
-                            }
-                        }
-                    },
-                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
-                    keyboardActions = KeyboardActions(onSearch = {
-                        runSearch(query)
-                        keyboardController?.hide()
-                    }),
-                    modifier = Modifier.weight(1f).focusRequester(focus)
-                )
-            }
+    val density = androidx.compose.ui.platform.LocalDensity.current
+    val statusTop = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
+    val titleBlock = 62.dp
+    val headerH = statusTop + 18.dp + titleBlock + 48.dp + 16.dp
+    val gridState = SearchSession.gridState
+    val collapsed by remember {
+        androidx.compose.runtime.derivedStateOf {
+            gridState.firstVisibleItemIndex > 0 || gridState.firstVisibleItemScrollOffset > 24
         }
-    ) { inner ->
+    }
+    val collapse by androidx.compose.animation.core.animateFloatAsState(
+        targetValue = if (collapsed) 1f else 0f,
+        animationSpec = androidx.compose.animation.core.tween(
+            700, easing = androidx.compose.animation.core.CubicBezierEasing(0.57f, 0.53f, 0f, 1f)
+        ),
+        label = "searchCollapse"
+    )
+    val travel = with(density) { titleBlock.toPx() }
+    val inkColor = MaterialTheme.colorScheme.onSurface
+    val pageColor = MaterialTheme.colorScheme.background
+    Box(Modifier.fillMaxSize()) {
+    run {
+        val inner = PaddingValues(0.dp)
         val gridShown = !noExtension && error == null && results.isNotEmpty()
-        val topInset = inner.calculateTopPadding()
-        Column(
-            Modifier.fillMaxSize().glassSource(glassState)
-                .padding(if (glass) PaddingValues(bottom = inner.calculateBottomPadding()) else inner)
-        ) {
-            if (glass && !gridShown) Spacer(Modifier.height(topInset))
+        val topInset = headerH
+        Column(Modifier.fillMaxSize().glassSource(glassState)) {
+            if (!gridShown) Spacer(Modifier.height(topInset))
             if (loading) WavyProgress(
                 progress = null,
-                modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = if (glass && gridShown) topInset else 0.dp, bottom = 4.dp)
+                modifier = Modifier.padding(start = 24.dp, end = 24.dp, top = if (gridShown) topInset else 0.dp, bottom = 4.dp)
             )
 
             when {
@@ -244,9 +232,10 @@ fun SearchScreen(
 
                 results.isNotEmpty() -> LazyVerticalGrid(
                     columns = GridCells.Adaptive(110.dp),
-                    contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp + (if (glass) topInset else 0.dp), bottom = 24.dp + LocalBarInset.current),
-                    verticalArrangement = Arrangement.spacedBy(12.dp),
-                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    state = gridState,
+                    contentPadding = PaddingValues(start = 24.dp, end = 24.dp, top = topInset, bottom = 24.dp + LocalBarInset.current),
+                    verticalArrangement = Arrangement.spacedBy(16.dp),
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
                     modifier = Modifier.fillMaxSize()
                 ) {
                     itemsIndexed(results, key = { _, c -> c.url }) { i, card ->
@@ -256,11 +245,11 @@ fun SearchScreen(
                     }
                 }
 
-                recent.isNotEmpty() && !loading -> Column(Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) {
+                recent.isNotEmpty() && !loading -> Column(Modifier.padding(horizontal = 24.dp, vertical = 8.dp)) {
                     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                         Text(
                             "Recent searches",
-                            style = MaterialTheme.typography.titleSmall,
+                            style = MaterialTheme.typography.titleMedium.copy(fontWeight = androidx.compose.ui.text.font.FontWeight.Bold, fontSize = 22.sp),
                             modifier = Modifier.weight(1f)
                         )
                         TextButton(onClick = {
@@ -291,5 +280,77 @@ fun SearchScreen(
                 )
             }
         }
+    }
+    // Mochy-style header: big title that collapses, pill field, glass band fading in on scroll
+    Box(Modifier.fillMaxWidth().height(headerH)) {
+        Box(
+            Modifier.matchParentSize().graphicsLayer { alpha = collapse }
+                .glassBar(glassState)
+        )
+        Column(Modifier.padding(top = statusTop + 18.dp)) {
+            Row(
+                Modifier.height(titleBlock).fillMaxWidth().padding(horizontal = 24.dp)
+                    .graphicsLayer {
+                        alpha = (1f - collapse * 1.6f).coerceIn(0f, 1f)
+                        translationY = -collapse * travel
+                        val sc = 1f - collapse * 0.18f
+                        scaleX = sc; scaleY = sc
+                        transformOrigin = androidx.compose.ui.graphics.TransformOrigin(0f, 0.5f)
+                    },
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    "Search",
+                    style = MaterialTheme.typography.displaySmall.copy(
+                        fontWeight = androidx.compose.ui.text.font.FontWeight.Bold, fontSize = 34.sp
+                    ),
+                    color = inkColor, maxLines = 1
+                )
+            }
+            Row(
+                Modifier.fillMaxWidth().padding(horizontal = 24.dp)
+                    .graphicsLayer { translationY = -collapse * travel },
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                androidx.compose.foundation.layout.Box(
+                    Modifier.size(48.dp).clip(CircleShape)
+                        .background(MaterialTheme.colorScheme.surfaceContainerHigh)
+                        .clickable { onBack() },
+                    contentAlignment = Alignment.Center
+                ) { Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back") }
+                Spacer(Modifier.width(10.dp))
+                Row(
+                    Modifier.weight(1f).height(48.dp).clip(CircleShape)
+                        .background(MaterialTheme.colorScheme.surfaceContainerHigh)
+                        .padding(horizontal = 16.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Icon(Icons.Filled.Search, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Spacer(Modifier.width(10.dp))
+                    Box(Modifier.weight(1f), contentAlignment = Alignment.CenterStart) {
+                        if (query.isEmpty()) Text(
+                            "Search movies, series, anime…",
+                            style = MaterialTheme.typography.bodyMedium.copy(fontSize = 15.sp),
+                            color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1
+                        )
+                        androidx.compose.foundation.text.BasicTextField(
+                            value = query, onValueChange = { query = it }, singleLine = true,
+                            textStyle = MaterialTheme.typography.bodyMedium.copy(fontSize = 15.sp, color = inkColor),
+                            cursorBrush = androidx.compose.ui.graphics.SolidColor(MaterialTheme.colorScheme.primary),
+                            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+                            keyboardActions = KeyboardActions(onSearch = { runSearch(query); keyboardController?.hide() }),
+                            modifier = Modifier.fillMaxWidth().focusRequester(focus)
+                        )
+                    }
+                    if (query.isNotEmpty()) {
+                        Icon(
+                            Icons.Filled.Close, contentDescription = "Clear",
+                            modifier = Modifier.size(20.dp).clickable { query = ""; runCatching { focus.requestFocus() } }
+                        )
+                    }
+                }
+            }
+        }
+    }
     }
 }

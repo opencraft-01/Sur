@@ -75,6 +75,10 @@ class MainActivity : androidx.appcompat.app.AppCompatActivity() {
 
     /** A shared https link: keep the id for the navigation root to open. */
     private fun handleDeepLink(intent: android.content.Intent?) {
+        if (intent?.getBooleanExtra(DownloadService.EXTRA_OPEN_DOWNLOADS, false) == true) {
+            intent.removeExtra(DownloadService.EXTRA_OPEN_DOWNLOADS)
+            com.primebox.compose.DownloadToast.openRequest = true
+        }
         val url = intent?.dataString ?: return
         val id = com.primebox.data.DeepLink.idFrom(url) ?: return
         com.primebox.data.DevLog.log("LINK", "opened from " + url.take(80) + " -> id=" + id)
@@ -91,6 +95,10 @@ class MainActivity : androidx.appcompat.app.AppCompatActivity() {
         super.onCreate(savedInstanceState)
         handleDeepLink(intent)
         Store.init(this)
+        if (android.os.Build.VERSION.SDK_INT >= 33 &&
+            checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS) != android.content.pm.PackageManager.PERMISSION_GRANTED) {
+            requestPermissions(arrayOf(android.Manifest.permission.POST_NOTIFICATIONS), 77)
+        }
         enableEdgeToEdge()
         com.primebox.compose.RefreshPrefs.apply(this)
         // our own overlay already shows the same logo on the first frame, so the system splash steps aside at once

@@ -109,6 +109,7 @@ sealed interface Route {
     data object Search : Route
     data object Extensions : Route
     data object Settings : Route
+    data class SeeAll(val name: String) : Route
     data object Log : Route
     data class Detail(
         val url: String,
@@ -351,6 +352,17 @@ fun PrimeBoxRoot(
                                     fadeOut(tween(520), targetAlpha = 0.999f)
                             }.apply { targetContentZIndex = 1f }
 
+                            // See all grows out of the tapped pill like Settings out of the gear
+                            targetState is Route.SeeAll -> run {
+                                androidx.compose.animation.EnterTransition.None togetherWith
+                                    fadeOut(tween(900), targetAlpha = 0.999f)
+                            }.apply { targetContentZIndex = 1f }
+
+                            initialState is Route.SeeAll -> run {
+                                androidx.compose.animation.EnterTransition.None togetherWith
+                                    fadeOut(tween(520), targetAlpha = 0.999f)
+                            }.apply { targetContentZIndex = 1f }
+
                             // Detail opens ABOVE the page and that page stays fully opaque under it until the
                             // poster has landed (cross-fading both left a see-through dip mid-flight, and
                             // scaling the page moved the shared poster's target while it travelled)
@@ -388,7 +400,11 @@ fun PrimeBoxRoot(
                                 },
                                 onOpenExtensions = { push(Route.Extensions) },
                                 onOpenSwitcher = { showSwitcher = true },
-                                onOpenSettings = { push(Route.Settings) }
+                                onOpenSettings = { push(Route.Settings) },
+                                onOpenSeeAll = { row ->
+                                    SeeAllSession.row = row
+                                    push(Route.SeeAll(row.name))
+                                }
                             )
 
                             is Route.Library -> LibraryScreen(
@@ -440,6 +456,26 @@ fun PrimeBoxRoot(
                                     onOpenExtensions = { push(Route.Extensions) },
                                     onBack = { pop() }
                                 )
+                                }
+                            }
+
+                            is Route.SeeAll -> {
+                                val grow by transition.animateFloat(
+                                    label = "seeAllReveal",
+                                    transitionSpec = {
+                                        if (targetState == androidx.compose.animation.EnterExitState.Visible)
+                                            androidx.compose.animation.core.spring(dampingRatio = 0.82f, stiffness = 380f)
+                                        else tween(320, easing = androidx.compose.animation.core.CubicBezierEasing(0.4f, 0f, 0.2f, 1f))
+                                    }
+                                ) { st -> if (st == androidx.compose.animation.EnterExitState.Visible) 1f else 0f }
+                                Box(Modifier.fillMaxSize().seeAllReveal { grow }) {
+                                    SeeAllScreen(
+                                        ctx = ctx,
+                                        onOpenDetail = { card, key ->
+                                            push(Route.Detail(card.url, card.name, card.poster, card.api, key))
+                                        },
+                                        onBack = { pop() }
+                                    )
                                 }
                             }
 
@@ -503,21 +539,6 @@ fun PrimeBoxRoot(
             }
         }
         AnimatedVisibility(
-            visible = topLevel && navMenuOpen && navStyle == NavStyle.Liquid,
-            enter = androidx.compose.animation.fadeIn(),
-            exit = androidx.compose.animation.fadeOut()
-        ) {
-            Box(
-                Modifier
-                    .fillMaxSize()
-                    .background(MaterialTheme.colorScheme.scrim.copy(alpha = 0.22f))
-                    .clickable(
-                        interactionSource = remember { androidx.compose.foundation.interaction.MutableInteractionSource() },
-                        indication = null
-                    ) { navMenuOpen = false }
-            )
-        }
-        AnimatedVisibility(
             visible = topLevel,
             modifier = Modifier.align(androidx.compose.ui.Alignment.BottomCenter),
             enter = slideInVertically { it },
@@ -539,24 +560,19 @@ fun PrimeBoxRoot(
                     onSelect = { selectTab(it) },
                     glassState = glassState
                 )
+            }
+        }
 
-                NavStyle.Liquid -> PrimeNavBar(
-                    items = navItems,
-                    selectedIndex = navSelected,
-                    onSelect = { selectTab(it) },
-                    actions = listOf(
-                        QuickAction(Icons.Filled.Refresh, "Refresh") { refreshKey++; selectTab(0) },
-                        QuickAction(Icons.Filled.Extension, "Sources") { push(Route.Extensions) },
-                        QuickAction(Icons.Filled.Brightness6, "Theme") { onThemeChange((themeMode + 1) % 3) },
-                        QuickAction(Icons.Filled.BlurOn, "Glass") {
-                            GlassPrefs.set(GlassMode.entries[(GlassPrefs.mode.ordinal + 1) % GlassMode.entries.size])
-                        },
-                        QuickAction(Icons.Filled.Settings, "Settings") { push(Route.Settings) }
-                    ),
-                    open = navMenuOpen,
-                    onOpenChange = { navMenuOpen = it },
-                    glassState = glassState
-                )
+        DownloadToastHost(
+            onClick = { selectTab(2) },
+            modifier = Modifier.align(androidx.compose.ui.Alignment.BottomCenter)
+                .padding(bottom = (if (topLevel) barInset else navInset) + 12.dp)
+        )
+        // a tap on a download notification lands here
+        LaunchedEffect(DownloadToast.openRequest) {
+            if (DownloadToast.openRequest) {
+                DownloadToast.openRequest = false
+                selectTab(2)
             }
         }
 

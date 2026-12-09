@@ -143,6 +143,7 @@ object Downloader {
             if (existing == null) list + fresh else list.map { if (it.id == fresh.id) fresh else it }
         }
         persist()
+        com.primebox.compose.DownloadToast.show(fresh.title, fresh.poster, "Download started")
         jobs[fresh.id] = scope.launch { run(appContext, fresh) }
     }
 
@@ -264,6 +265,8 @@ object Downloader {
                         speed = 0L, indeterminate = false, error = null
                     )
                 }
+                com.primebox.DownloadService.notifyFinished(context, item.title, true)
+                com.primebox.compose.DownloadToast.show(item.title, item.poster, "Download complete")
                 return
             }
             if (!isMp4 && !isTs && !isMkv) {
@@ -279,6 +282,8 @@ object Downloader {
             }
             Log.i(TAG, "downloaded ${item.title} -> ${target.absolutePath}")
             com.primebox.data.DevLog.log("DL", "DONE \"${item.title}\" ${target.length() / 1048576} MB")
+            com.primebox.DownloadService.notifyFinished(context, item.title, true)
+            com.primebox.compose.DownloadToast.show(item.title, item.poster, "Download complete")
         } catch (t: Throwable) {
             if (find(item.id) == null) {
                 // deleted while running
@@ -288,6 +293,8 @@ object Downloader {
                 com.primebox.data.DevLog.logError("DL", "FAILED \"${item.title}\" at ${target.length() / 1048576} MB", t)
                 // the partial file is kept on purpose: a retry resumes from it
                 update(item.id) { it.copy(state = State.FAILED, speed = 0L, error = t.message) }
+                com.primebox.DownloadService.notifyFinished(context, item.title, false)
+                com.primebox.compose.DownloadToast.show(item.title, item.poster, "Download failed")
             }
         } finally {
             calls.remove(item.id)

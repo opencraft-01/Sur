@@ -192,13 +192,13 @@ private fun SectionSkeleton(titleWidth: Dp) {
 
 @Composable
 private fun PosterRowSkeleton() {
-    Row(Modifier.padding(start = 16.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+    Row(Modifier.padding(start = 16.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
         repeat(4) {
             Box(
                 Modifier
-                    .width(120.dp)
+                    .width(132.dp)
                     .aspectRatio(2f / 3f)
-                    .skeleton(RoundedCornerShape(16.dp))
+                    .skeleton(RoundedCornerShape(20.dp))
             )
         }
     }
@@ -211,9 +211,9 @@ private fun LandscapeRowSkeleton() {
             Column {
                 Box(
                     Modifier
-                        .width(196.dp)
+                        .width(210.dp)
                         .aspectRatio(16f / 9f)
-                        .skeleton(RoundedCornerShape(16.dp))
+                        .skeleton(RoundedCornerShape(20.dp))
                 )
                 Spacer(Modifier.height(8.dp))
                 Bar(120.dp, 12.dp, Modifier.padding(start = 2.dp))
@@ -230,7 +230,8 @@ private fun LandscapeRowSkeleton() {
  */
 @Composable
 fun HomeSkeleton(modifier: Modifier = Modifier) {
-    Column(modifier.fillMaxWidth()) {
+    // the bones breathe with Mochy's one soft wave running down the whole page
+    BonesHost(modifier.fillMaxWidth()) {
         HeroSkeleton()
         SectionSkeleton(190.dp)
         PosterRowSkeleton()

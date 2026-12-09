@@ -2,6 +2,13 @@
 
 package com.primebox.compose
 
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.layout.height
+import androidx.compose.ui.unit.sp
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.ui.layout.onSizeChanged
 import android.text.format.DateUtils
 import androidx.compose.foundation.clickable
@@ -143,7 +150,6 @@ GlassPage(Modifier.fillMaxSize()) {
                                 }
                             }
                         )
-                        HorizontalDivider()
                     }
                 }
             }
@@ -174,7 +180,6 @@ GlassPage(Modifier.fillMaxSize()) {
                             onLongPress = { menuFor = item }
                         )
                         }
-                        HorizontalDivider()
                     }
                 }
             }
@@ -189,23 +194,38 @@ GlassPage(Modifier.fillMaxSize()) {
             } else {
                 LazyColumn(state = listState, contentPadding = PaddingValues(top = headerDp, bottom = 16.dp + LocalBarInset.current)) {
                     items(history) { entry ->
-                        ListItem(
-                            headlineContent = { Text(entry.title, maxLines = 2, overflow = TextOverflow.Ellipsis) },
-                            supportingContent = {
+                        Row(
+                            Modifier.padding(horizontal = 24.dp, vertical = 6.dp).fillMaxWidth()
+                                .clip(androidx.compose.foundation.shape.RoundedCornerShape(24.dp))
+                                .background(MaterialTheme.colorScheme.surfaceContainer)
+                                .clickable { onOpenDetail(entry.url, entry.title, entry.poster, entry.provider) }
+                                .padding(10.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            PosterArt(
+                                entry.poster, entry.title,
+                                Modifier.size(width = 56.dp, height = 80.dp)
+                                    .clip(androidx.compose.foundation.shape.RoundedCornerShape(16.dp)),
+                                showTitleFallback = false
+                            )
+                            androidx.compose.foundation.layout.Spacer(Modifier.width(14.dp))
+                            Column(Modifier.weight(1f)) {
+                                Text(
+                                    entry.title, maxLines = 2, overflow = TextOverflow.Ellipsis,
+                                    fontSize = 16.sp, lineHeight = 20.sp,
+                                    fontWeight = androidx.compose.ui.text.font.FontWeight.Bold
+                                )
                                 Text(
                                     listOf(
                                         entry.provider,
                                         DateUtils.getRelativeTimeSpanString(entry.time).toString()
-                                    ).filter { it.isNotBlank() }.joinToString("  •  ")
+                                    ).filter { it.isNotBlank() }.joinToString("  •  "),
+                                    fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    modifier = Modifier.padding(top = 3.dp)
                                 )
-                            },
-                            leadingContent = { Thumb(entry.poster, entry.title) },
-                            colors = ListItemDefaults.colors(containerColor = Color.Transparent),
-                            modifier = Modifier.clickable {
-                                onOpenDetail(entry.url, entry.title, entry.poster, entry.provider)
                             }
-                        )
-                        HorizontalDivider()
+                        }
                     }
                 }
             }
@@ -217,17 +237,28 @@ GlassPage(Modifier.fillMaxSize()) {
             .onSizeChanged { headerPx = it.height }
             .glassBar(glassState)
     ) {
-        TopAppBar(
-            colors = glassBarColors(),
-            title = { Text("Library") },
-            actions = {
-                if (tab == 1 && history.isNotEmpty()) {
-                    IconButton(onClick = { confirmClear = true }) {
-                        Icon(Icons.Filled.DeleteSweep, contentDescription = "Clear history")
-                    }
+        androidx.compose.foundation.layout.Row(
+            Modifier.fillMaxWidth()
+                .windowInsetsPadding(androidx.compose.foundation.layout.WindowInsets.statusBars)
+                .padding(start = 24.dp, end = 16.dp, top = 18.dp)
+                .height(62.dp),
+            verticalAlignment = androidx.compose.ui.Alignment.CenterVertically
+        ) {
+            Text(
+                "Library",
+                style = MaterialTheme.typography.displaySmall.copy(
+                    fontWeight = androidx.compose.ui.text.font.FontWeight.Bold,
+                    fontSize = 34.sp
+                ),
+                modifier = Modifier.weight(1f),
+                maxLines = 1
+            )
+            if (tab == 1 && history.isNotEmpty()) {
+                IconButton(onClick = { confirmClear = true }) {
+                    Icon(Icons.Filled.DeleteSweep, contentDescription = "Clear history")
                 }
             }
-        )
+        }
         FlowConnectedToggleGroup(
             options = listOf(
                 FlowToggleOption(0, "Downloads (${downloads.size})", Icons.Filled.Download),
@@ -236,7 +267,7 @@ GlassPage(Modifier.fillMaxSize()) {
             ),
             selected = tab,
             onSelected = { tab = it },
-            modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)
+            modifier = Modifier.padding(horizontal = 24.dp, vertical = 12.dp)
         )
 
     }
@@ -317,54 +348,74 @@ private fun DownloadRow(
 ) {
     val running = item.state == Downloader.State.RUNNING || item.state == Downloader.State.QUEUED
     val unknown = item.indeterminate || item.totalBytes <= 0
-    Column {
-        ListItem(
-            headlineContent = { Text(item.title, maxLines = 2, overflow = TextOverflow.Ellipsis) },
-            supportingContent = {
-                Column {
-                    Text(
-                        when (item.state) {
-                            Downloader.State.DONE -> buildString {
-                                append("Ready to play")
-                                if (item.quality > 0) append("  •  ${item.quality}p")
-                                val size = item.filePath?.let { File(it).length() } ?: 0L
-                                if (size > 0) append("  •  ${bytesLabel(size)}")
-                            }
-                            Downloader.State.RUNNING ->
-                                if (unknown && item.type != "M3U8") "Downloading…" else "Downloading… ${item.progress}%"
-                            Downloader.State.FAILED -> "Failed — tap to retry" + (item.error?.let { " ($it)" } ?: "")
-                            Downloader.State.QUEUED -> "Queued"
-                        },
-                        maxLines = 2,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                    if (running) {
-                        WavyProgress(
-                            progress = if (item.state == Downloader.State.QUEUED || (unknown && item.type != "M3U8")) null
-                            else item.progress / 100f,
-                            modifier = Modifier.padding(top = 8.dp)
-                        )
-                        Text(
-                            buildString {
-                                append(bytesLabel(item.bytes))
-                                if (item.totalBytes > 0) append(" / ${bytesLabel(item.totalBytes)}")
-                                append("  •  ")
-                                append(if (item.speed > 0) bytesLabel(item.speed) + "/s" else "—")
-                            },
-                            style = MaterialTheme.typography.labelSmall,
-                            modifier = Modifier.padding(top = 4.dp)
-                        )
-                    }
-                }
-            },
-            leadingContent = { Thumb(item.poster, item.title, landscape = true) },
-            // no play button any more: a tap plays, a long press opens the menu
-            trailingContent = null,
-            colors = ListItemDefaults.colors(containerColor = Color.Transparent),
-            modifier = Modifier.combinedClickable(
-                onClick = onClick,
-                onLongClick = onLongPress
+    val interaction = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
+    val press = rememberPressScale(interaction)
+    val shape = androidx.compose.foundation.shape.RoundedCornerShape(24.dp)
+    val statusColor = when (item.state) {
+        Downloader.State.DONE -> MaterialTheme.colorScheme.primary
+        Downloader.State.FAILED -> MaterialTheme.colorScheme.error
+        else -> MaterialTheme.colorScheme.onSurfaceVariant
+    }
+    Row(
+        Modifier
+            .padding(horizontal = 24.dp, vertical = 6.dp)
+            .graphicsLayer { scaleX = press.value; scaleY = press.value }
+            .fillMaxWidth()
+            .clip(shape)
+            .background(MaterialTheme.colorScheme.surfaceContainer)
+            .combinedClickable(
+                interactionSource = interaction, indication = null,
+                onClick = onClick, onLongClick = onLongPress
             )
+            .padding(10.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        PosterArt(
+            item.poster, item.title,
+            Modifier.size(width = 112.dp, height = 68.dp).clip(androidx.compose.foundation.shape.RoundedCornerShape(16.dp)),
+            showTitleFallback = false
         )
+        androidx.compose.foundation.layout.Spacer(Modifier.width(14.dp))
+        Column(Modifier.weight(1f)) {
+            Text(
+                item.title, maxLines = 2, overflow = TextOverflow.Ellipsis,
+                fontSize = 16.sp, lineHeight = 20.sp,
+                fontWeight = androidx.compose.ui.text.font.FontWeight.Bold
+            )
+            Text(
+                when (item.state) {
+                    Downloader.State.DONE -> buildString {
+                        append("Ready to play")
+                        if (item.quality > 0) append("  •  ${item.quality}p")
+                        val size = item.filePath?.let { File(it).length() } ?: 0L
+                        if (size > 0) append("  •  ${bytesLabel(size)}")
+                    }
+                    Downloader.State.RUNNING ->
+                        if (unknown && item.type != "M3U8") "Downloading…" else "Downloading… ${item.progress}%"
+                    Downloader.State.FAILED -> "Failed — tap to retry"
+                    Downloader.State.QUEUED -> "Queued"
+                },
+                color = statusColor, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.padding(top = 3.dp)
+            )
+            if (running) {
+                WavyProgress(
+                    progress = if (item.state == Downloader.State.QUEUED || (unknown && item.type != "M3U8")) null
+                    else item.progress / 100f,
+                    modifier = Modifier.padding(top = 8.dp)
+                )
+                Text(
+                    buildString {
+                        append(bytesLabel(item.bytes))
+                        if (item.totalBytes > 0) append(" / ${bytesLabel(item.totalBytes)}")
+                        append("  •  ")
+                        append(if (item.speed > 0) bytesLabel(item.speed) + "/s" else "—")
+                    },
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(top = 4.dp)
+                )
+            }
+        }
     }
 }
