@@ -93,6 +93,9 @@ class MainActivity : androidx.appcompat.app.AppCompatActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        // every fresh launch plays the logo flight, even when Android kept the process alive from last time;
+        // only a recreation (rotation, theme change) skips it
+        if (savedInstanceState == null) com.primebox.compose.SplashGate.played = false
         handleDeepLink(intent)
         Store.init(this)
         if (android.os.Build.VERSION.SDK_INT >= 33 &&

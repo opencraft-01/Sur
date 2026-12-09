@@ -237,13 +237,7 @@ fun ExtensionsScreen(onBack: () -> Unit) {
         contentWindowInsets = WindowInsets(0, 0, 0, 0),
         topBar = {
             Box(Modifier.glassBar(glassState)) {
-                TopAppBar(
-                    title = { Text("Extensions", fontWeight = FontWeight.Bold) },
-                    navigationIcon = {
-                        IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back") }
-                    },
-                    colors = glassBarColors()
-                )
+                MochyTitleBar("Extensions", onBack)
             }
         },
         snackbarHost = { SnackbarHost(snackbar) }
@@ -252,8 +246,8 @@ GlassPage(Modifier.fillMaxSize()) {
         LazyColumn(
             Modifier.fillMaxSize().glassSource(glassState),
             contentPadding = PaddingValues(
-                start = 16.dp,
-                end = 16.dp,
+                start = 24.dp,
+                end = 24.dp,
                 top = inner.calculateTopPadding() + 8.dp,
                 bottom = inner.calculateBottomPadding() + 24.dp + LocalBarInset.current
             ),

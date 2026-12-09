@@ -2,6 +2,7 @@
 
 package com.primebox.compose
 
+import androidx.compose.ui.unit.sp
 import androidx.compose.foundation.shape.CircleShape
 import android.content.Intent
 import androidx.compose.ui.text.font.FontWeight
@@ -429,7 +430,7 @@ GlassPage(Modifier.fillMaxSize()) {
                     }
                     val backTouch = rememberGlassTouch()
                     Box(
-                        Modifier.align(Alignment.TopStart).statusBarsPadding().padding(8.dp).size(48.dp)
+                        Modifier.align(Alignment.TopStart).statusBarsPadding().padding(start = 18.dp, top = 8.dp).size(48.dp)
                             .liquidTouch(backTouch, 1.18f).glassSurface(
                             touch = backTouch,
                             state = glassState,
@@ -446,10 +447,12 @@ GlassPage(Modifier.fillMaxSize()) {
                         }
                     }
 
-                    Column(Modifier.align(Alignment.BottomStart).padding(horizontal = 16.dp)) {
+                    Column(Modifier.align(Alignment.BottomStart).padding(horizontal = 24.dp)) {
                         Text(
                             displayTitle,
-                            style = MaterialTheme.typography.headlineMedium,
+                            style = MaterialTheme.typography.headlineMedium.copy(
+                                fontSize = 30.sp, lineHeight = 34.sp, letterSpacing = (-0.8).sp
+                            ),
                             fontWeight = FontWeight.Bold,
                             maxLines = 3,
                             overflow = TextOverflow.Ellipsis
@@ -483,7 +486,7 @@ GlassPage(Modifier.fillMaxSize()) {
             }
 
             if (loading) {
-                item { WavyProgress(null, Modifier.padding(horizontal = 16.dp, vertical = 12.dp)) }
+                item { WavyProgress(null, Modifier.padding(horizontal = 24.dp, vertical = 12.dp)) }
             }
 
             if (loadError != null && loaded == null) {
@@ -536,7 +539,7 @@ GlassPage(Modifier.fillMaxSize()) {
                                 context.startActivity(Intent.createChooser(send, "Share"))
                             }
                         ),
-                        modifier = Modifier.riseIn(0, 20.dp).padding(horizontal = 16.dp, vertical = 12.dp)
+                        modifier = Modifier.riseIn(0, 20.dp).padding(horizontal = 24.dp, vertical = 12.dp)
                     )
                 }
 
@@ -545,7 +548,7 @@ GlassPage(Modifier.fillMaxSize()) {
                     item {
                         androidx.compose.foundation.lazy.LazyRow(
                             Modifier.riseIn(1, 20.dp),
-                            contentPadding = PaddingValues(horizontal = 16.dp),
+                            contentPadding = PaddingValues(horizontal = 24.dp),
                             horizontalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
                             items(tags.take(8)) { tag ->
@@ -570,7 +573,7 @@ GlassPage(Modifier.fillMaxSize()) {
                         Surface(
                             shape = MaterialTheme.shapes.extraLarge,
                             color = MaterialTheme.colorScheme.surfaceContainer,
-                            modifier = Modifier.riseIn(2, 20.dp).padding(horizontal = 16.dp, vertical = 8.dp).fillMaxWidth()
+                            modifier = Modifier.riseIn(2, 20.dp).padding(horizontal = 24.dp, vertical = 8.dp).fillMaxWidth()
                         ) {
                         Column(Modifier.padding(16.dp).animateContentSize()) {
                             DetailSection("Storyline", Icons.Filled.Description, BadgeShape.Cookie9, Tone.Primary)
@@ -594,9 +597,9 @@ GlassPage(Modifier.fillMaxSize()) {
                 if (castList.isNotEmpty()) {
                     item {
                         Column {
-                            DetailSection("Cast", Icons.Filled.Groups, BadgeShape.Clover4, Tone.Tertiary, Modifier.padding(horizontal = 16.dp, vertical = 8.dp))
+                            DetailSection("Cast", Icons.Filled.Groups, BadgeShape.Clover4, Tone.Tertiary, Modifier.padding(horizontal = 24.dp, vertical = 8.dp))
                             androidx.compose.foundation.lazy.LazyRow(
-                                contentPadding = PaddingValues(horizontal = 16.dp),
+                                contentPadding = PaddingValues(horizontal = 24.dp),
                                 horizontalArrangement = Arrangement.spacedBy(12.dp)
                             ) {
                                 itemsIndexed(castList) { castIndex, castEntry ->
@@ -658,10 +661,10 @@ GlassPage(Modifier.fillMaxSize()) {
                 if (episodes.isNotEmpty()) {
                     item {
                         Column {
-                            DetailSection("Episodes", Icons.Filled.VideoLibrary, BadgeShape.Cookie6, Tone.Secondary, Modifier.padding(horizontal = 16.dp, vertical = 8.dp), count = shownEpisodes.size)
+                            DetailSection("Episodes", Icons.Filled.VideoLibrary, BadgeShape.Cookie6, Tone.Secondary, Modifier.padding(horizontal = 24.dp, vertical = 8.dp), count = shownEpisodes.size)
                             if (dubOptions.size > 1 || seasons.size > 1) {
                                 LazyRow(
-                                    contentPadding = PaddingValues(horizontal = 16.dp),
+                                    contentPadding = PaddingValues(horizontal = 24.dp),
                                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                                 ) {
                                     if (dubOptions.size > 1) {
@@ -703,7 +706,7 @@ GlassPage(Modifier.fillMaxSize()) {
                             shape = segmentShape(index, shownEpisodes.size, outer = 24.dp, inner = 6.dp),
                             color = if (selectedEpisode == episode) MaterialTheme.colorScheme.secondaryContainer
                             else MaterialTheme.colorScheme.surfaceContainer,
-                            modifier = Modifier.padding(horizontal = 16.dp, vertical = 1.dp)
+                            modifier = Modifier.padding(horizontal = 24.dp, vertical = 1.dp)
                         ) {
                         ListItem(
                             headlineContent = { Text(label, maxLines = 1, overflow = TextOverflow.Ellipsis, fontWeight = FontWeight.SemiBold) },
@@ -786,7 +789,7 @@ GlassPage(Modifier.fillMaxSize()) {
             autoPlay = false
         }, containerColor = glassSheetColor(MaterialTheme.colorScheme.surfaceContainerLow)) {
             GlassWindowBlur()
-            Column(Modifier.padding(horizontal = 16.dp).padding(bottom = 24.dp)) {
+            Column(Modifier.padding(horizontal = 24.dp).padding(bottom = 24.dp)) {
                 SourceHeader(
                     title = if (downloadMode) "Download" else "Sources",
                     subtitle = selectedEpisode?.takeIf { loaded !is MovieLoadResponse }?.let { it.name ?: "Episode ${it.episode ?: ""}" }

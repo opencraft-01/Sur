@@ -193,8 +193,8 @@ fun Modifier.riseIn(index: Int, distance: Dp = 28.dp): Modifier = composed {
     val p = remember { Animatable(if (reduce) 1f else 0f) }
     if (!reduce) {
         LaunchedEffect(Unit) {
-            delay(index.coerceAtMost(8) * 70L)
-            p.animateTo(1f, spring(dampingRatio = 0.85f, stiffness = 300f))
+            delay(index.coerceAtMost(8) * 60L)
+            p.animateTo(1f, androidx.compose.animation.core.tween(480, easing = androidx.compose.animation.core.CubicBezierEasing(0.05f, 0.7f, 0.1f, 1f)))
         }
     }
     val px = with(LocalDensity.current) { distance.toPx() }

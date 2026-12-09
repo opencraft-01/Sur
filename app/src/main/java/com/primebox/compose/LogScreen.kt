@@ -68,22 +68,14 @@ fun LogScreen(onBack: () -> Unit) {
         containerColor = MaterialTheme.colorScheme.background,
         snackbarHost = { SnackbarHost(snackbar) },
         topBar = {
-            TopAppBar(
-                title = { Text("Developer log") },
-                navigationIcon = {
-                    IconButton(onClick = onBack) {
-                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
-                    }
-                },
-                actions = {
-                    IconButton(onClick = { copyAll() }) {
-                        Icon(Icons.Filled.ContentCopy, contentDescription = "Copy log")
-                    }
-                    IconButton(onClick = { DevLog.clear() }) {
-                        Icon(Icons.Filled.DeleteSweep, contentDescription = "Clear log")
-                    }
+            MochyTitleBar("Developer log", onBack) {
+                IconButton(onClick = { copyAll() }) {
+                    Icon(Icons.Filled.ContentCopy, contentDescription = "Copy log")
                 }
-            )
+                IconButton(onClick = { DevLog.clear() }) {
+                    Icon(Icons.Filled.DeleteSweep, contentDescription = "Clear log")
+                }
+            }
         }
     ) { inner ->
         Column(

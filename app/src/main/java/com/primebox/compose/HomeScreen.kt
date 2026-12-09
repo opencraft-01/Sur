@@ -790,7 +790,8 @@ private fun HeroPager(
             val live by remember { derivedStateOf { kotlin.math.abs(pageOffset()) < 0.999f || pager.isScrollInProgress } }
             // the cards all sit on the same spot (the wipe changes them in place), so only the one actually showing may
             // take the tap: otherwise the invisible next card, drawn on top, opens its own details
-            val showing by remember { derivedStateOf { kotlin.math.abs(pageOffset()) < 0.5f } }
+            val offsetNow by androidx.compose.runtime.rememberUpdatedState(pageOffset)
+            val showing by remember { derivedStateOf { kotlin.math.abs(offsetNow()) < 0.5f } }
             Box(Modifier.fillMaxSize().clickable(enabled = showing) { onOpen(card, sharedKey) }) {
                 Box(
                     Modifier.fillMaxSize().heroMediaDrift(pageOffset).then(
@@ -868,6 +869,7 @@ private fun HeroPager(
                     ) {
                         Button(
                             onClick = { onOpen(card, sharedKey) },
+                            enabled = showing,
                             contentPadding = PaddingValues(horizontal = 28.dp),
                             modifier = Modifier.height(48.dp)
                         ) {
@@ -888,7 +890,7 @@ private fun HeroPager(
                             ),
                             contentAlignment = Alignment.Center
                         ) {
-                            IconButton(onClick = { onOpen(card, sharedKey) }) {
+                            IconButton(onClick = { onOpen(card, sharedKey) }, enabled = showing) {
                                 Icon(
                                     Icons.Outlined.Info,
                                     contentDescription = "Details",

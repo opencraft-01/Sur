@@ -310,7 +310,7 @@ private fun NamePage(name: String, onNameChange: (String) -> Unit, onContinue: (
         Spacer(Modifier.height(28.dp))
         Text(
             "What should we call you?",
-            style = MaterialTheme.typography.headlineLarge,
+            style = MaterialTheme.typography.headlineLarge.copy(fontSize = 34.sp, letterSpacing = (-0.8).sp),
             fontWeight = FontWeight.Bold,
             textAlign = TextAlign.Center
         )
@@ -328,7 +328,7 @@ private fun NamePage(name: String, onNameChange: (String) -> Unit, onContinue: (
             label = { Text("Your name") },
             leadingIcon = { Icon(Icons.Filled.Person, contentDescription = null) },
             singleLine = true,
-            shape = RoundedCornerShape(28.dp),
+            shape = RoundedCornerShape(50),
             keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
             keyboardActions = KeyboardActions(onDone = { if (name.isNotBlank()) onContinue() }),
             modifier = Modifier.fillMaxWidth()
