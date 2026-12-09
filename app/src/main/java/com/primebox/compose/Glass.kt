@@ -92,12 +92,32 @@ enum class GlassMode {
 
 /** The live glass setting; [set] also persists it. */
 object GlassPrefs {
-    var mode by mutableStateOf(GlassMode.of(Store.glassMode))
+    /** The glass blur needs RenderEffect, which only exists from Android 12 (API 31). */
+    val supported: Boolean get() = android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.S
+
+    var mode by mutableStateOf(if (supported) GlassMode.of(Store.glassMode) else GlassMode.Off)
         private set
 
     fun set(value: GlassMode) {
+        if (!supported && value != GlassMode.Off) return
         Store.glassMode = value.ordinal
         mode = value
+    }
+
+    /** "Android 11 (Red Velvet Cake)" for the not-eligible message. */
+    fun deviceAndroidName(): String {
+        val v = android.os.Build.VERSION.RELEASE
+        val name = when (android.os.Build.VERSION.SDK_INT) {
+            21, 22 -> "Lollipop"
+            23 -> "Marshmallow"
+            24, 25 -> "Nougat"
+            26, 27 -> "Oreo"
+            28 -> "Pie"
+            29 -> "Quince Tart"
+            30 -> "Red Velvet Cake"
+            else -> null
+        }
+        return if (name != null) "Android $name ($v)" else "Android $v"
     }
 }
 
@@ -351,5 +371,29 @@ fun Modifier.glassBar(state: GlassState): Modifier = composed {
         rim = Color.Transparent,
         tintAlpha = 0.45f,
         blur = 20.dp
+    )
+}
+
+/** Raised when someone tries to switch the glass effect on from a phone older than Android 12. */
+object GlassNotice {
+    var show by mutableStateOf(false)
+}
+
+@Composable
+fun GlassNotEligibleDialog() {
+    if (!GlassNotice.show) return
+    androidx.compose.material3.AlertDialog(
+        onDismissRequest = { GlassNotice.show = false },
+        title = { androidx.compose.material3.Text("You are not eligible for this") },
+        text = {
+            androidx.compose.material3.Text(
+                "You are running on ${GlassPrefs.deviceAndroidName()}. The glass effect needs Android 12 or newer. Please update your software."
+            )
+        },
+        confirmButton = {
+            androidx.compose.material3.TextButton(onClick = { GlassNotice.show = false }) {
+                androidx.compose.material3.Text("OK")
+            }
+        }
     )
 }

@@ -2,6 +2,8 @@
 
 package com.primebox.compose
 
+import androidx.compose.foundation.border
+import androidx.compose.ui.draw.blur
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.foundation.background
 import androidx.compose.ui.draw.drawWithContent
@@ -141,6 +143,9 @@ private const val CACHE_TTL_MS = 30L * 60L * 1000L
 
 /** Rows per provider kept for the life of the process, so coming back from a detail page is instant. */
 private var heroBlurWarm = false
+
+/** true while the Home list is being dragged or flung; the hero's live blur rests meanwhile so scrolling stays smooth */
+private var homeScrolling by androidx.compose.runtime.mutableStateOf(false)
 
 private object HomeSession {
     val rows = HashMap<String, List<HomeCache.Row>>()
@@ -341,6 +346,11 @@ fun HomeScreen(
 
     val continueWatching = remember(refreshKey) {
         Store.history().take(12).map { Card(it.title, it.url, it.poster, null, null, it.provider) }
+    }
+
+    LaunchedEffect(listState) {
+        snapshotFlow { listState.isScrollInProgress || listState.firstVisibleItemIndex > 0 }
+            .collect { homeScrolling = it }
     }
 
     // the PrimeBox name folds into the logo while the page is scrolled up, and comes back scrolling down
@@ -794,9 +804,9 @@ private fun HeroPager(
             val showing by remember { derivedStateOf { kotlin.math.abs(offsetNow()) < 0.5f } }
             Box(Modifier.fillMaxSize().clickable(enabled = showing) { onOpen(card, sharedKey) }) {
                 Box(
-                    Modifier.fillMaxSize().heroMediaDrift(pageOffset).then(
-                        if (live) Modifier.glassSource(gs).hazeSource(heroHaze) else Modifier
-                    )
+                    // the sources stay attached for the page's whole life: adding and removing a haze source while the
+                    // pager is laying out crashed with "LayoutCoordinate operations are only valid when isAttached"
+                    Modifier.fillMaxSize().heroMediaDrift(pageOffset)
                 ) {
                 PosterArt(card.poster, card.name, Modifier.fillMaxSize(), crossfadeMillis = 0)
                 Box(
@@ -817,22 +827,46 @@ private fun HeroPager(
                 // (and they come in once the page has finished arriving, so building them never costs a frame
                 // of the poster's flight home)
                 // once warm, later visits (back from a title, scrolling up, other tabs) start blurred at once
-                var blurReady by remember { mutableStateOf(true) }
-                LaunchedEffect(Unit) { if (!blurReady) { kotlinx.coroutines.delay(550); blurReady = true }; heroBlurWarm = true }
+                var blurReady by remember { mutableStateOf(false) }
+                LaunchedEffect(Unit) { if (!blurReady) { kotlinx.coroutines.delay(450); blurReady = true }; heroBlurWarm = true }
                 val blurAlpha by androidx.compose.animation.core.animateFloatAsState(
-                    if (blurReady) 1f else 0f, tween(0), label = "heroBlurIn"
+                    if (blurReady) 1f else 0f, tween(if (blurReady) 280 else 0), label = "heroBlurIn"
                 )
-                if (LocalGlassMode.current != GlassMode.Off && blurReady && live) {
+                // The blur is the page's own poster, blurred and masked to the top and bottom strips. It needs no
+                // backdrop capture at all (the capture clashed with the wipe's recorded layers and tore the picture),
+                // and it moves with the poster, so it can never lag behind it.
+                if (LocalGlassMode.current != GlassMode.Off && blurReady && live && !homeScrolling &&
+                    android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.S
+                ) {
+                    val topPx = with(androidx.compose.ui.platform.LocalDensity.current) { (statusTop + 60.dp).toPx() }
+                    val botPx = with(androidx.compose.ui.platform.LocalDensity.current) { 300.dp.toPx() }
                     Box(
-                        Modifier.align(Alignment.TopCenter).fillMaxWidth().height(statusTop + 60.dp)
-                            .graphicsLayer { alpha = blurAlpha }
-                            .heroBlur(heroHaze, surface, fromTop = true)
-                    )
-                    Box(
-                        Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(300.dp)
-                            .graphicsLayer { alpha = blurAlpha }
-                            .heroBlur(heroHaze, surface, fromTop = false)
-                    )
+                        Modifier.fillMaxSize()
+                            .graphicsLayer {
+                                alpha = blurAlpha
+                                compositingStrategy = androidx.compose.ui.graphics.CompositingStrategy.Offscreen
+                            }
+                            .drawWithContent {
+                                drawContent()
+                                val h = size.height
+                                drawRect(
+                                    brush = Brush.verticalGradient(
+                                        0f to Color.Black,
+                                        (topPx / h).coerceIn(0f, 0.45f) to Color.Transparent,
+                                        ((h - botPx) / h).coerceIn(0.5f, 1f) to Color.Transparent,
+                                        1f to Color.Black
+                                    ),
+                                    blendMode = androidx.compose.ui.graphics.BlendMode.DstIn
+                                )
+                            }
+                            .heroMediaDrift(pageOffset)
+                    ) {
+                        PosterArt(
+                            card.poster, card.name,
+                            Modifier.fillMaxSize().blur(24.dp, androidx.compose.ui.draw.BlurredEdgeTreatment.Unbounded),
+                            crossfadeMillis = 0
+                        )
+                    }
                 }
                 // the hero's last stretch melts into the page colour, so no edge or divider shows under the chips
                 Box(
@@ -879,15 +913,10 @@ private fun HeroPager(
                         }
                         val infoTouch = rememberGlassTouch()
                         Box(
-                            Modifier.size(48.dp).liquidTouch(infoTouch, 1.18f).glassSurface(
-                                touch = infoTouch,
-                                state = gs,
-                                shape = androidx.compose.foundation.shape.CircleShape,
-                                fallback = MaterialTheme.colorScheme.secondaryContainer,
-                                tint = MaterialTheme.colorScheme.surface,
-                                rim = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.25f),
-                                tintAlpha = 0.2f
-                            ),
+                            Modifier.size(48.dp).liquidTouch(infoTouch, 1.18f)
+                                .clip(androidx.compose.foundation.shape.CircleShape)
+                                .background(MaterialTheme.colorScheme.surface.copy(alpha = 0.38f))
+                                .border(1.dp, MaterialTheme.colorScheme.onSurface.copy(alpha = 0.22f), androidx.compose.foundation.shape.CircleShape),
                             contentAlignment = Alignment.Center
                         ) {
                             IconButton(onClick = { onOpen(card, sharedKey) }, enabled = showing) {

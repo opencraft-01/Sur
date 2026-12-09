@@ -43,18 +43,29 @@ import kotlinx.coroutines.delay
  */
 @Composable
 fun AmbientBackdrop(playerView: PlayerView?, topBand: Dp, bottomBand: Dp, modifier: Modifier = Modifier) {
+    // One small bitmap, refreshed on the display's own frame clock (about 30 times a second) and redrawn through a
+    // tick, so the glow follows the film frame by frame instead of stepping a few times a second.
     var frame by remember { mutableStateOf<ImageBitmap?>(null) }
+    var tick by remember { mutableStateOf(0) }
 
     LaunchedEffect(playerView) {
         val tv = playerView?.videoSurfaceView as? TextureView ?: return@LaunchedEffect
+        var bmp: Bitmap? = null
+        var skip = false
         while (true) {
+            androidx.compose.runtime.withFrameNanos { }
+            skip = !skip
+            if (skip) continue
             if (tv.isAvailable && tv.width > 0 && tv.height > 0) {
-                val w = 48
+                val w = 64
                 val h = (w * tv.height / tv.width.toFloat()).toInt().coerceAtLeast(8)
-                val bmp = runCatching { tv.getBitmap(Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)) }.getOrNull()
-                if (bmp != null) frame = bmp.asImageBitmap()
+                val target = bmp?.takeIf { it.width == w && it.height == h }
+                    ?: Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888).also {
+                        bmp = it
+                        frame = it.asImageBitmap()
+                    }
+                if (runCatching { tv.getBitmap(target) }.isSuccess) tick++
             }
-            delay(120)
         }
     }
 
@@ -62,7 +73,8 @@ fun AmbientBackdrop(playerView: PlayerView?, topBand: Dp, bottomBand: Dp, modifi
     Box(modifier.clipToBounds().background(Color.Black)) {
         val img = frame
         if (img != null) {
-            Canvas(Modifier.fillMaxSize().then(if (LocalGlassMode.current != GlassMode.Off) Modifier.blur(26.dp) else Modifier)) {
+            Canvas(Modifier.fillMaxSize().blur(28.dp)) {
+                tick // redraw on every new frame
                 val w = size.width
                 val top = topBand.toPx()
                 val bottom = bottomBand.toPx()
@@ -70,7 +82,7 @@ fun AmbientBackdrop(playerView: PlayerView?, topBand: Dp, bottomBand: Dp, modifi
                 if (videoH <= 0f) return@Canvas
                 val dstSize = IntSize(w.toInt() + 1, videoH.toInt() + 1)
                 fun picture() = drawImage(
-                    img, dstOffset = IntOffset(0, top.toInt()), dstSize = dstSize, filterQuality = FilterQuality.Low
+                    img, dstOffset = IntOffset(0, top.toInt()), dstSize = dstSize, filterQuality = FilterQuality.High
                 )
                 picture()
                 // reflected about the top edge, and about the bottom edge

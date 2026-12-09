@@ -280,7 +280,7 @@ fun PrimeBoxRoot(
     val navInset = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
     val navStyle = NavPrefs.style
     val barInset = when {
-        !baseTopLevel -> 0.dp
+        !baseTopLevel || base is Route.Search -> 0.dp
         navStyle == NavStyle.Docked -> DockedBarHeight + navInset
         else -> 88.dp + navInset
     }
@@ -539,7 +539,7 @@ fun PrimeBoxRoot(
             }
         }
         AnimatedVisibility(
-            visible = topLevel,
+            visible = topLevel && current !is Route.Search,
             modifier = Modifier.align(androidx.compose.ui.Alignment.BottomCenter),
             enter = slideInVertically { it },
             exit = slideOutVertically { it }

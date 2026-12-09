@@ -181,8 +181,12 @@ fun SplashLogoFlight(
     // the flight itself: wait for the target, hold, fly, land
     LaunchedEffect(state) {
         if (state.done) return@LaunchedEffect
-        withTimeoutOrNull(TargetTimeoutMillis) {
-            snapshotFlow { state.targetBounds != null && readyToFly }.first { it }
+        // on the very first run the Home screen is not on stage yet (the profile setup is), so there is no logo to
+        // land on: do not wait for one, just let the splash dissolve into the setup page
+        if (com.primebox.data.Store.onboarded) {
+            withTimeoutOrNull(TargetTimeoutMillis) {
+                snapshotFlow { state.targetBounds != null && readyToFly }.first { it }
+            }
         }
         // let the screen behind draw its first (heavy) frame while the logo still stands
         kotlinx.coroutines.delay(holdMillis)
@@ -236,6 +240,10 @@ private fun FlyingLogo(
                 scaleY = frame.scale
                 // motion blur through the middle of the flight, sharp at both ends
                 val blur = BlurPeakFraction * basePx * bell(state.flight.value)
+                if (state.targetBounds == null) {
+                    // nowhere to land: the mark simply fades away with the splash colour
+                    alpha = 1f - smoothstep(0.25f, 0.9f, state.flight.value)
+                }
                 renderEffect = if (blur > 0.5f && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
                     BlurEffect(blur, blur, TileMode.Decal)
                 } else {

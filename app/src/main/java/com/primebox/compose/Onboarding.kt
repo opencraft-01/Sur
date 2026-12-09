@@ -2,6 +2,12 @@
 
 package com.primebox.compose
 
+import androidx.compose.foundation.layout.Row
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
@@ -86,9 +92,10 @@ import kotlinx.coroutines.delay
 // ---------------------------------------------------------------------------
 
 private const val PHASE_NAME = 0
-private const val PHASE_WELCOME = 1
-private const val PHASE_ADULT = 2
-private const val PHASE_HOME = 3
+private const val PHASE_CARD = 1
+private const val PHASE_WELCOME = 2
+private const val PHASE_ADULT = 3
+private const val PHASE_HOME = 4
 
 @Composable
 fun OnboardingHost(content: @Composable () -> Unit) {
@@ -114,8 +121,8 @@ fun OnboardingHost(content: @Composable () -> Unit) {
             else unlock.animateTo(
                 1f,
                 androidx.compose.animation.core.tween(
-                    620,
-                    easing = androidx.compose.animation.core.CubicBezierEasing(0.22f, 1f, 0.36f, 1f)
+                    760,
+                    easing = androidx.compose.animation.core.CubicBezierEasing(0.05f, 0.7f, 0.1f, 1f)
                 )
             )
             stageGone = true
@@ -135,7 +142,7 @@ fun OnboardingHost(content: @Composable () -> Unit) {
                         val p = unlock.value
                         translationY = if (phase == PHASE_HOME) 0f else heightPx
                         alpha = ((p - 0.12f) / 0.7f).coerceIn(0f, 1f)
-                        val sc = 0.93f + 0.07f * p
+                        val sc = 0.88f + 0.12f * p
                         scaleX = sc
                         scaleY = sc
                     }
@@ -162,8 +169,9 @@ fun OnboardingHost(content: @Composable () -> Unit) {
                     onNameChange = { name = it.take(24) },
                     onContinue = {
                         Store.userName = name
-                        phase = PHASE_WELCOME
+                        phase = PHASE_CARD
                     },
+                    onCardDone = { phase = PHASE_WELCOME },
                     onWelcomeDone = { phase = PHASE_ADULT }
                 )
             }
@@ -219,17 +227,20 @@ private fun OnboardingStage(
     name: String,
     onNameChange: (String) -> Unit,
     onContinue: () -> Unit,
+    onCardDone: () -> Unit,
     onWelcomeDone: () -> Unit
 ) {
     Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.surface)) {
-        DriftingShapes()
         AnimatedContent(
-            targetState = phase == PHASE_NAME,
+            targetState = phase.coerceAtMost(PHASE_WELCOME),
             transitionSpec = { fadeIn(tween(600, delayMillis = 150)) togetherWith fadeOut(tween(400)) },
             label = "stage"
-        ) { askingName ->
-            if (askingName) NamePage(name, onNameChange, onContinue)
-            else WelcomePage(name, running = phase == PHASE_WELCOME, onDone = onWelcomeDone)
+        ) { shown ->
+            when (shown) {
+                PHASE_NAME -> NamePage(name, onNameChange, onContinue)
+                PHASE_CARD -> ProfileCardPage(name, onDone = onCardDone)
+                else -> WelcomePage(name, running = phase == PHASE_WELCOME, onDone = onWelcomeDone)
+            }
         }
     }
 }
@@ -277,62 +288,109 @@ private fun DriftingShapes() {
 
 @Composable
 private fun NamePage(name: String, onNameChange: (String) -> Unit, onContinue: () -> Unit) {
-    val pop = remember { Animatable(0f) }
-    LaunchedEffect(Unit) { pop.animateTo(1f, spring(dampingRatio = 0.5f, stiffness = 200f)) }
-
+    val context = androidx.compose.ui.platform.LocalContext.current
+    // the page grows into place the way a details page opens: a spring from slightly smaller, fading in
+    val grow = remember { Animatable(0f) }
+    LaunchedEffect(Unit) {
+        grow.animateTo(1f, spring(dampingRatio = 0.82f, stiffness = 380f))
+    }
+    var photo by remember { mutableStateOf(Store.profilePhoto) }
+    val picker = androidx.activity.compose.rememberLauncherForActivityResult(
+        androidx.activity.result.contract.ActivityResultContracts.GetContent()
+    ) { uri ->
+        if (uri != null) {
+            val file = java.io.File(context.filesDir, "profile_${System.currentTimeMillis()}.jpg")
+            val ok = runCatching {
+                context.contentResolver.openInputStream(uri)?.use { input ->
+                    file.outputStream().use { out -> input.copyTo(out) }
+                }
+            }.isSuccess
+            if (ok) {
+                if (photo.isNotBlank()) java.io.File(photo).delete()
+                Store.profilePhoto = file.absolutePath
+                photo = file.absolutePath
+            }
+        }
+    }
+    val scheme = MaterialTheme.colorScheme
     Column(
-        Modifier
-            .fillMaxSize()
-            .statusBarsPadding()
-            .navigationBarsPadding()
-            .imePadding()
-            .padding(horizontal = 28.dp),
+        Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding().imePadding()
+            .padding(horizontal = 24.dp)
+            .graphicsLayer {
+                val p = grow.value
+                alpha = p.coerceIn(0f, 1f)
+                val sc = 0.86f + 0.14f * p
+                scaleX = sc; scaleY = sc
+            },
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center
     ) {
+        Text(
+            "Set up your profile",
+            style = MaterialTheme.typography.displaySmall.copy(
+                fontWeight = FontWeight.Bold, fontSize = 34.sp, letterSpacing = (-0.8).sp
+            ),
+            textAlign = TextAlign.Center
+        )
+        Spacer(Modifier.height(8.dp))
+        Text(
+            "Your name and photo stay on this device, only to greet you.",
+            style = MaterialTheme.typography.bodyLarge,
+            color = scheme.onSurfaceVariant,
+            textAlign = TextAlign.Center
+        )
+        Spacer(Modifier.height(36.dp))
         Box(
-            Modifier
-                .size(112.dp)
-                .graphicsLayer {
-                    scaleX = pop.value
-                    scaleY = pop.value
-                    rotationZ = (1f - pop.value) * -60f
-                }
-                .background(MaterialTheme.colorScheme.surfaceContainerHigh, BadgeShape.Cookie9.asShape()),
+            Modifier.size(132.dp)
+                .clip(CircleShape)
+                .background(scheme.surfaceContainerHigh)
+                .clickable { picker.launch("image/*") },
             contentAlignment = Alignment.Center
         ) {
-            Image(
-                painter = painterResource(com.primebox.R.drawable.prime_logo),
-                contentDescription = "PrimeBox",
-                modifier = Modifier.size(68.dp)
-            )
+            if (photo.isNotBlank() && java.io.File(photo).exists()) {
+                coil.compose.AsyncImage(
+                    model = java.io.File(photo),
+                    contentDescription = "Profile photo",
+                    contentScale = androidx.compose.ui.layout.ContentScale.Crop,
+                    modifier = Modifier.fillMaxSize()
+                )
+            } else {
+                Icon(
+                    Icons.Filled.Person, contentDescription = "Add profile photo",
+                    modifier = Modifier.size(64.dp), tint = scheme.onSurfaceVariant
+                )
+            }
         }
+        Spacer(Modifier.height(12.dp))
+        Text(
+            if (photo.isBlank()) "Tap to add a photo" else "Tap to change",
+            style = MaterialTheme.typography.labelLarge,
+            color = scheme.primary,
+            modifier = Modifier.clip(CircleShape).clickable { picker.launch("image/*") }
+                .padding(horizontal = 12.dp, vertical = 6.dp)
+        )
         Spacer(Modifier.height(28.dp))
-        Text(
-            "What should we call you?",
-            style = MaterialTheme.typography.headlineLarge.copy(fontSize = 34.sp, letterSpacing = (-0.8).sp),
-            fontWeight = FontWeight.Bold,
-            textAlign = TextAlign.Center
-        )
-        Spacer(Modifier.height(10.dp))
-        Text(
-            "Your name is only stored on this device, to greet you.",
-            style = MaterialTheme.typography.bodyLarge,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            textAlign = TextAlign.Center
-        )
-        Spacer(Modifier.height(32.dp))
-        OutlinedTextField(
-            value = name,
-            onValueChange = onNameChange,
-            label = { Text("Your name") },
-            leadingIcon = { Icon(Icons.Filled.Person, contentDescription = null) },
-            singleLine = true,
-            shape = RoundedCornerShape(50),
-            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
-            keyboardActions = KeyboardActions(onDone = { if (name.isNotBlank()) onContinue() }),
-            modifier = Modifier.fillMaxWidth()
-        )
+        Row(
+            Modifier.fillMaxWidth().height(56.dp).clip(CircleShape)
+                .background(scheme.surfaceContainerHigh).padding(horizontal = 20.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Icon(Icons.Filled.Person, contentDescription = null, tint = scheme.onSurfaceVariant)
+            Spacer(Modifier.width(12.dp))
+            Box(Modifier.weight(1f), contentAlignment = Alignment.CenterStart) {
+                if (name.isEmpty()) Text(
+                    "Your name", style = MaterialTheme.typography.bodyLarge, color = scheme.onSurfaceVariant
+                )
+                androidx.compose.foundation.text.BasicTextField(
+                    value = name, onValueChange = onNameChange, singleLine = true,
+                    textStyle = MaterialTheme.typography.bodyLarge.copy(color = scheme.onSurface),
+                    cursorBrush = androidx.compose.ui.graphics.SolidColor(scheme.primary),
+                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
+                    keyboardActions = KeyboardActions(onDone = { if (name.isNotBlank()) onContinue() }),
+                    modifier = Modifier.fillMaxWidth()
+                )
+            }
+        }
         Spacer(Modifier.height(20.dp))
         Button(
             onClick = onContinue,
@@ -345,6 +403,127 @@ private fun NamePage(name: String, onNameChange: (String) -> Unit, onContinue: (
             Spacer(Modifier.width(10.dp))
             Icon(Icons.AutoMirrored.Filled.ArrowForward, contentDescription = null)
         }
+    }
+}
+
+// ----------------------------------------------------------------------------------------- 3D card
+
+/**
+ * The member card: it swings in from the side in 3D, then keeps a slow, gentle tilt with a light sheen
+ * sliding across it. After a moment (or a tap) the welcome follows.
+ */
+@Composable
+private fun ProfileCardPage(name: String, onDone: () -> Unit) {
+    val scheme = MaterialTheme.colorScheme
+    val density = androidx.compose.ui.platform.LocalDensity.current
+    val enter = remember { Animatable(0f) }
+    LaunchedEffect(Unit) {
+        enter.animateTo(1f, spring(dampingRatio = 0.72f, stiffness = 70f))
+    }
+    LaunchedEffect(Unit) {
+        kotlinx.coroutines.delay(3200)
+        onDone()
+    }
+    val idle = rememberInfiniteTransition(label = "cardIdle")
+    val sway by idle.animateFloat(
+        -1f, 1f,
+        infiniteRepeatable(tween(2600, easing = androidx.compose.animation.core.FastOutSlowInEasing), RepeatMode.Reverse),
+        label = "sway"
+    )
+    val sheen by idle.animateFloat(
+        -0.4f, 1.4f,
+        infiniteRepeatable(tween(2800, easing = androidx.compose.animation.core.LinearEasing), RepeatMode.Restart),
+        label = "sheen"
+    )
+    val photo = remember { Store.profilePhoto }
+    Column(
+        Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding()
+            .clickable(indication = null, interactionSource = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }) { onDone() }
+            .padding(horizontal = 24.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.Center
+    ) {
+        Box(
+            Modifier.fillMaxWidth().aspectRatio(1.586f)
+                .graphicsLayer {
+                    val e = enter.value
+                    cameraDistance = 14f * density.density
+                    rotationY = (1f - e) * -100f + sway * 11f * e
+                    rotationX = sway * -5f * e
+                    alpha = (e * 2f).coerceIn(0f, 1f)
+                    val sc = 0.8f + 0.2f * e
+                    scaleX = sc; scaleY = sc
+                    shadowElevation = 28f
+                    shape = RoundedCornerShape(28.dp)
+                    clip = true
+                }
+                .background(
+                    Brush.linearGradient(
+                        listOf(scheme.primary, scheme.tertiary, scheme.primaryContainer)
+                    )
+                )
+                .drawWithContent {
+                    drawContent()
+                    // a soft diagonal band of light that travels across the card
+                    val x = size.width * sheen
+                    drawRect(
+                        Brush.linearGradient(
+                            0f to Color.Transparent,
+                            0.5f to Color.White.copy(alpha = 0.22f),
+                            1f to Color.Transparent,
+                            start = Offset(x - size.width * 0.25f, 0f),
+                            end = Offset(x + size.width * 0.05f, size.height)
+                        )
+                    )
+                }
+                .padding(22.dp)
+        ) {
+            Row(Modifier.align(Alignment.TopStart), verticalAlignment = Alignment.CenterVertically) {
+                Image(
+                    painter = painterResource(com.primebox.R.drawable.prime_logo),
+                    contentDescription = null, modifier = Modifier.size(30.dp)
+                )
+                Spacer(Modifier.width(8.dp))
+                Text(
+                    "PrimeBox", color = scheme.onPrimary,
+                    style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold
+                )
+            }
+            Row(Modifier.align(Alignment.BottomStart), verticalAlignment = Alignment.CenterVertically) {
+                Box(
+                    Modifier.size(68.dp).clip(CircleShape).background(Color.White.copy(alpha = 0.25f)),
+                    contentAlignment = Alignment.Center
+                ) {
+                    if (photo.isNotBlank() && java.io.File(photo).exists()) {
+                        coil.compose.AsyncImage(
+                            model = java.io.File(photo), contentDescription = null,
+                            contentScale = androidx.compose.ui.layout.ContentScale.Crop,
+                            modifier = Modifier.fillMaxSize()
+                        )
+                    } else {
+                        Icon(Icons.Filled.Person, contentDescription = null, tint = scheme.onPrimary, modifier = Modifier.size(36.dp))
+                    }
+                }
+                Spacer(Modifier.width(14.dp))
+                Column {
+                    Text(
+                        name, color = scheme.onPrimary, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                        style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold
+                    )
+                    Text(
+                        "Member", color = scheme.onPrimary.copy(alpha = 0.8f),
+                        style = MaterialTheme.typography.labelLarge
+                    )
+                }
+            }
+        }
+        Spacer(Modifier.height(28.dp))
+        Text(
+            "Your PrimeBox card",
+            style = MaterialTheme.typography.titleMedium,
+            color = scheme.onSurfaceVariant,
+            modifier = Modifier.graphicsLayer { alpha = enter.value.coerceIn(0f, 1f) }
+        )
     }
 }
 

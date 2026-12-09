@@ -130,6 +130,7 @@ fun SettingsScreen(
     onBack: () -> Unit
 ) {
     val context = LocalContext.current
+    GlassNotEligibleDialog()
     val scope = rememberCoroutineScope()
     val focus = LocalFocusManager.current
     val dark = MaterialTheme.colorScheme.background.luminance() < 0.5f
@@ -187,7 +188,9 @@ fun SettingsScreen(
                 Icons.Filled.BlurOn,
                 value = GlassPrefs.mode.name,
                 subs = GlassMode.entries.map { g ->
-                    SRow("glass_${g.name}", g.name, checked = GlassPrefs.mode == g, onClick = { GlassPrefs.set(g) })
+                    SRow("glass_${g.name}", g.name, checked = GlassPrefs.mode == g, onClick = {
+                        if (g != GlassMode.Off && !GlassPrefs.supported) GlassNotice.show = true else GlassPrefs.set(g)
+                    })
                 }),
             SRow("smart", "Smart performance", "If the phone starts to lag, liquid glass drops to frosted automatically", Icons.Filled.Speed,
                 toggle = AdaptivePerf.enabled, onToggle = { AdaptivePerf.set(it) })

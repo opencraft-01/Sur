@@ -117,10 +117,10 @@ fun SearchScreen(
         runCatching { focus.requestFocus() }
     }
 
-    fun runSearch(text: String) {
+    fun runSearch(text: String, hideKeyboard: Boolean = true) {
         val q = text.trim()
         if (q.isEmpty()) return
-        keyboard?.hide()
+        if (hideKeyboard) keyboard?.hide()
         // search every installed source at once, not just the active one
         val apis = Providers.all()
         if (apis.isEmpty()) {
@@ -172,7 +172,8 @@ fun SearchScreen(
         val q = query.trim()
         if (q.length < 2) return@LaunchedEffect
         delay(400)
-        runSearch(q)
+        // searching while typing must never pull the keyboard away
+        runSearch(q, hideKeyboard = false)
     }
 
     val glassState = rememberGlassState()
