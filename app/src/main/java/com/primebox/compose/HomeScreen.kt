@@ -80,7 +80,6 @@ import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items as gridItems
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.CloudOff
 import androidx.compose.material.icons.filled.Done
@@ -791,7 +790,7 @@ private fun HeroPager(
     Box(
         modifier.fillMaxWidth().height(HERO_HEIGHT + HERO_FILTER_ROOM)
             .pointerInput(items) {
-                detectTapGestures {
+                androidx.compose.foundation.gestures.detectTapGestures {
                     val card = items.getOrNull(pager.currentPage) ?: return@detectTapGestures
                     com.primebox.data.DevLog.log("HERO", "tap opens \"${card.name}\" (page ${pager.currentPage})")
                     openCurrent(card, "hero|${card.url}")

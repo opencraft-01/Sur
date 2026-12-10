@@ -193,9 +193,7 @@ fun SplashLogoFlight(
         kotlinx.coroutines.delay(holdMillis)
         // ...and only take off once the app is drawing smoothly: eight frames in a row that each came in on time.
         // A flight that starts while Home is still being built stutters, which reads as a broken animation.
-        val refresh = runCatching {
-            (view.context as? android.app.Activity)?.display?.refreshRate
-        }.getOrNull()?.takeIf { it > 30f } ?: 60f
+        val refresh = runCatching { view.display?.refreshRate }.getOrNull()?.takeIf { it > 30f } ?: 60f
         val budgetNanos = (1_000_000_000f / refresh * 1.6f).toLong()
         val waitStart = System.nanoTime()
         var smooth = 0
