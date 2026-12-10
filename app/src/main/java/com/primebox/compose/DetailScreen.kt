@@ -376,7 +376,22 @@ GlassPage(Modifier.fillMaxSize()) {
         ) {
             // ---- header: artwork, scrim, title ----
             item {
-                Box(Modifier.fillMaxWidth().height(460.dp)) {
+                // Opened from the hero, the artwork box starts exactly as tall as the hero (so the picture,
+                // its crop and the title near its bottom edge line up with the card it grew from), then eases
+                // down to the normal height once landed, and back up as the page leaves.
+                val fromHero = sharedKey.startsWith("hero|")
+                var heroLanded by remember { mutableStateOf(!fromHero) }
+                androidx.compose.runtime.LaunchedEffect(Unit) { if (fromHero) { kotlinx.coroutines.delay(420); heroLanded = true } }
+                val leavingNow = ctx?.av?.transition?.targetState == androidx.compose.animation.EnterExitState.PostExit
+                val headerH by androidx.compose.animation.core.animateDpAsState(
+                    if (fromHero && (!heroLanded || leavingNow)) HERO_HEIGHT + 60.dp else 460.dp,
+                    androidx.compose.animation.core.tween(
+                        if (fromHero && (!heroLanded || leavingNow)) 180 else 460,
+                        easing = androidx.compose.animation.core.CubicBezierEasing(0.2f, 0f, 0f, 1f)
+                    ),
+                    label = "detailHeaderH"
+                )
+                Box(Modifier.fillMaxWidth().height(headerH)) {
                     val glassState = rememberGlassState()
                     val topBlurH = WindowInsets.statusBars.asPaddingValues().calculateTopPadding() + 60.dp
                     val surfaceC = MaterialTheme.colorScheme.surface
