@@ -144,9 +144,12 @@ fun SeriesDownloadSheet(
         if (quality == -1 && qualities.isNotEmpty()) {
             // the highest quality every episode has, else the one the most episodes have
             val want = Store.downloadQuality
-            quality = if (want > 0) qualities.minByOrNull { kotlin.math.abs(it - want) } else null
+            // the chain can end up null when a source reports no quality at all
+            quality = (if (want > 0) qualities.minByOrNull { kotlin.math.abs(it - want) } else null)
                 ?: qualities.firstOrNull { countFor(it) == episodes.size }
-                ?: qualities.maxByOrNull { countFor(it) } ?: qualities.first()
+                ?: qualities.maxByOrNull { countFor(it) }
+                ?: qualities.firstOrNull()
+                ?: -1
         }
         step = 1
     }
