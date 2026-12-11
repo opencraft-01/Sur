@@ -39,7 +39,7 @@ object Store {
 
     /** Only this exact name gets the full app: sources, source switching, developer log. */
     val isAdmin: Boolean
-        get() = userName == "Manik@123"
+        get() = userName == "Manik_Debnath"
 
     /** True once the first-run flow (name, welcome, adult-mode question) has been completed. */
     var onboarded: Boolean

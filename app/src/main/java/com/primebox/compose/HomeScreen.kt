@@ -2,6 +2,8 @@
 
 package com.primebox.compose
 
+import androidx.compose.ui.layout.boundsInRoot
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.foundation.border
 import androidx.compose.ui.draw.blur
@@ -400,6 +402,13 @@ fun HomeScreen(
         }.takeIf { it >= 0 } ?: 0
     }
 
+    var profileOpen by remember { mutableStateOf(false) }
+    var avatarBounds by remember { mutableStateOf(androidx.compose.ui.geometry.Rect.Zero) }
+    var profilePath by remember { mutableStateOf(com.primebox.data.Store.profilePhoto) }
+    var profileName by remember { mutableStateOf(com.primebox.data.Store.userName) }
+    var showProfileEdit by remember { mutableStateOf(false) }
+    val photoPicker = rememberProfilePhotoPicker(profilePath) { profilePath = it }
+
     Box(Modifier.fillMaxSize()) {
         PullToRefreshBox(
             isRefreshing = refreshing,
@@ -678,54 +687,58 @@ fun HomeScreen(
                         }
                     )
                 }
-                // only the admin may change which source the home screen shows
-                if (com.primebox.data.Store.isAdmin) {
-                    Spacer(Modifier.width(12.dp))
-                    androidx.compose.material3.Surface(
-                        shape = androidx.compose.foundation.shape.CircleShape,
-                        color = shapeFill,
-                        modifier = Modifier.height(34.dp).clickable { onOpenSwitcher() }
-                    ) {
-                        Row(
-                            Modifier.padding(horizontal = 12.dp),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Icon(Icons.Filled.Layers, contentDescription = "Change source", modifier = Modifier.size(14.dp))
-                            Spacer(Modifier.width(5.dp))
-                            Text("Source", maxLines = 1, style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold)
-                        }
-                    }
-                }
                 Spacer(Modifier.weight(1f))
+                // the profile photo sits where the gear was; tapping it opens the small menu that grows out of it
                 ProfileAvatar(
-                    Modifier.graphicsLayer {
-                        val sc = 1f - topBarProgress * 0.1f
-                        scaleX = sc; scaleY = sc
-                        transformOrigin = androidx.compose.ui.graphics.TransformOrigin(1f, 0.5f)
-                    }
-                )
-                Spacer(Modifier.width(10.dp))
-                Box(
-                    Modifier
+                    path = profilePath,
+                    modifier = Modifier
                         .graphicsLayer {
                             val sc = 1f - topBarProgress * 0.1f
                             scaleX = sc; scaleY = sc
                             transformOrigin = androidx.compose.ui.graphics.TransformOrigin(1f, 0.5f)
+                            alpha = if (profileOpen) 0f else 1f
                         }
-                        .size(44.dp)
-                        .clip(BadgeShape.Cookie6.asShape())
-                        .background(MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.9f))
-                        .settingsOriginTarget()
-                        .clickable(onClick = onOpenSettings),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Icon(
-                        Icons.Filled.Settings,
-                        contentDescription = "Settings",
-                        tint = MaterialTheme.colorScheme.onPrimaryContainer
-                    )
-                }
+                        .onGloballyPositioned { avatarBounds = it.boundsInRoot() }
+                        .settingsOriginTarget(),
+                    onClick = { profileOpen = true }
+                )
             }
+        }
+        ProfilePopup(
+            open = profileOpen,
+            anchor = avatarBounds,
+            photoPath = profilePath,
+            name = profileName,
+            isAdmin = com.primebox.data.Store.isAdmin,
+            onDismiss = { profileOpen = false },
+            onProfile = { profileOpen = false; showProfileEdit = true },
+            onSettings = { profileOpen = false; onOpenSettings() },
+            onSources = { profileOpen = false; onOpenSwitcher() },
+        )
+        if (showProfileEdit) {
+            var nameField by remember { mutableStateOf(profileName) }
+            androidx.compose.material3.AlertDialog(
+                onDismissRequest = { showProfileEdit = false },
+                title = { Text("Profile") },
+                text = {
+                    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                        androidx.compose.material3.OutlinedTextField(
+                            value = nameField, onValueChange = { nameField = it.take(40) },
+                            singleLine = true, label = { Text("Name") },
+                            shape = androidx.compose.foundation.shape.RoundedCornerShape(28.dp)
+                        )
+                        androidx.compose.material3.OutlinedButton(onClick = { photoPicker() }) { Text("Change photo") }
+                    }
+                },
+                confirmButton = {
+                    androidx.compose.material3.TextButton(onClick = {
+                        com.primebox.data.Store.userName = nameField
+                        profileName = com.primebox.data.Store.userName
+                        showProfileEdit = false
+                    }) { Text("Save") }
+                },
+                dismissButton = { androidx.compose.material3.TextButton(onClick = { showProfileEdit = false }) { Text("Cancel") } }
+            )
         }
     }
 }
@@ -791,7 +804,7 @@ private fun HeroPager(
     Box(
         modifier.fillMaxWidth().height(HERO_HEIGHT + HERO_FILTER_ROOM)
             .pointerInput(items) {
-                detectTapGestures {
+                androidx.compose.foundation.gestures.detectTapGestures {
                     val card = items.getOrNull(pager.currentPage) ?: return@detectTapGestures
                     com.primebox.data.DevLog.log("HERO", "tap opens \"${card.name}\" (page ${pager.currentPage})")
                     openCurrent(card, "hero|${card.url}")
@@ -853,7 +866,7 @@ private fun HeroPager(
                 // The blur is the page's own poster, blurred and masked to the top and bottom strips. It needs no
                 // backdrop capture at all (the capture clashed with the wipe's recorded layers and tore the picture),
                 // and it moves with the poster, so it can never lag behind it.
-                if (LocalGlassMode.current != GlassMode.Off && blurReady && live && !homeScrolling &&
+                if (LocalGlassMode.current != GlassMode.Off && blurReady && live &&
                     android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.S
                 ) {
                     val topPx = with(androidx.compose.ui.platform.LocalDensity.current) { (statusTop + 60.dp).toPx() }
@@ -955,12 +968,23 @@ private fun HeroPager(
         // draws it at full strength in the overlay while it travels.
         val sourceCard = items.getOrNull(pager.settledPage)
         if (sourceCard != null) androidx.compose.runtime.key(sourceCard.url) {
-            PosterArt(
-                sourceCard.poster,
-                sourceCard.name,
-                Modifier.fillMaxSize().graphicsLayer { alpha = 0.004f }.sharedPoster(ctx, "hero|${sourceCard.url}", 0.dp),
-                crossfadeMillis = 0
-            )
+            Box(Modifier.fillMaxSize().graphicsLayer { alpha = 0.004f }.sharedPoster(ctx, "hero|${sourceCard.url}", 0.dp)) {
+                PosterArt(sourceCard.poster, sourceCard.name, Modifier.fillMaxSize(), crossfadeMillis = 0)
+                // the same scrim the hero page wears, so the picture does not change brightness the instant it lifts off
+                Box(
+                    Modifier.fillMaxSize().background(
+                        Brush.verticalGradient(
+                            0f to Color.Black.copy(alpha = 0.30f),
+                            0.32f to Color.Transparent,
+                            0.55f to Color.Transparent,
+                            0.68f to surface.copy(alpha = 0.22f),
+                            0.86f to surface.copy(alpha = 0.45f),
+                            0.96f to surface.copy(alpha = 0.78f),
+                            1f to surface
+                        )
+                    )
+                )
+            }
         }
 
         if (items.size > 1) {
@@ -1088,12 +1112,11 @@ private fun barBlur(px: Float): androidx.compose.ui.graphics.RenderEffect? {
 }
 
 
-/** Round profile photo slot next to the gear: tap to pick a picture, it is copied into the app and kept. */
+/** The photo picker: copies the chosen picture into the app and keeps it. Returns a launcher. */
 @Composable
-private fun ProfileAvatar(modifier: Modifier = Modifier) {
+private fun rememberProfilePhotoPicker(current: String, onPicked: (String) -> Unit): () -> Unit {
     val context = androidx.compose.ui.platform.LocalContext.current
-    var path by remember { mutableStateOf(com.primebox.data.Store.profilePhoto) }
-    val picker = androidx.activity.compose.rememberLauncherForActivityResult(
+    val launcher = androidx.activity.compose.rememberLauncherForActivityResult(
         androidx.activity.result.contract.ActivityResultContracts.GetContent()
     ) { uri ->
         if (uri != null) {
@@ -1104,29 +1127,35 @@ private fun ProfileAvatar(modifier: Modifier = Modifier) {
                 }
             }.isSuccess
             if (ok) {
-                java.io.File(path).takeIf { path.isNotBlank() }?.delete()
+                java.io.File(current).takeIf { current.isNotBlank() }?.delete()
                 com.primebox.data.Store.profilePhoto = file.absolutePath
-                path = file.absolutePath
+                onPicked(file.absolutePath)
             }
         }
     }
+    return { launcher.launch("image/*") }
+}
+
+/** Round profile photo in the top bar; tap opens the profile menu. */
+@Composable
+private fun ProfileAvatar(path: String, modifier: Modifier = Modifier, onClick: () -> Unit) {
     Box(
         modifier
             .size(44.dp)
             .clip(androidx.compose.foundation.shape.CircleShape)
             .background(MaterialTheme.colorScheme.surfaceContainerHigh)
-            .clickable { picker.launch("image/*") },
+            .clickable(onClick = onClick),
         contentAlignment = Alignment.Center
     ) {
         if (path.isNotBlank() && java.io.File(path).exists()) {
             coil.compose.AsyncImage(
                 model = java.io.File(path),
-                contentDescription = "Profile photo",
+                contentDescription = "Profile",
                 contentScale = androidx.compose.ui.layout.ContentScale.Crop,
                 modifier = Modifier.fillMaxSize()
             )
         } else {
-            Icon(Icons.Filled.Person, contentDescription = "Add profile photo")
+            Icon(Icons.Filled.Person, contentDescription = "Profile")
         }
     }
 }

@@ -36,7 +36,7 @@ object Downloader {
     private const val UA =
         "Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0 Mobile Safari/537.36"
 
-    enum class State { QUEUED, RUNNING, DONE, FAILED }
+    enum class State { QUEUED, RUNNING, DONE, FAILED, PAUSED }
 
     data class Item(
         val id: String,
@@ -66,6 +66,8 @@ object Downloader {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val jobs = ConcurrentHashMap<String, Job>()
     private val calls = ConcurrentHashMap<String, Call>()
+    /** ids the user stopped on purpose, so the cancelled transfer is shown as paused and not as a failure */
+    private val pausing = java.util.concurrent.ConcurrentHashMap.newKeySet<String>()
 
     private val _items = MutableStateFlow<List<Item>>(emptyList())
 
@@ -111,7 +113,7 @@ object Downloader {
                     provider = o.optString("provider"),
                     // anything that was still queued / running when the app died is
                     // shown as failed, so "tap to retry" (with resume) is available
-                    state = if (done) State.DONE else State.FAILED,
+                    state = if (done) State.DONE else if (o.optString("state") == "PAUSED") State.PAUSED else State.FAILED,
                     progress = if (done) 100 else o.optInt("progress", 0),
                     filePath = if (done) path else null
                 )
@@ -131,13 +133,16 @@ object Downloader {
         val appContext = context.applicationContext
         com.primebox.data.DevLog.log("DL", "start \"${item.title}\" type=${item.type} host=${runCatching { android.net.Uri.parse(item.url).host }.getOrNull()}")
         val existing = find(item.id)
-        if (existing != null && existing.state != State.FAILED) return
+        if (existing != null && existing.state != State.FAILED && existing.state != State.PAUSED) return
+        val resumedFrom = existing?.takeIf { it.state == State.PAUSED }
+        pausing.remove(item.id)
         // keep the thumbnail with the film, so the Downloads page looks right offline
         PosterStore.ensure(appContext, item.poster)
 
         val fresh = item.copy(
-            state = State.QUEUED, progress = 0, filePath = null,
-            bytes = 0L, totalBytes = 0L, speed = 0L, indeterminate = false, error = null
+            state = State.QUEUED, progress = resumedFrom?.progress ?: 0, filePath = null,
+            bytes = resumedFrom?.bytes ?: 0L, totalBytes = resumedFrom?.totalBytes ?: 0L, speed = 0L,
+            indeterminate = false, error = null
         )
         _items.update { list ->
             if (existing == null) list + fresh else list.map { if (it.id == fresh.id) fresh else it }
@@ -145,6 +150,19 @@ object Downloader {
         persist()
         com.primebox.compose.DownloadToast.show(fresh.title, fresh.poster, "Download started")
         jobs[fresh.id] = scope.launch { run(appContext, fresh) }
+    }
+
+    /** true once the user deleted or paused this download, so any loop still running must stop */
+    private fun stopped(id: String) = find(id) == null || pausing.contains(id)
+
+    /** Stops a running or queued download but keeps what is already on disk; [start] again resumes it. */
+    fun pause(item: Item) {
+        com.primebox.data.DevLog.log("DL", "pause \"${item.title}\"")
+        pausing.add(item.id)
+        update(item.id) { if (it.state == State.RUNNING || it.state == State.QUEUED) it.copy(state = State.PAUSED, speed = 0L) else it }
+        jobs.remove(item.id)?.cancel()
+        calls.remove(item.id)?.cancel()
+        persist()
     }
 
     fun delete(item: Item) {
@@ -231,7 +249,7 @@ object Downloader {
 
     private fun run(context: Context, item: Item) {
         val target = File(dir(context), "${item.id}.${if (item.type == "M3U8") "ts" else "mp4"}")
-        update(item.id) { it.copy(state = State.RUNNING, progress = 0) }
+        update(item.id) { it.copy(state = State.RUNNING, progress = if (it.progress in 1..99) it.progress else 0) }
         com.primebox.data.DevLog.log("DL", "running \"${item.title}\" -> ${target.name}  free space ${target.parentFile?.usableSpace?.div(1048576)} MB")
         try {
             if (item.type == "M3U8") downloadHls(item, target) else downloadDirect(item, target)
@@ -285,7 +303,10 @@ object Downloader {
             com.primebox.DownloadService.notifyFinished(context, item.title, true)
             com.primebox.compose.DownloadToast.show(item.title, item.poster, "Download complete")
         } catch (t: Throwable) {
-            if (find(item.id) == null) {
+            if (pausing.remove(item.id)) {
+                // stopped by the user: the partial file stays, nothing to report
+                update(item.id) { it.copy(state = State.PAUSED, speed = 0L, error = null) }
+            } else if (find(item.id) == null) {
                 // deleted while running
                 runCatching { target.delete() }
             } else {
@@ -324,7 +345,7 @@ object Downloader {
         var attempts = 0
         var lastError: Throwable? = null
         while (attempts < 3) {
-            if (find(item.id) == null) throw IllegalStateException("cancelled")
+            if (stopped(item.id)) throw IllegalStateException("cancelled")
             val resumeFrom = if (target.exists()) target.length() else 0L
             try {
                 newCall(item, request(item.url, item, if (resumeFrom > 0) resumeFrom else null)).execute().use { response ->
@@ -394,7 +415,7 @@ object Downloader {
                 return
             } catch (t: Throwable) {
                 lastError = t
-                if (find(item.id) == null) throw t
+                if (stopped(item.id)) throw t
                 attempts++
                 com.primebox.data.DevLog.log("DL", "attempt $attempts/3 failed for \"${item.title}\": ${t.javaClass.simpleName} ${t.message}")
                 if (attempts >= 3) break
@@ -454,7 +475,7 @@ object Downloader {
         var speed = 0L
         target.outputStream().use { output ->
             segments.forEachIndexed { index, segment ->
-                if (find(item.id) == null) throw IllegalStateException("cancelled")
+                if (stopped(item.id)) throw IllegalStateException("cancelled")
                 // some CDNs drop a segment now and then: retry before giving up
                 var attempt = 0
                 var ok = false
@@ -478,7 +499,7 @@ object Downloader {
                         ok = true
                     } catch (t: Throwable) {
                         lastError = t
-                        if (find(item.id) == null) throw t
+                        if (stopped(item.id)) throw t
                         attempt++
                         Thread.sleep(350L * attempt)
                     }

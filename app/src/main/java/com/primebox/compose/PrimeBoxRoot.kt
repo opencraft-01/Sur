@@ -227,6 +227,12 @@ fun PrimeBoxRoot(
         if (stack.size > 1) stack.removeAt(stack.lastIndex)
     }
 
+    /** Opens Downloads on top of wherever the user is, so Back returns there instead of jumping to Home. */
+    fun openDownloads() {
+        com.primebox.data.DevLog.log("NAV", "open downloads on top of ${com.primebox.data.DevLog.screen}")
+        if (stack.lastOrNull() != Route.Library) stack.add(Route.Library)
+    }
+
     fun selectTab(index: Int) {
         com.primebox.data.DevLog.log("NAV", "tab ${tabs[index].label}")
         while (stack.size > 1) stack.removeAt(stack.lastIndex)
@@ -564,7 +570,7 @@ fun PrimeBoxRoot(
         }
 
         DownloadToastHost(
-            onClick = { selectTab(2) },
+            onClick = { openDownloads() },
             modifier = Modifier.align(androidx.compose.ui.Alignment.BottomCenter)
                 .padding(bottom = (if (topLevel) barInset else navInset) + 12.dp)
         )
@@ -572,7 +578,7 @@ fun PrimeBoxRoot(
         LaunchedEffect(DownloadToast.openRequest) {
             if (DownloadToast.openRequest) {
                 DownloadToast.openRequest = false
-                selectTab(2)
+                openDownloads()
             }
         }
 

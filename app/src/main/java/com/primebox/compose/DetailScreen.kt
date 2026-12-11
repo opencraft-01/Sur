@@ -2,6 +2,8 @@
 
 package com.primebox.compose
 
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.requiredHeight
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.draw.blur
 import androidx.compose.ui.unit.sp
@@ -161,6 +163,7 @@ fun DetailScreen(
     var downloadMode by remember { mutableStateOf(false) }
     var linksJob by remember { mutableStateOf<Job?>(null) }
     var dlLink by remember { mutableStateOf<ExtractorLink?>(null) }
+    var showSeriesDl by remember { mutableStateOf(false) }
 
     var expanded by remember { mutableStateOf(false) }
     var dub by remember { mutableStateOf<DubStatus?>(null) }
@@ -357,6 +360,19 @@ fun DetailScreen(
         dlLink = link
     }
 
+    /** Download button: a series gets the quality-and-episodes flow, a film the plain quality list. */
+    fun openDownload() {
+        if (shownEpisodes.size > 1) {
+            com.primebox.data.DevLog.log("DETAIL", "series download: ${episodes.size} episodes")
+            showSeriesDl = true
+        } else {
+            autoPlay = false
+            downloadMode = true
+            showSources = true
+            fetchLinks(primaryData())
+        }
+    }
+
     /** Opens the quality list; playback only starts when the user taps a quality. */
     fun watchNow() {
         com.primebox.data.DevLog.log("DETAIL", "Watch now tapped for \"$displayTitle\"")
@@ -400,7 +416,7 @@ GlassPage(Modifier.fillMaxSize()) {
                     // fades in after the landing and out the instant the page starts to leave.
                     val leaving = ctx?.av?.transition?.targetState == androidx.compose.animation.EnterExitState.PostExit
                     var chromeOn by remember { mutableStateOf(false) }
-                    androidx.compose.runtime.LaunchedEffect(Unit) { kotlinx.coroutines.delay(260); chromeOn = true }
+                    androidx.compose.runtime.LaunchedEffect(Unit) { kotlinx.coroutines.delay(if (fromHero) 40L else 260L); chromeOn = true }
                     val chrome by androidx.compose.animation.core.animateFloatAsState(
                         if (chromeOn && !leaving) 1f else 0f,
                         androidx.compose.animation.core.tween(if (chromeOn && !leaving) 320 else 80),
@@ -469,6 +485,38 @@ GlassPage(Modifier.fillMaxSize()) {
                             )
                         }
                     }
+                    // melt: the artwork (and its blur strip) fade fully into the page colour at the bottom edge, so
+                    // there is no line where the picture stops ...
+                    Box(
+                        Modifier.fillMaxSize().graphicsLayer { alpha = chrome }.background(
+                            Brush.verticalGradient(0.55f to Color.Transparent, 0.9f to surfaceC.copy(alpha = 0.85f), 1f to surfaceC)
+                        )
+                    )
+                    // ... and a soft, heavily blurred echo of the picture carries the colour on down behind the buttons
+                    // and chips, fading out above the storyline
+                    Box(
+                        Modifier.align(Alignment.BottomStart)
+                            .offset(y = 250.dp)
+                            .requiredHeight(250.dp)
+                            .fillMaxWidth()
+                            .graphicsLayer {
+                                alpha = chrome * 0.4f
+                                compositingStrategy = androidx.compose.ui.graphics.CompositingStrategy.Offscreen
+                            }
+                            .drawWithContent {
+                                drawContent()
+                                drawRect(
+                                    brush = Brush.verticalGradient(0f to Color.Transparent, 0.3f to Color.Black, 1f to Color.Transparent),
+                                    blendMode = androidx.compose.ui.graphics.BlendMode.DstIn
+                                )
+                            }
+                    ) {
+                        PosterArt(
+                            loaded?.backgroundPosterUrl ?: loaded?.posterUrl ?: poster, displayTitle,
+                            Modifier.fillMaxSize().blur(48.dp, androidx.compose.ui.draw.BlurredEdgeTreatment.Unbounded),
+                            crossfadeMillis = 0
+                        )
+                    }
                     val backTouch = rememberGlassTouch()
                     Box(
                         Modifier.align(Alignment.TopStart).statusBarsPadding().padding(start = 18.dp, top = 8.dp).size(48.dp)
@@ -488,7 +536,12 @@ GlassPage(Modifier.fillMaxSize()) {
                         }
                     }
 
-                    Column(Modifier.align(Alignment.BottomStart).padding(horizontal = 24.dp)) {
+                    val titleA by androidx.compose.animation.core.animateFloatAsState(
+                        if (!fromHero || (heroLanded && !leavingNow)) 1f else 0f,
+                        androidx.compose.animation.core.tween(if (!fromHero || (heroLanded && !leavingNow)) 260 else 80),
+                        label = "detailTitleA"
+                    )
+                    Column(Modifier.align(Alignment.BottomStart).graphicsLayer { alpha = titleA }.padding(horizontal = 24.dp)) {
                         Text(
                             displayTitle,
                             style = MaterialTheme.typography.headlineMedium.copy(
@@ -558,20 +611,9 @@ GlassPage(Modifier.fillMaxSize()) {
                             Icons.Filled.Download,
                             if (linksLoading) "Finding links…" else "Download",
                             loading = linksLoading
-                        ) {
-                            autoPlay = false
-                            downloadMode = true
-                            showSources = true
-                            fetchLinks(primaryData())
-                        },
+                        ) { openDownload() },
                         extras = listOf(
-                            *if (playable) arrayOf(FlowAction(Icons.Filled.Download, "Download") {
-                                // open the quality list so the user picks what to download
-                                autoPlay = false
-                                downloadMode = true
-                                showSources = true
-                                fetchLinks(primaryData())
-                            }) else emptyArray(),
+                            *if (playable) arrayOf(FlowAction(Icons.Filled.Download, "Download") { openDownload() }) else emptyArray(),
                             FlowAction(Icons.Filled.Share, "Share") {
                                 val send = Intent(Intent.ACTION_SEND).apply {
                                     type = "text/plain"
@@ -796,6 +838,28 @@ GlassPage(Modifier.fillMaxSize()) {
 }
 
         SnackbarHost(snackbar, Modifier.align(Alignment.BottomCenter).navigationBarsPadding())
+    }
+
+    if (showSeriesDl) {
+        SeriesDownloadSheet(
+            title = displayTitle,
+            poster = poster,
+            provider = provider,
+            episodes = shownEpisodes,
+            cached = { synchronized(linkCache) { linkCache[it] } },
+            store = { k, v -> synchronized(linkCache) { linkCache[k] = v } },
+            onDismiss = { showSeriesDl = false },
+            onStarted = { started, skipped ->
+                showSeriesDl = false
+                say(
+                    when {
+                        started == 0 && skipped > 0 -> "Already downloading or downloaded"
+                        skipped > 0 -> "$started download(s) started, $skipped already there"
+                        else -> "$started download(s) started — see Downloads"
+                    }
+                )
+            }
+        )
     }
 
     dlLink?.let { link ->

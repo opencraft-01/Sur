@@ -2,6 +2,8 @@
 
 package com.primebox.compose
 
+import androidx.compose.ui.draw.blur
+import androidx.compose.material.icons.filled.Stop
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.width
@@ -177,7 +179,11 @@ GlassPage(Modifier.fillMaxSize()) {
                                 }
                             },
                             onDelete = { pendingDelete = item },
-                            onLongPress = { menuFor = item }
+                            onLongPress = { menuFor = item },
+                            onTogglePause = {
+                                if (item.state == Downloader.State.PAUSED) Downloader.start(context, item)
+                                else Downloader.pause(item)
+                            }
                         )
                         }
                     }
@@ -344,9 +350,12 @@ private fun DownloadRow(
     item: Downloader.Item,
     onClick: () -> Unit,
     onDelete: () -> Unit,
-    onLongPress: () -> Unit
+    onLongPress: () -> Unit,
+    onTogglePause: () -> Unit
 ) {
     val running = item.state == Downloader.State.RUNNING || item.state == Downloader.State.QUEUED
+    val paused = item.state == Downloader.State.PAUSED
+    val inProgress = running || paused
     val unknown = item.indeterminate || item.totalBytes <= 0
     val interaction = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
     val press = rememberPressScale(interaction)
@@ -354,6 +363,7 @@ private fun DownloadRow(
     val statusColor = when (item.state) {
         Downloader.State.DONE -> MaterialTheme.colorScheme.primary
         Downloader.State.FAILED -> MaterialTheme.colorScheme.error
+        Downloader.State.PAUSED -> MaterialTheme.colorScheme.tertiary
         else -> MaterialTheme.colorScheme.onSurfaceVariant
     }
     Row(
@@ -370,11 +380,39 @@ private fun DownloadRow(
             .padding(10.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        PosterArt(
-            item.poster, item.title,
-            Modifier.size(width = 112.dp, height = 68.dp).clip(androidx.compose.foundation.shape.RoundedCornerShape(16.dp)),
-            showTitleFallback = false
+        // Tap the picture to stop / carry on. While it downloads the picture sharpens from blurred to clear.
+        val sharpness = if (inProgress) (item.progress / 100f).coerceIn(0f, 1f) else 1f
+        val blurRadius by androidx.compose.animation.core.animateDpAsState(
+            (18f * (1f - sharpness)).dp, androidx.compose.animation.core.tween(600), label = "dlBlur"
         )
+        Box(
+            Modifier.size(width = 112.dp, height = 68.dp)
+                .clip(androidx.compose.foundation.shape.RoundedCornerShape(16.dp))
+                .clickable(enabled = inProgress, onClick = onTogglePause),
+            contentAlignment = Alignment.Center
+        ) {
+            PosterArt(
+                item.poster, item.title,
+                Modifier.fillMaxSize().then(
+                    if (blurRadius > 0.5.dp && android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.S)
+                        Modifier.blur(blurRadius, androidx.compose.ui.draw.BlurredEdgeTreatment.Rectangle)
+                    else Modifier
+                ),
+                showTitleFallback = false
+            )
+            if (paused) {
+                Box(
+                    Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.45f)),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Box(
+                        Modifier.size(34.dp).clip(androidx.compose.foundation.shape.CircleShape)
+                            .background(Color.Black.copy(alpha = 0.55f)),
+                        contentAlignment = Alignment.Center
+                    ) { Icon(Icons.Filled.Stop, contentDescription = "Stopped, tap to resume", tint = Color.White, modifier = Modifier.size(20.dp)) }
+                }
+            }
+        }
         androidx.compose.foundation.layout.Spacer(Modifier.width(14.dp))
         Column(Modifier.weight(1f)) {
             Text(
@@ -394,13 +432,14 @@ private fun DownloadRow(
                         if (unknown && item.type != "M3U8") "Downloading…" else "Downloading… ${item.progress}%"
                     Downloader.State.FAILED -> "Failed — tap to retry"
                     Downloader.State.QUEUED -> "Queued"
+                    Downloader.State.PAUSED -> "Stopped  •  ${item.progress}%  •  tap the picture to continue"
                 },
                 color = statusColor, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.padding(top = 3.dp)
             )
-            if (running) {
+            if (inProgress) {
                 WavyProgress(
-                    progress = if (item.state == Downloader.State.QUEUED || (unknown && item.type != "M3U8")) null
+                    progress = if (item.state == Downloader.State.QUEUED || (unknown && item.type != "M3U8" && !paused)) null
                     else item.progress / 100f,
                     modifier = Modifier.padding(top = 8.dp)
                 )
