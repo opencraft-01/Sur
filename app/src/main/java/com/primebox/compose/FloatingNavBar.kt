@@ -1,3 +1,5 @@
+@file:OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
+
 @file:OptIn(ExperimentalMaterial3ExpressiveApi::class)
 
 package com.primebox.compose
