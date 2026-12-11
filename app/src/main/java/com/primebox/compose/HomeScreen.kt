@@ -1,6 +1,5 @@
-@file:OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
 
-@file:OptIn(ExperimentalMaterial3Api::class)
+@file:OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class, ExperimentalMaterial3Api::class)
 
 package com.primebox.compose
 
@@ -783,7 +782,7 @@ private fun HeroPager(
     Box(
         modifier.fillMaxWidth().height(HERO_HEIGHT + HERO_FILTER_ROOM)
             .pointerInput(items) {
-                androidx.compose.foundation.gestures.detectTapGestures {
+                detectTapGestures {
                     val card = items.getOrNull(pager.currentPage) ?: return@detectTapGestures
                     com.primebox.data.DevLog.log("HERO", "tap opens \"${card.name}\" (page ${pager.currentPage})")
                     openCurrent(card, "hero|${card.url}")
@@ -1089,7 +1088,6 @@ private fun barBlur(px: Float): androidx.compose.ui.graphics.RenderEffect? {
     if (step < 1) return null
     return barBlurCache.getOrPut(step) { androidx.compose.ui.graphics.BlurEffect(step.toFloat(), step.toFloat()) }
 }
-
 
 /** The photo picker: copies the chosen picture into the app and keeps it. Returns a launcher. */
 @Composable

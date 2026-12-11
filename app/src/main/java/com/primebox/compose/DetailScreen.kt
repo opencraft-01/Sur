@@ -1,6 +1,5 @@
-@file:OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
 
-@file:OptIn(ExperimentalMaterial3Api::class, ExperimentalSharedTransitionApi::class)
+@file:OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class, ExperimentalMaterial3Api::class, ExperimentalSharedTransitionApi::class)
 
 package com.primebox.compose
 
@@ -682,7 +681,6 @@ GlassPage(Modifier.fillMaxSize()) {
                     }
                 }
 
-
                 // ---- cast ----
                 val castList = loaded.actors.orEmpty()
                 if (castList.isNotEmpty()) {
@@ -972,7 +970,6 @@ GlassPage(Modifier.fillMaxSize()) {
         }
     }
 }
-
 
 /** Shapes used for cast photos; every actor gets the next one so a row reads as a playful set. */
 private val CastShapes = listOf(
