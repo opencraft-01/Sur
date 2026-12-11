@@ -804,7 +804,7 @@ private fun HeroPager(
     Box(
         modifier.fillMaxWidth().height(HERO_HEIGHT + HERO_FILTER_ROOM)
             .pointerInput(items) {
-                androidx.compose.foundation.gestures.detectTapGestures {
+                detectTapGestures {
                     val card = items.getOrNull(pager.currentPage) ?: return@detectTapGestures
                     com.primebox.data.DevLog.log("HERO", "tap opens \"${card.name}\" (page ${pager.currentPage})")
                     openCurrent(card, "hero|${card.url}")
