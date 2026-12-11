@@ -270,6 +270,50 @@ object Store {
         get() = sp.getBoolean("data_saver", true)
         set(value) = sp.edit().putBoolean("data_saver", value).apply()
 
+    /** Seconds skipped by double-tap and the skip buttons in the player. */
+    var seekSeconds: Int
+        get() = sp.getInt("seek_seconds", 10)
+        set(value) = sp.edit().putInt("seek_seconds", value).apply()
+
+    var keepScreenOn: Boolean
+        get() = sp.getBoolean("keep_screen_on", true)
+        set(value) = sp.edit().putBoolean("keep_screen_on", value).apply()
+
+    var resumePlayback: Boolean
+        get() = sp.getBoolean("resume_playback", true)
+        set(value) = sp.edit().putBoolean("resume_playback", value).apply()
+
+    var heroAutoplay: Boolean
+        get() = sp.getBoolean("hero_autoplay", true)
+        set(value) = sp.edit().putBoolean("hero_autoplay", value).apply()
+
+    var wifiOnlyDownloads: Boolean
+        get() = sp.getBoolean("wifi_only_downloads", false)
+        set(value) = sp.edit().putBoolean("wifi_only_downloads", value).apply()
+
+    var downloadNotifications: Boolean
+        get() = sp.getBoolean("download_notifications", true)
+        set(value) = sp.edit().putBoolean("download_notifications", value).apply()
+
+    /** 0 = pick the quality most episodes have; otherwise the quality closest to this one is preselected. */
+    var downloadQuality: Int
+        get() = sp.getInt("download_quality", 0)
+        set(value) = sp.edit().putInt("download_quality", value).apply()
+
+    /** Multiplier applied on top of the system font size, everywhere in the app. */
+    var textScale: Float
+        get() = sp.getFloat("text_scale", 1f)
+        set(value) = sp.edit().putFloat("text_scale", value).apply()
+
+    var defaultSpeed: Float
+        get() = sp.getFloat("default_speed", 1f)
+        set(value) = sp.edit().putFloat("default_speed", value).apply()
+
+    /** The blurred glow of the picture around the inline player. */
+    var ambientGlow: Boolean
+        get() = sp.getBoolean("ambient_glow", true)
+        set(value) = sp.edit().putBoolean("ambient_glow", value).apply()
+
     /** Highest version we already offered to the user. */
     var lastPromptedUpdate: Int
         get() = sp.getInt("last_prompted_update", 0)

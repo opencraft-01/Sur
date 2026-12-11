@@ -12,8 +12,8 @@ android {
         applicationId = "com.primebox.app"
         minSdk = 24
         targetSdk = 36
-        versionCode = 188
-        versionName = "6.9.87"
+        versionCode = 190
+        versionName = "6.9.89"
         resourceConfigurations += listOf("en")
 
         // GitHub "owner/repo" whose latest release carries the update APK.

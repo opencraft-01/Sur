@@ -104,12 +104,8 @@ fun AmbientBackdrop(playerView: PlayerView?, topBand: Dp, bottomBand: Dp, modifi
         )
         // the band under the picture melts into the page, where the title sits
         Box(
-            Modifier.align(Alignment.BottomCenter).fillMaxSize().background(
-                Brush.verticalGradient(
-                    0f to Color.Transparent,
-                    0.78f to Color.Transparent,
-                    1f to surface
-                )
+            Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(bottomBand).background(
+                Brush.verticalGradient(0f to Color.Transparent, 1f to surface)
             )
         )
     }

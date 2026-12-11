@@ -1,5 +1,6 @@
 package com.primebox.compose
 
+import androidx.compose.foundation.layout.statusBarsIgnoringVisibility
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -58,7 +59,7 @@ fun SeeAllScreen(ctx: SharedCtx, onOpenDetail: (Card, String) -> Unit, onBack: (
     val name = row?.name.orEmpty()
     val glassState = rememberGlassState()
     val gridState = rememberLazyGridState()
-    val statusTop = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
+    val statusTop = WindowInsets.statusBarsIgnoringVisibility.asPaddingValues().calculateTopPadding()
     val titleBlock = 62.dp
     val headerH = statusTop + 18.dp + titleBlock + 12.dp
     val collapsed by remember {

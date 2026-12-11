@@ -2,6 +2,7 @@
 
 package com.primebox.compose
 
+import androidx.compose.foundation.layout.statusBarsIgnoringVisibility
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.foundation.layout.height
@@ -189,7 +190,7 @@ fun SearchScreen(
 
     val glassState = rememberGlassState()
     val density = androidx.compose.ui.platform.LocalDensity.current
-    val statusTop = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
+    val statusTop = WindowInsets.statusBarsIgnoringVisibility.asPaddingValues().calculateTopPadding()
     val titleBlock = 62.dp
     val headerH = statusTop + 18.dp + titleBlock + 48.dp + 16.dp
     val gridState = SearchSession.gridState

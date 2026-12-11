@@ -2,6 +2,7 @@
 
 package com.primebox.compose
 
+import androidx.compose.foundation.layout.navigationBarsIgnoringVisibility
 import androidx.compose.animation.core.animateDp
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.foundation.border
@@ -109,6 +110,7 @@ sealed interface Route {
     data object Search : Route
     data object Extensions : Route
     data object Settings : Route
+    data object Profile : Route
     data class SeeAll(val name: String) : Route
     data object Log : Route
     data class Detail(
@@ -235,8 +237,17 @@ fun PrimeBoxRoot(
 
     fun selectTab(index: Int) {
         com.primebox.data.DevLog.log("NAV", "tab ${tabs[index].label}")
-        while (stack.size > 1) stack.removeAt(stack.lastIndex)
-        if (index > 0) stack.add(tabs[index].route)
+        if (index == 0) {
+            // Home is the root: going Home starts a clean history
+            while (stack.size > 1) stack.removeAt(stack.lastIndex)
+        } else {
+            // any other tab opens on top of where the user is, so Back returns to the screen they came from
+            val route = tabs[index].route
+            if (stack.lastOrNull() != route) {
+                stack.remove(route)
+                stack.add(route)
+            }
+        }
     }
 
     // A single back press never closes the app: it walks back through the stack,
@@ -283,7 +294,7 @@ fun PrimeBoxRoot(
 
     val glass = LocalGlassMode.current != GlassMode.Off
     val glassState = rememberGlassState()
-    val navInset = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
+    val navInset = WindowInsets.navigationBarsIgnoringVisibility.asPaddingValues().calculateBottomPadding()
     val navStyle = NavPrefs.style
     val barInset = when {
         !baseTopLevel || base is Route.Search -> 0.dp
@@ -407,6 +418,7 @@ fun PrimeBoxRoot(
                                 onOpenExtensions = { push(Route.Extensions) },
                                 onOpenSwitcher = { showSwitcher = true },
                                 onOpenSettings = { push(Route.Settings) },
+                                onOpenProfile = { push(Route.Profile) },
                                 onOpenSeeAll = { row ->
                                     SeeAllSession.row = row
                                     push(Route.SeeAll(row.name))
@@ -435,6 +447,7 @@ fun PrimeBoxRoot(
                             )
 
                             is Route.Log -> LogScreen(onBack = { pop() })
+                            is Route.Profile -> ProfileScreen(onBack = { pop() })
 
                             is Route.Extensions -> ExtensionsScreen(onBack = {
                                 refreshKey++

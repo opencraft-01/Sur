@@ -58,6 +58,7 @@ import com.lagradost.cloudstream3.SubtitleFile
 import com.lagradost.cloudstream3.utils.ExtractorLink
 import com.lagradost.cloudstream3.utils.ExtractorLinkType
 import com.primebox.data.Downloader
+import com.primebox.data.Store
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.launch
@@ -142,7 +143,9 @@ fun SeriesDownloadSheet(
     fun goQuality() {
         if (quality == -1 && qualities.isNotEmpty()) {
             // the highest quality every episode has, else the one the most episodes have
-            quality = qualities.firstOrNull { countFor(it) == episodes.size }
+            val want = Store.downloadQuality
+            quality = if (want > 0) qualities.minByOrNull { kotlin.math.abs(it - want) } else null
+                ?: qualities.firstOrNull { countFor(it) == episodes.size }
                 ?: qualities.maxByOrNull { countFor(it) } ?: qualities.first()
         }
         step = 1

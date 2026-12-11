@@ -112,6 +112,7 @@ class DownloadService : Service() {
 
         /** A heads-up notification when a download finishes or fails. */
         fun notifyFinished(context: Context, title: String, ok: Boolean) {
+            if (!com.primebox.data.Store.downloadNotifications) return
             runCatching {
                 val manager = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {

@@ -132,6 +132,10 @@ object Downloader {
         runCatching { com.primebox.DownloadService.start(context) }
         val appContext = context.applicationContext
         com.primebox.data.DevLog.log("DL", "start \"${item.title}\" type=${item.type} host=${runCatching { android.net.Uri.parse(item.url).host }.getOrNull()}")
+        if (Store.wifiOnlyDownloads && Net.isMetered(context)) {
+            com.primebox.compose.DownloadToast.show(item.title, item.poster, "Waiting for Wi-Fi: Wi-Fi only is on")
+            return
+        }
         val existing = find(item.id)
         if (existing != null && existing.state != State.FAILED && existing.state != State.PAUSED) return
         val resumedFrom = existing?.takeIf { it.state == State.PAUSED }

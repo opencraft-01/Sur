@@ -1,5 +1,6 @@
 package com.primebox.compose
 
+import androidx.compose.foundation.layout.navigationBarsIgnoringVisibility
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Animatable
@@ -121,7 +122,7 @@ fun PrimeNavBar(
     Row(
         modifier
             .fillMaxWidth()
-            .windowInsetsPadding(WindowInsets.navigationBars)
+            .windowInsetsPadding(WindowInsets.navigationBarsIgnoringVisibility)
             .padding(horizontal = 16.dp, vertical = 12.dp),
         verticalAlignment = Alignment.Bottom,
         horizontalArrangement = Arrangement.spacedBy(12.dp)

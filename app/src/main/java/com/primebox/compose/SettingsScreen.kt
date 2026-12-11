@@ -2,6 +2,9 @@
 
 package com.primebox.compose
 
+import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.layout.navigationBarsIgnoringVisibility
+import androidx.compose.foundation.layout.statusBarsIgnoringVisibility
 import android.os.Build
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContent
@@ -77,16 +80,16 @@ import kotlinx.coroutines.launch
 // light; the geometry, springs and timings are Mochy's.
 
 private enum class SPage(val title: String) {
-    Main("Settings"), Appearance("Appearance"), Data("Data & storage"), About("About & updates")
+    Main("Settings"), Appearance("Appearance"), Playback("Playback"), Downloads("Downloads"), Data("Data & storage"), About("About & updates")
 }
 
 private object SM {
-    val CardCorner = 28.dp
-    val SubPillCorner = 22.dp
-    val BubbleCorner = 22.dp
+    val CardCorner = 36.dp
+    val SubPillCorner = 30.dp
+    val BubbleCorner = 32.dp
     val SubPillInset = 6.dp
-    val RowH = 20.dp
-    val RowV = 14.dp
+    val RowH = 28.dp
+    val RowV = 28.dp
     const val ExpandMillis = 300
     const val PillMillis = 300
     const val FlashMillis = 450
@@ -147,6 +150,15 @@ fun SettingsScreen(
     var checking by remember { mutableStateOf(false) }
     var dataSaver by remember { mutableStateOf(Store.dataSaver) }
     var adult by remember { mutableStateOf(Store.adultMode) }
+    var seekSec by remember { mutableIntStateOf(Store.seekSeconds) }
+    var keepOn by remember { mutableStateOf(Store.keepScreenOn) }
+    var resume by remember { mutableStateOf(Store.resumePlayback) }
+    var heroAuto by remember { mutableStateOf(Store.heroAutoplay) }
+    var wifiOnly by remember { mutableStateOf(Store.wifiOnlyDownloads) }
+    var dlNotify by remember { mutableStateOf(Store.downloadNotifications) }
+    var dlQuality by remember { mutableIntStateOf(Store.downloadQuality) }
+    var speedDef by remember { mutableFloatStateOf(Store.defaultSpeed) }
+    var glowOn by remember { mutableStateOf(Store.ambientGlow) }
     var confirmHistory by remember { mutableStateOf(false) }
     val snackbar = remember { androidx.compose.material3.SnackbarHostState() }
 
@@ -169,6 +181,13 @@ fun SettingsScreen(
                     toggle = dynamicColor, onToggle = onDynamicColorChange))
             }
         }))
+        add(SSection("Text", listOf(
+            SRow("textsize", "Text size", "Makes every word in the app smaller or bigger", Icons.Filled.FormatSize,
+                value = TextPrefs.name(TextPrefs.scale),
+                subs = listOf(0.85f, 1f, 1.15f, 1.3f).map { s ->
+                    SRow("textsize_$s", TextPrefs.name(s), checked = TextPrefs.name(TextPrefs.scale) == TextPrefs.name(s), onClick = { TextPrefs.set(s) })
+                })
+        )))
         add(SSection("Navigation & motion", listOf(
             SRow("nav", "Navigation bar", "Docked or floating", Icons.Filled.LinearScale,
                 value = NavPrefs.style.name,
@@ -176,7 +195,9 @@ fun SettingsScreen(
                     SRow("nav_${s.name}", s.name, checked = NavPrefs.style == s, onClick = { NavPrefs.set(s) })
                 }),
             SRow("refresh", "Ultra high refresh rate", "Whole app at 120 Hz, or your phone's highest rate", Icons.Filled.Speed,
-                toggle = RefreshPrefs.enabled, onToggle = { RefreshPrefs.set(context as? android.app.Activity, it) })
+                toggle = RefreshPrefs.enabled, onToggle = { RefreshPrefs.set(context as? android.app.Activity, it) }),
+            SRow("heroauto", "Hero auto-play", "The big cards on Home change by themselves", Icons.Filled.Slideshow,
+                toggle = heroAuto, onToggle = { heroAuto = it; Store.heroAutoplay = it })
         )))
         add(SSection("Glass", listOf(
             SRow("glass", "Glass effect",
@@ -196,6 +217,51 @@ fun SettingsScreen(
                 toggle = AdaptivePerf.enabled, onToggle = { AdaptivePerf.set(it) })
         )))
     }
+    fun qualityName(q: Int) = if (q <= 0) "Most episodes" else "${q}p"
+    val playback = listOf(
+        SSection("Controls", listOf(
+            SRow("seek", "Skip step", "Double-tap the sides or use the skip buttons", Icons.Filled.FastForward,
+                value = "$seekSec s",
+                subs = listOf(5, 10, 15, 30).map { s ->
+                    SRow("seek_$s", "$s seconds", checked = seekSec == s, onClick = { seekSec = s; Store.seekSeconds = s })
+                })
+        )),
+        SSection("Speed", listOf(
+            SRow("speed", "Default speed", "How fast a film starts", Icons.Filled.Speed,
+                value = if (speedDef == 1f) "Normal" else "${speedDef}x",
+                subs = listOf(0.75f, 1f, 1.25f, 1.5f, 2f).map { s ->
+                    SRow("speed_$s", if (s == 1f) "Normal" else "${s}x", checked = speedDef == s, onClick = { speedDef = s; Store.defaultSpeed = s })
+                })
+        )),
+        SSection("While playing", listOf(
+            SRow("glow", "Ambient glow", "A soft blurred copy of the picture around the player", Icons.Filled.BlurOn,
+                toggle = glowOn, onToggle = { glowOn = it; Store.ambientGlow = it }),
+            SRow("resume", "Resume where you left off", "Continue a title from the minute you stopped", Icons.Filled.History,
+                toggle = resume, onToggle = { resume = it; Store.resumePlayback = it }),
+            SRow("keepon", "Keep screen on", "The screen never dims in the middle of a film", Icons.Filled.LightMode,
+                toggle = keepOn, onToggle = { keepOn = it; Store.keepScreenOn = it })
+        ))
+    )
+    val downloads = listOf(
+        SSection("Network", listOf(
+            SRow("wifionly", "Wi-Fi only", "Downloads wait until you are off mobile data", Icons.Filled.Wifi,
+                toggle = wifiOnly, onToggle = { wifiOnly = it; Store.wifiOnlyDownloads = it })
+        )),
+        SSection("Quality", listOf(
+            SRow("dlq", "Preferred quality", "Preselected when you download a whole series", Icons.Filled.HighQuality,
+                value = qualityName(dlQuality),
+                subs = listOf(0, 1080, 720, 480, 360).map { q ->
+                    SRow("dlq_$q", qualityName(q), checked = dlQuality == q, onClick = { dlQuality = q; Store.downloadQuality = q })
+                })
+        )),
+        SSection("Alerts", listOf(
+            SRow("dlnotify", "Finished / failed alerts", "A notification when a download ends", Icons.Filled.Notifications,
+                toggle = dlNotify, onToggle = { dlNotify = it; Store.downloadNotifications = it })
+        ))
+    )
+    val dlBytes = remember(dlNotify, wifiOnly) {
+        runCatching { com.primebox.data.Downloader.dir(context).walkTopDown().filter { it.isFile }.sumOf { it.length() } }.getOrDefault(0L)
+    }
     val data = listOf(
         SSection("Content", listOf(
             SRow("adult", "Adult mode", "Off hides titles marked as adult on Home and in search", Icons.Filled.Shield,
@@ -212,6 +278,8 @@ fun SettingsScreen(
             SRow("home", "Clear cached home", "Home reloads from your sources", Icons.Filled.CleaningServices, onClick = {
                 HomeCache.clear(context); say("Home cache cleared")
             }),
+            SRow("dlsize", "Downloads storage", "Space used by saved films and episodes", Icons.Filled.Storage,
+                value = if (dlBytes >= 1_073_741_824L) "%.1f GB".format(dlBytes / 1_073_741_824.0) else "${dlBytes / 1_048_576L} MB"),
             SRow("hist", "Clear history", "Watch history and recent searches", Icons.Filled.DeleteSweep, onClick = { confirmHistory = true })
         ))
     )
@@ -233,11 +301,11 @@ fun SettingsScreen(
             SRow("version", "PrimeBox ${BuildConfig.VERSION_NAME}", "Build ${BuildConfig.VERSION_CODE}", Icons.Filled.Verified)
         ))
     )
-    val pages = mapOf(SPage.Appearance to appearance, SPage.Data to data, SPage.About to about)
+    val pages = mapOf(SPage.Appearance to appearance, SPage.Playback to playback, SPage.Downloads to downloads, SPage.Data to data, SPage.About to about)
 
     // searchable: every row of every page (sub-options are reached through their parent)
     class Hit(val row: SRow, val page: SPage)
-    val hits = remember(query, themeMode, dynamicColor, adult, dataSaver, checking, NavPrefs.style, GlassPrefs.mode, RefreshPrefs.enabled) {
+    val hits = remember(query, themeMode, dynamicColor, adult, dataSaver, checking, NavPrefs.style, GlassPrefs.mode, RefreshPrefs.enabled, TextPrefs.scale, speedDef, glowOn, seekSec, keepOn, resume, heroAuto, wifiOnly, dlNotify, dlQuality) {
         val q = query.trim()
         if (q.isEmpty()) emptyList() else pages.flatMap { (p, secs) ->
             secs.flatMap { it.rows }.filter {
@@ -275,8 +343,8 @@ fun SettingsScreen(
                 Modifier
                     .fillMaxSize()
                     .verticalScroll(rememberScrollState())
-                    .statusBarsPadding()
-                    .padding(bottom = 32.dp + LocalBarInset.current + WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding())
+                    .windowInsetsPadding(androidx.compose.foundation.layout.WindowInsets.statusBarsIgnoringVisibility)
+                    .padding(bottom = 32.dp + LocalBarInset.current + WindowInsets.navigationBarsIgnoringVisibility.asPaddingValues().calculateBottomPadding())
             ) {
                 // back
                 Box(
@@ -289,9 +357,9 @@ fun SettingsScreen(
                 Column(Modifier.padding(horizontal = 24.dp).heightIn(min = 88.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     if (pg == SPage.Main) androidx.compose.foundation.Image(
                         painter = painterResource(com.primebox.R.drawable.prime_logo),
-                        contentDescription = "PrimeBox", modifier = Modifier.size(32.dp)
+                        contentDescription = "PrimeBox", modifier = Modifier.size(40.dp)
                     )
-                    Text(pg.title, color = pal.text, fontSize = 34.sp, lineHeight = 40.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+                    Text(pg.title, color = pal.text, fontSize = 46.sp, lineHeight = 52.sp, fontWeight = FontWeight.ExtraBold, fontStyle = androidx.compose.ui.text.font.FontStyle.Italic, maxLines = 1)
                 }
 
                 if (pg == SPage.Main) {
@@ -312,6 +380,8 @@ fun SettingsScreen(
                         Spacer(Modifier.height(18.dp))
                         Column(Modifier.padding(horizontal = 20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                             Bubble("Appearance", Icons.Filled.Palette, pal) { page = SPage.Appearance }
+                            Bubble("Playback", Icons.Filled.PlayCircle, pal) { page = SPage.Playback }
+                            Bubble("Downloads", Icons.Filled.Download, pal) { page = SPage.Downloads }
                             Bubble("Data & storage", Icons.Filled.Storage, pal) { page = SPage.Data }
                             if (Store.isAdmin) Bubble("Sources", Icons.Filled.Extension, pal, subtitle = "$extensionCount installed") { onOpenExtensions() }
                             Bubble("About & updates", Icons.Filled.Info, pal) { page = SPage.About }
@@ -379,17 +449,17 @@ private fun SettingsSearch(value: String, onChange: (String) -> Unit, pal: SPal)
 @Composable
 private fun Bubble(title: String, icon: ImageVector, pal: SPal, subtitle: String? = null, onClick: () -> Unit) {
     Row(
-        Modifier.fillMaxWidth().height(64.dp).clip(RoundedCornerShape(SM.BubbleCorner))
-            .background(pal.bubble).clickable(onClick = onClick).padding(horizontal = 16.dp),
+        Modifier.fillMaxWidth().height(104.dp).clip(RoundedCornerShape(SM.BubbleCorner))
+            .background(pal.bubble).clickable(onClick = onClick).padding(horizontal = 20.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        Box(Modifier.size(40.dp).clip(CircleShape).background(pal.iconBg), contentAlignment = Alignment.Center) {
-            Icon(icon, null, tint = pal.iconTint, modifier = Modifier.size(20.dp))
+        Box(Modifier.size(64.dp).clip(CircleShape).background(pal.iconBg), contentAlignment = Alignment.Center) {
+            Icon(icon, null, tint = pal.iconTint, modifier = Modifier.size(32.dp))
         }
-        Spacer(Modifier.width(12.dp))
+        Spacer(Modifier.width(16.dp))
         Column(Modifier.weight(1f)) {
-            Text(title, color = pal.text, fontSize = 17.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            if (subtitle != null) Text(subtitle, color = pal.muted, fontSize = 12.sp, maxLines = 1)
+            Text(title, color = pal.text, fontSize = 24.sp, fontWeight = FontWeight.ExtraBold, fontStyle = androidx.compose.ui.text.font.FontStyle.Italic, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            if (subtitle != null) Text(subtitle, color = pal.muted, fontSize = 16.sp, fontStyle = androidx.compose.ui.text.font.FontStyle.Italic, fontWeight = FontWeight.Bold, maxLines = 1)
         }
     }
 }
@@ -400,7 +470,7 @@ private fun Bubble(title: String, icon: ImageVector, pal: SPal, subtitle: String
 private fun SettingsGroup(section: SSection, pal: SPal, openKey: String?, flashKey: String?, onToggleOpen: (String) -> Unit) {
     Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp)) {
         section.title?.let {
-            Text(it.uppercase(), color = pal.muted, fontSize = 12.sp, fontWeight = FontWeight.SemiBold,
+            Text(it.uppercase(), color = pal.muted, fontSize = 14.sp, fontWeight = FontWeight.ExtraBold, fontStyle = androidx.compose.ui.text.font.FontStyle.Italic,
                 modifier = Modifier.padding(start = 12.dp, bottom = 8.dp))
         }
         Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(SM.CardCorner)).background(pal.bubble).padding(vertical = 6.dp)) {
@@ -453,16 +523,16 @@ private fun RowItem(row: SRow, pal: SPal, flashing: Boolean, hasSubs: Boolean, i
         verticalAlignment = Alignment.CenterVertically
     ) {
         row.icon?.let {
-            Box(Modifier.size(32.dp).clip(CircleShape).background(pal.iconBg), contentAlignment = Alignment.Center) {
-                Icon(it, null, tint = pal.iconTint, modifier = Modifier.size(16.dp))
+            Box(Modifier.size(58.dp).clip(CircleShape).background(pal.iconBg), contentAlignment = Alignment.Center) {
+                Icon(it, null, tint = pal.iconTint, modifier = Modifier.size(30.dp))
             }
-            Spacer(Modifier.width(16.dp))
+            Spacer(Modifier.width(20.dp))
         }
         Column(Modifier.weight(1f)) {
-            Text(row.title, color = pal.text, fontSize = 15.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(row.title, color = pal.text, fontSize = 22.sp, fontWeight = FontWeight.ExtraBold, fontStyle = androidx.compose.ui.text.font.FontStyle.Italic, maxLines = 1, overflow = TextOverflow.Ellipsis)
             row.desc?.let {
                 Spacer(Modifier.height(2.dp))
-                Text(it, color = pal.muted, fontSize = 12.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                Text(it, color = pal.muted, fontSize = 16.sp, fontWeight = FontWeight.SemiBold, fontStyle = androidx.compose.ui.text.font.FontStyle.Italic, maxLines = 3, overflow = TextOverflow.Ellipsis)
             }
         }
         when {
@@ -470,6 +540,7 @@ private fun RowItem(row: SRow, pal: SPal, flashing: Boolean, hasSubs: Boolean, i
             row.toggle != null -> {
                 Spacer(Modifier.width(8.dp))
                 Switch(
+                    modifier = Modifier.graphicsLayer { scaleX = 1.2f; scaleY = 1.2f },
                     checked = row.toggle, onCheckedChange = { row.onToggle?.invoke(it) },
                     colors = SwitchDefaults.colors(
                         checkedThumbColor = Color.White, checkedTrackColor = pal.accent,
@@ -478,13 +549,13 @@ private fun RowItem(row: SRow, pal: SPal, flashing: Boolean, hasSubs: Boolean, i
                     )
                 )
             }
-            row.checked == true -> { Spacer(Modifier.width(8.dp)); Icon(Icons.Filled.Check, null, tint = pal.accent, modifier = Modifier.size(20.dp)) }
-            row.value != null -> { Spacer(Modifier.width(8.dp)); Text(row.value, color = pal.muted, fontSize = 13.sp) }
+            row.checked == true -> { Spacer(Modifier.width(8.dp)); Icon(Icons.Filled.Check, null, tint = pal.accent, modifier = Modifier.size(26.dp)) }
+            row.value != null -> { Spacer(Modifier.width(8.dp)); Text(row.value, color = pal.muted, fontSize = 17.sp, fontWeight = FontWeight.Bold, fontStyle = androidx.compose.ui.text.font.FontStyle.Italic) }
         }
         if (hasSubs) {
             Spacer(Modifier.width(6.dp))
             Icon(Icons.Filled.ChevronRight, null, tint = pal.muted,
-                modifier = Modifier.size(22.dp).graphicsLayer { rotationZ = turn; transformOrigin = TransformOrigin(0.5f, 0.5f) })
+                modifier = Modifier.size(28.dp).graphicsLayer { rotationZ = turn; transformOrigin = TransformOrigin(0.5f, 0.5f) })
         }
     }
 }

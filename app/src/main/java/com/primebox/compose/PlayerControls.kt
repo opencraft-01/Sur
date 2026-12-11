@@ -224,7 +224,7 @@ fun PlayerControls(
                             val left = at.x < size.width / 2f
                             if (!locked && now - lastTapAt < 280L && left == lastTapLeft) {
                                 visible = visibleBefore
-                                seekBy(if (left) -10_000L else 10_000L)
+                                seekBy(if (left) -seekStep() else seekStep())
                                 seekFeedback = if (left) -1 else 1
                                 lastTapAt = 0L
                             } else {
@@ -310,9 +310,9 @@ fun PlayerControls(
                     previousEnabled = true,
                     nextEnabled = true,
                     isLoading = state == Player.STATE_BUFFERING && playWhenReady,
-                    onPrevious = { seekBy(-10_000L) },
+                    onPrevious = { seekBy(-seekStep()) },
                     onPlayPause = { togglePlay() },
-                    onNext = { seekBy(10_000L) },
+                    onNext = { seekBy(seekStep()) },
                     compact = compact,
                     reduceMotion = LocalReduceMotion.current,
                     onHaptic = { haptic.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.TextHandleMove) },
@@ -783,3 +783,6 @@ private fun TracksDialog(player: Player, onDismiss: () -> Unit) {
 @Composable
 private fun Modifier.verticalScrollCompat(): Modifier =
     this.then(Modifier.verticalScroll(rememberScrollState()))
+
+
+private fun seekStep(): Long = com.primebox.data.Store.seekSeconds * 1000L

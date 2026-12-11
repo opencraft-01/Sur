@@ -1,5 +1,6 @@
 package com.primebox.compose
 
+import androidx.compose.foundation.layout.statusBarsIgnoringVisibility
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.spring
 import androidx.compose.foundation.gestures.detectDragGestures
@@ -120,7 +121,7 @@ fun PlayerSheetHost(
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val inPip = Pip.inPip
-    val statusTop = WindowInsets.statusBars.getTop(density).toFloat()
+    val statusTop = WindowInsets.statusBarsIgnoringVisibility.getTop(density).toFloat()
     val th = density.density / TUNED_DENSITY
 
     val f = remember { Animatable(0f) }              // 0 = expanded, 1 = mini

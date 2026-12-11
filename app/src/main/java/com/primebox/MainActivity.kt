@@ -91,6 +91,18 @@ class MainActivity : androidx.appcompat.app.AppCompatActivity() {
         handleDeepLink(intent)
     }
 
+    /** Full-screen: the status bar and the navigation bar stay hidden (a swipe from the edge shows them for a moment). */
+    private fun hideSystemBars() {
+        val c = androidx.core.view.WindowCompat.getInsetsController(window, window.decorView)
+        c.systemBarsBehavior = androidx.core.view.WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+        c.hide(androidx.core.view.WindowInsetsCompat.Type.systemBars())
+    }
+
+    override fun onWindowFocusChanged(hasFocus: Boolean) {
+        super.onWindowFocusChanged(hasFocus)
+        if (hasFocus) hideSystemBars()
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         // every fresh launch plays the logo flight, even when Android kept the process alive from last time;
@@ -103,6 +115,7 @@ class MainActivity : androidx.appcompat.app.AppCompatActivity() {
             requestPermissions(arrayOf(android.Manifest.permission.POST_NOTIFICATIONS), 77)
         }
         enableEdgeToEdge()
+        hideSystemBars()
         com.primebox.compose.RefreshPrefs.apply(this)
         // our own overlay already shows the same logo on the first frame, so the system splash steps aside at once
         if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.S) {
@@ -131,7 +144,11 @@ class MainActivity : androidx.appcompat.app.AppCompatActivity() {
                 androidx.compose.runtime.CompositionLocalProvider(
                     com.primebox.compose.LocalGlassMode provides
                         com.primebox.compose.rememberAdaptiveGlassMode(com.primebox.compose.rememberAccessibleGlassMode(com.primebox.compose.GlassPrefs.mode)),
-                    com.primebox.compose.LocalReduceMotion provides com.primebox.compose.rememberReduceMotion()
+                    com.primebox.compose.LocalReduceMotion provides com.primebox.compose.rememberReduceMotion(),
+                    androidx.compose.ui.platform.LocalDensity provides androidx.compose.ui.unit.Density(
+                        androidx.compose.ui.platform.LocalDensity.current.density,
+                        androidx.compose.ui.platform.LocalDensity.current.fontScale * com.primebox.compose.TextPrefs.scale
+                    )
                 ) {
                 // the splash: the system shows the logo on plain white / black; the same logo is drawn here on
                 // the first frame, holds while the app comes up, then flies into the top bar's logo

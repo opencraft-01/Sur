@@ -1,5 +1,7 @@
 package com.primebox.compose
 
+import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.layout.navigationBarsIgnoringVisibility
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.animateFloatAsState
@@ -100,7 +102,7 @@ fun UpdateSheet(info: Updater.Info, onDismiss: () -> Unit) {
             ) {
                 Column(
                     Modifier
-                        .navigationBarsPadding()
+                        .windowInsetsPadding(androidx.compose.foundation.layout.WindowInsets.navigationBarsIgnoringVisibility)
                         .padding(horizontal = 22.dp)
                         .padding(top = 10.dp, bottom = 20.dp)
                 ) {

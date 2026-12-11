@@ -51,8 +51,8 @@ fun Modifier.originReveal(origin: () -> Rect?, progress: () -> Float): Modifier 
         }
     }
     clip = true
-    // the page inside appears while the shape grows, and is gone before it has shrunk back to the gear
-    val a = ((p - 0.12f) / 0.5f).coerceIn(0f, 1f)
+    // the page stays solid while the shape shrinks, and only vanishes in the last few percent, once it has reached the gear
+    val a = ((p - 0.03f) / 0.22f).coerceIn(0f, 1f)
     alpha = a * a * (3f - 2f * a)
     val s = 0.9f + 0.1f * p.coerceIn(0f, 1f)
     scaleX = s; scaleY = s

@@ -1,5 +1,6 @@
 package com.primebox.compose
 
+import androidx.compose.foundation.layout.statusBarsIgnoringVisibility
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
@@ -39,7 +40,7 @@ fun MochyTitleBar(
 ) {
     Row(
         modifier.fillMaxWidth()
-            .windowInsetsPadding(WindowInsets.statusBars)
+            .windowInsetsPadding(WindowInsets.statusBarsIgnoringVisibility)
             .padding(start = 24.dp, end = 16.dp, top = 12.dp)
             .height(62.dp),
         verticalAlignment = Alignment.CenterVertically

@@ -1,5 +1,6 @@
 package com.primebox.compose
 
+import androidx.compose.foundation.layout.navigationBarsIgnoringVisibility
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloatAsState
@@ -246,7 +247,7 @@ fun DockedNavBar(
             Modifier
                 .fillMaxWidth()
                 .windowInsetsPadding(WindowInsets.systemBars.only(WindowInsetsSides.Horizontal))
-                .windowInsetsPadding(WindowInsets.navigationBars.only(WindowInsetsSides.Bottom))
+                .windowInsetsPadding(WindowInsets.navigationBarsIgnoringVisibility.only(WindowInsetsSides.Bottom))
                 .padding(horizontal = BarHorizontalPadding, vertical = BarVerticalPadding)
                 .height(NavBarHeight)
                 .shadow(10.dp, shape, clip = false, ambientColor = Color.Black, spotColor = Color.Black)

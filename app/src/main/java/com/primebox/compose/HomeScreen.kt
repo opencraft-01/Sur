@@ -2,6 +2,8 @@
 
 package com.primebox.compose
 
+import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.layout.statusBarsIgnoringVisibility
 import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.input.pointer.pointerInput
@@ -182,6 +184,7 @@ fun HomeScreen(
     onOpenExtensions: () -> Unit,
     onOpenSwitcher: () -> Unit,
     onOpenSettings: () -> Unit,
+    onOpenProfile: () -> Unit = {},
     onOpenSeeAll: (HomeCache.Row) -> Unit = {}
 ) {
     val context = LocalContext.current
@@ -402,12 +405,9 @@ fun HomeScreen(
         }.takeIf { it >= 0 } ?: 0
     }
 
-    var profileOpen by remember { mutableStateOf(false) }
     var avatarBounds by remember { mutableStateOf(androidx.compose.ui.geometry.Rect.Zero) }
     var profilePath by remember { mutableStateOf(com.primebox.data.Store.profilePhoto) }
     var profileName by remember { mutableStateOf(com.primebox.data.Store.userName) }
-    var showProfileEdit by remember { mutableStateOf(false) }
-    val photoPicker = rememberProfilePhotoPicker(profilePath) { profilePath = it }
 
     Box(Modifier.fillMaxSize()) {
         PullToRefreshBox(
@@ -596,7 +596,7 @@ fun HomeScreen(
             animationSpec = tween(600, easing = androidx.compose.animation.core.FastOutSlowInEasing),
             label = "topBarProgress"
         )
-        val statusTop = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
+        val statusTop = WindowInsets.statusBarsIgnoringVisibility.asPaddingValues().calculateTopPadding()
         val glassOn = LocalGlassMode.current != GlassMode.Off
         val showGlass by remember { derivedStateOf { heroProgress > 0.01f } }
         if (showGlass) {
@@ -636,7 +636,7 @@ fun HomeScreen(
             Modifier
                 .align(Alignment.TopStart)
                 .fillMaxWidth()
-                .statusBarsPadding()
+                .windowInsetsPadding(androidx.compose.foundation.layout.WindowInsets.statusBarsIgnoringVisibility)
         ) {
             Row(
                 Modifier.fillMaxWidth().padding(start = 18.dp, end = 12.dp).height(52.dp),
@@ -696,50 +696,27 @@ fun HomeScreen(
                             val sc = 1f - topBarProgress * 0.1f
                             scaleX = sc; scaleY = sc
                             transformOrigin = androidx.compose.ui.graphics.TransformOrigin(1f, 0.5f)
-                            alpha = if (profileOpen) 0f else 1f
+                            alpha = if (ProfileMenu.visible) 0f else 1f
                         }
                         .onGloballyPositioned { avatarBounds = it.boundsInRoot() }
                         .settingsOriginTarget(),
-                    onClick = { profileOpen = true }
+                    onClick = { ProfileMenu.visible = true; ProfileMenu.open = true }
                 )
             }
         }
         ProfilePopup(
-            open = profileOpen,
+            open = ProfileMenu.open,
             anchor = avatarBounds,
             photoPath = profilePath,
             name = profileName,
             isAdmin = com.primebox.data.Store.isAdmin,
-            onDismiss = { profileOpen = false },
-            onProfile = { profileOpen = false; showProfileEdit = true },
-            onSettings = { profileOpen = false; onOpenSettings() },
-            onSources = { profileOpen = false; onOpenSwitcher() },
+            onDismiss = { ProfileMenu.open = false },
+            // the menu stays open underneath: coming back from Profile / Settings / Sources it is still there
+            onProfile = { onOpenProfile() },
+            onSettings = { onOpenSettings() },
+            onSources = { onOpenSwitcher() },
+            onClosed = { ProfileMenu.visible = false },
         )
-        if (showProfileEdit) {
-            var nameField by remember { mutableStateOf(profileName) }
-            androidx.compose.material3.AlertDialog(
-                onDismissRequest = { showProfileEdit = false },
-                title = { Text("Profile") },
-                text = {
-                    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                        androidx.compose.material3.OutlinedTextField(
-                            value = nameField, onValueChange = { nameField = it.take(40) },
-                            singleLine = true, label = { Text("Name") },
-                            shape = androidx.compose.foundation.shape.RoundedCornerShape(28.dp)
-                        )
-                        androidx.compose.material3.OutlinedButton(onClick = { photoPicker() }) { Text("Change photo") }
-                    }
-                },
-                confirmButton = {
-                    androidx.compose.material3.TextButton(onClick = {
-                        com.primebox.data.Store.userName = nameField
-                        profileName = com.primebox.data.Store.userName
-                        showProfileEdit = false
-                    }) { Text("Save") }
-                },
-                dismissButton = { androidx.compose.material3.TextButton(onClick = { showProfileEdit = false }) { Text("Cancel") } }
-            )
-        }
     }
 }
 
@@ -804,7 +781,7 @@ private fun HeroPager(
     Box(
         modifier.fillMaxWidth().height(HERO_HEIGHT + HERO_FILTER_ROOM)
             .pointerInput(items) {
-                detectTapGestures {
+                androidx.compose.foundation.gestures.detectTapGestures {
                     val card = items.getOrNull(pager.currentPage) ?: return@detectTapGestures
                     com.primebox.data.DevLog.log("HERO", "tap opens \"${card.name}\" (page ${pager.currentPage})")
                     openCurrent(card, "hero|${card.url}")
@@ -814,7 +791,7 @@ private fun HeroPager(
         HeroPageChange(
             pager = pager,
             pageCount = items.size,
-            autoAdvance = items.size > 1 && !pageCovered,
+            autoAdvance = com.primebox.data.Store.heroAutoplay && items.size > 1 && !pageCovered,
             beyondViewportPageCount = 1,
             // page identity is the content url, so a rotated list cannot reuse a slot
             key = { page -> items.getOrNull(page)?.url ?: "hero-page-$page" }
@@ -825,7 +802,7 @@ private fun HeroPager(
             // live blur of the artwork itself: heavy under the status bar and in the lower third,
             // fading to nothing towards the middle, so the picture melts into the page
             val heroHaze = remember { dev.chrisbanes.haze.HazeState() }
-            val statusTop = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
+            val statusTop = WindowInsets.statusBarsIgnoringVisibility.asPaddingValues().calculateTopPadding()
             // at rest only the page on screen pays for blur / glass; the pre-built neighbours join in the moment a swipe
             // or the auto-advance starts, so a hero change never has three blurred full-screen pages running
             val live by remember { derivedStateOf { kotlin.math.abs(pageOffset()) < 0.999f || pager.isScrollInProgress } }
@@ -1114,7 +1091,7 @@ private fun barBlur(px: Float): androidx.compose.ui.graphics.RenderEffect? {
 
 /** The photo picker: copies the chosen picture into the app and keeps it. Returns a launcher. */
 @Composable
-private fun rememberProfilePhotoPicker(current: String, onPicked: (String) -> Unit): () -> Unit {
+internal fun rememberProfilePhotoPicker(current: String, onPicked: (String) -> Unit): () -> Unit {
     val context = androidx.compose.ui.platform.LocalContext.current
     val launcher = androidx.activity.compose.rememberLauncherForActivityResult(
         androidx.activity.result.contract.ActivityResultContracts.GetContent()

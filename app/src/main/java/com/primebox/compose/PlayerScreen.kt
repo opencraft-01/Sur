@@ -311,10 +311,11 @@ fun PlayerScreen(
         DevLog.log("PLAYER", "media item mime=${mime ?: "auto"}")
         player.setMediaItem(builder.build())
         val resumeFrom = com.primebox.data.Store.position(url)
-        if (resumeFrom > 5000L) {
+        if (resumeFrom > 5000L && com.primebox.data.Store.resumePlayback) {
             player.seekTo(resumeFrom)
             DevLog.log("PLAYER", "resuming at ${resumeFrom / 1000}s")
         }
+        player.setPlaybackSpeed(com.primebox.data.Store.defaultSpeed)
         player.prepare()
         player.playWhenReady = true
     }
@@ -435,8 +436,8 @@ fun PlayerScreen(
 
     // the screen must never dim or turn off in the middle of a movie
     DisposableEffect(activity) {
-        activity?.window?.addFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
-        DevLog.log("PLAYER", "screen kept on while playing")
+        if (com.primebox.data.Store.keepScreenOn) activity?.window?.addFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        DevLog.log("PLAYER", "screen kept on while playing: ${com.primebox.data.Store.keepScreenOn}")
         onDispose {
             activity?.window?.clearFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         }
@@ -529,14 +530,14 @@ fun PlayerScreen(
             val controller = WindowCompat.getInsetsController(window, window.decorView)
             if (compact || minimized) {
                 controller.isAppearanceLightStatusBars = lightBefore
-                controller.show(WindowInsetsCompat.Type.systemBars())
+                controller.hide(WindowInsetsCompat.Type.systemBars())
             } else {
                 controller.isAppearanceLightStatusBars = false
                 if (fullscreen || portraitFull) {
                     controller.hide(WindowInsetsCompat.Type.systemBars())
                     controller.systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
                 } else {
-                    controller.show(WindowInsetsCompat.Type.systemBars())
+                    controller.hide(WindowInsetsCompat.Type.systemBars())
                 }
             }
         }
@@ -549,7 +550,7 @@ fun PlayerScreen(
             activity?.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
             activity?.window?.let { window ->
                 val c = WindowCompat.getInsetsController(window, window.decorView)
-                c.show(WindowInsetsCompat.Type.systemBars())
+                c.hide(WindowInsetsCompat.Type.systemBars())
                 c.isAppearanceLightStatusBars = lightBefore
             }
         }
@@ -700,17 +701,21 @@ fun PlayerScreen(
             animationSpec = androidx.compose.animation.core.spring(dampingRatio = 0.9f, stiffness = 120f),
             label = "autoCrop"
         )
+        // the blurred copy of the picture spills above and below the film (also when the status bar is hidden), so the
+        // film never sits as a hard rectangle: it melts into the glow, and the glow melts into the page
+        val ambientTop = maxOf(WindowInsets.statusBars.asPaddingValues().calculateTopPadding(), 56.dp)
+        val ambientBottom = 84.dp
         Box(if (inlineMode) Modifier.fillMaxWidth() else Modifier.fillMaxSize()) {
-            if (inlineMode) {
+            if (inlineMode && com.primebox.data.Store.ambientGlow) {
                 AmbientBackdrop(
                     pvRef,
-                    topBand = WindowInsets.statusBars.asPaddingValues().calculateTopPadding(),
-                    bottomBand = 24.dp,
+                    topBand = ambientTop,
+                    bottomBand = ambientBottom,
                     modifier = Modifier.matchParentSize()
                 )
             }
             Column(
-                if (inlineMode) Modifier.fillMaxWidth().windowInsetsPadding(WindowInsets.statusBars.only(WindowInsetsSides.Top))
+                if (inlineMode) Modifier.fillMaxWidth().padding(top = ambientTop, bottom = ambientBottom)
                 else Modifier.fillMaxSize()
             ) {
             Box(
@@ -735,7 +740,7 @@ fun PlayerScreen(
                         .glassSource(videoHaze)
                         // the picture dissolves into the shade around it at its top and bottom edge, so
                         // there is no line where the film stops and the page starts
-                        .then(if (inlineMode) Modifier.edgeFeather(top = 14.dp, bottom = 40.dp) else Modifier)
+                        .then(if (inlineMode) Modifier.edgeFeather(top = 30.dp, bottom = 60.dp) else Modifier)
                 )
 
                 if (error == null && !minimized) {

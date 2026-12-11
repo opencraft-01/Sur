@@ -2,6 +2,9 @@
 
 package com.primebox.compose
 
+import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.layout.navigationBarsIgnoringVisibility
+import androidx.compose.foundation.layout.statusBarsIgnoringVisibility
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.requiredHeight
 import androidx.compose.ui.draw.drawWithContent
@@ -388,7 +391,7 @@ fun DetailScreen(
 GlassPage(Modifier.fillMaxSize()) {
         LazyColumn(
             Modifier.fillMaxSize(),
-            contentPadding = PaddingValues(bottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding() + 24.dp)
+            contentPadding = PaddingValues(bottom = WindowInsets.navigationBarsIgnoringVisibility.asPaddingValues().calculateBottomPadding() + 24.dp)
         ) {
             // ---- header: artwork, scrim, title ----
             item {
@@ -409,7 +412,7 @@ GlassPage(Modifier.fillMaxSize()) {
                 )
                 Box(Modifier.fillMaxWidth().height(headerH)) {
                     val glassState = rememberGlassState()
-                    val topBlurH = WindowInsets.statusBars.asPaddingValues().calculateTopPadding() + 60.dp
+                    val topBlurH = WindowInsets.statusBarsIgnoringVisibility.asPaddingValues().calculateTopPadding() + 60.dp
                     val surfaceC = MaterialTheme.colorScheme.surface
                     // The travelling artwork is drawn without any of the page's own decoration (gradient, sharp
                     // backdrop, blur). So that nothing snaps when the flight ends or begins, that decoration
@@ -485,41 +488,44 @@ GlassPage(Modifier.fillMaxSize()) {
                             )
                         }
                     }
-                    // melt: the artwork (and its blur strip) fade fully into the page colour at the bottom edge, so
-                    // there is no line where the picture stops ...
+                    // the artwork melts into the page: no edge where the picture stops ...
                     Box(
                         Modifier.fillMaxSize().graphicsLayer { alpha = chrome }.background(
-                            Brush.verticalGradient(0.55f to Color.Transparent, 0.9f to surfaceC.copy(alpha = 0.85f), 1f to surfaceC)
+                            Brush.verticalGradient(0.5f to Color.Transparent, 0.95f to surfaceC.copy(alpha = 0.55f), 1f to surfaceC.copy(alpha = 0.55f))
                         )
                     )
-                    // ... and a soft, heavily blurred echo of the picture carries the colour on down behind the buttons
-                    // and chips, fading out above the storyline
+                    // ... and a heavily blurred copy of the same picture carries on behind the title, the chips, Watch now
+                    // and the genre pills, easing out just above the storyline card
                     Box(
                         Modifier.align(Alignment.BottomStart)
-                            .offset(y = 250.dp)
-                            .requiredHeight(250.dp)
+                            .offset(y = 330.dp)
+                            .requiredHeight(520.dp)
                             .fillMaxWidth()
                             .graphicsLayer {
-                                alpha = chrome * 0.4f
+                                alpha = chrome
                                 compositingStrategy = androidx.compose.ui.graphics.CompositingStrategy.Offscreen
                             }
                             .drawWithContent {
                                 drawContent()
                                 drawRect(
-                                    brush = Brush.verticalGradient(0f to Color.Transparent, 0.3f to Color.Black, 1f to Color.Transparent),
+                                    brush = Brush.verticalGradient(
+                                        0f to Color.Transparent, 0.22f to Color.Black, 0.72f to Color.Black, 1f to Color.Transparent
+                                    ),
                                     blendMode = androidx.compose.ui.graphics.BlendMode.DstIn
                                 )
                             }
                     ) {
                         PosterArt(
                             loaded?.backgroundPosterUrl ?: loaded?.posterUrl ?: poster, displayTitle,
-                            Modifier.fillMaxSize().blur(48.dp, androidx.compose.ui.draw.BlurredEdgeTreatment.Unbounded),
+                            Modifier.fillMaxSize().blur(56.dp, androidx.compose.ui.draw.BlurredEdgeTreatment.Unbounded),
                             crossfadeMillis = 0
                         )
+                        // keeps the text on it readable
+                        Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.32f)))
                     }
                     val backTouch = rememberGlassTouch()
                     Box(
-                        Modifier.align(Alignment.TopStart).statusBarsPadding().padding(start = 18.dp, top = 8.dp).size(48.dp)
+                        Modifier.align(Alignment.TopStart).windowInsetsPadding(androidx.compose.foundation.layout.WindowInsets.statusBarsIgnoringVisibility).padding(start = 18.dp, top = 8.dp).size(48.dp)
                             .liquidTouch(backTouch, 1.18f).glassSurface(
                             touch = backTouch,
                             state = glassState,
@@ -837,7 +843,7 @@ GlassPage(Modifier.fillMaxSize()) {
         }
 }
 
-        SnackbarHost(snackbar, Modifier.align(Alignment.BottomCenter).navigationBarsPadding())
+        SnackbarHost(snackbar, Modifier.align(Alignment.BottomCenter).windowInsetsPadding(androidx.compose.foundation.layout.WindowInsets.navigationBarsIgnoringVisibility))
     }
 
     if (showSeriesDl) {

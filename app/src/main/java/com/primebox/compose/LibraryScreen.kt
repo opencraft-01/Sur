@@ -2,6 +2,7 @@
 
 package com.primebox.compose
 
+import androidx.compose.foundation.layout.statusBarsIgnoringVisibility
 import androidx.compose.ui.draw.blur
 import androidx.compose.material.icons.filled.Stop
 import androidx.compose.ui.graphics.graphicsLayer
@@ -245,7 +246,7 @@ GlassPage(Modifier.fillMaxSize()) {
     ) {
         androidx.compose.foundation.layout.Row(
             Modifier.fillMaxWidth()
-                .windowInsetsPadding(androidx.compose.foundation.layout.WindowInsets.statusBars)
+                .windowInsetsPadding(androidx.compose.foundation.layout.WindowInsets.statusBarsIgnoringVisibility)
                 .padding(start = 24.dp, end = 16.dp, top = 18.dp)
                 .height(62.dp),
             verticalAlignment = androidx.compose.ui.Alignment.CenterVertically

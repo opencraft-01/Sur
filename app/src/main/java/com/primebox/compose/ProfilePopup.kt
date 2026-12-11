@@ -45,8 +45,19 @@ import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.util.lerp
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import java.io.File
+
+/** Survives leaving Home (Settings, Profile): coming back, the menu is still open. */
+object ProfileMenu {
+    var open by androidx.compose.runtime.mutableStateOf(false)
+    /** true from the first tap until the closing animation has fully finished (the top-bar photo stays hidden meanwhile) */
+    var visible by androidx.compose.runtime.mutableStateOf(false)
+    /** the open animation finished: a re-created popup then starts fully open instead of growing again */
+    var landed = false
+}
 
 /**
  * The small menu that grows out of the profile photo in the top bar (Mochy-style: spring grow, staggered rows).
@@ -63,24 +74,34 @@ fun ProfilePopup(
     onProfile: () -> Unit,
     onSettings: () -> Unit,
     onSources: () -> Unit,
+    onClosed: () -> Unit = {},
 ) {
-    val p = remember { Animatable(0f) }
-    val q = remember { Animatable(0f) }
+    val startOpen = open && ProfileMenu.landed
+    val p = remember { Animatable(if (startOpen) 1f else 0f) }
+    val q = remember { Animatable(if (startOpen) 1f else 0f) }
     val rows = if (isAdmin) 3 else 2
-    val r = remember { List(3) { Animatable(0f) } }
+    val r = remember { List(3) { Animatable(if (startOpen) 1f else 0f) } }
     LaunchedEffect(open) {
         if (open) {
-            p.animateTo(1f, spring(dampingRatio = 0.82f, stiffness = 380f))
+            p.animateTo(1f, spring(dampingRatio = 0.58f, stiffness = 300f))
+            ProfileMenu.landed = true
         } else {
-            q.snapTo(0f); r.forEach { it.snapTo(0f) }
-            p.animateTo(0f, tween(230, easing = FastOutSlowInEasing))
+            ProfileMenu.landed = false
+            // reverse order: the rows leave first, the photo and the name glide back, then the card shrinks into the photo
+            coroutineScope {
+                launch { r.forEachIndexed { i, a -> launch { delay((2 - i) * 40L); a.animateTo(0f, tween(130, easing = FastOutSlowInEasing)) } } }
+                launch { delay(70); q.animateTo(0f, spring(dampingRatio = 0.72f, stiffness = 420f)) }
+                launch { delay(170); p.animateTo(0f, spring(dampingRatio = 0.6f, stiffness = 380f)) }
+            }
+            p.snapTo(0f)
+            onClosed()
         }
     }
     LaunchedEffect(open) {
-        if (open) { delay(110); q.animateTo(1f, spring(dampingRatio = 0.86f, stiffness = 300f)) }
+        if (open) { delay(90); q.animateTo(1f, spring(dampingRatio = 0.7f, stiffness = 260f)) }
     }
     for (i in 0 until 3) LaunchedEffect(open, i) {
-        if (open) { delay(190L + i * 75L); r[i].animateTo(1f, spring(dampingRatio = 0.8f, stiffness = 320f)) }
+        if (open) { delay(170L + i * 70L); r[i].animateTo(1f, spring(dampingRatio = 0.62f, stiffness = 300f)) }
     }
     if (!open && p.value <= 0.002f) return
     BackHandler(open) { onDismiss() }
