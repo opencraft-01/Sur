@@ -2,6 +2,7 @@
 
 package com.primebox.compose
 
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.statusBarsIgnoringVisibility
 import androidx.compose.ui.draw.blur
 import androidx.compose.material.icons.filled.Stop
@@ -101,6 +102,7 @@ fun LibraryScreen(
     ) { loadDeviceVideos() }
     var confirmClear by remember { mutableStateOf(false) }
     var pendingDeleteGroup by remember { mutableStateOf<DlEntry.Series?>(null) }
+    var legacyGroup by remember { mutableStateOf<DlEntry.Series?>(null) }
 
     val glassState = rememberGlassState()
     var headerPx by remember { mutableIntStateOf(0) }
@@ -175,7 +177,10 @@ GlassPage(Modifier.fillMaxSize()) {
                             Column(Modifier.animateItem()) {
                                 SeriesGroupRow(
                                     group = entry,
-                                    onClick = { onOpenDetail(entry.contentUrl, entry.title, entry.poster, entry.provider) },
+                                    onClick = {
+                                        if (entry.legacy) legacyGroup = entry
+                                        else onOpenDetail(entry.contentUrl, entry.title, entry.poster, entry.provider)
+                                    },
                                     onLongPress = { pendingDeleteGroup = entry }
                                 )
                             }
@@ -315,6 +320,42 @@ GlassPage(Modifier.fillMaxSize()) {
                 pendingDelete = item
             }
         )
+    }
+
+    // an older download set (no series information saved): its episodes as a list right here
+    legacyGroup?.let { group ->
+        androidx.compose.material3.ModalBottomSheet(
+            onDismissRequest = { legacyGroup = null },
+            containerColor = glassSheetColor(MaterialTheme.colorScheme.surfaceContainerLow)
+        ) {
+            GlassWindowBlur()
+            Text(
+                group.title, fontSize = 22.sp,
+                fontWeight = androidx.compose.ui.text.font.FontWeight.ExtraBold,
+                modifier = Modifier.padding(horizontal = 24.dp, vertical = 8.dp)
+            )
+            Column(Modifier.verticalScroll(androidx.compose.foundation.rememberScrollState()).padding(bottom = 24.dp)) {
+                group.items.forEach { stale ->
+                    val live = downloads.firstOrNull { it.id == stale.id } ?: return@forEach
+                    DownloadRow(
+                        item = live,
+                        onClick = {
+                            val path = live.filePath
+                            if (live.state == Downloader.State.DONE && path != null && File(path).exists()) {
+                                legacyGroup = null
+                                onPlayLocal(File(path), live.title)
+                            } else if (live.state == Downloader.State.FAILED) Downloader.start(context, live)
+                        },
+                        onDelete = { pendingDelete = live },
+                        onLongPress = { menuFor = live },
+                        onTogglePause = {
+                            if (live.state == Downloader.State.PAUSED) Downloader.start(context, live)
+                            else Downloader.pause(live)
+                        }
+                    )
+                }
+            }
+        }
     }
 
     pendingDeleteGroup?.let { group ->
@@ -514,20 +555,34 @@ sealed interface DlEntry {
         val title: String,
         val poster: String?,
         val provider: String,
-        val items: List<Downloader.Item>
+        val items: List<Downloader.Item>,
+        /** downloaded by an older build that did not remember the series: grouped by name, opened as a list here */
+        val legacy: Boolean = false
     ) : DlEntry {
         override val key: String get() = "series|$contentUrl"
     }
 }
 
-/** Episodes with the same detail page fold into one [DlEntry.Series], placed where the first of them sat. */
+/**
+ * Episodes with the same detail page fold into one [DlEntry.Series], placed where the first of them sat.
+ * Downloads made by older builds carry no series information, so two or more with the same base title
+ * (everything before " · ", or the very same title) are folded together by name instead.
+ */
 private fun groupDownloads(all: List<Downloader.Item>): List<DlEntry> {
     val groups = LinkedHashMap<String, MutableList<Downloader.Item>>()
     val order = ArrayList<Any>()
+    val legacyCount = all.filter { it.contentUrl == null || it.episode == null }
+        .groupingBy { legacyKey(it) }.eachCount()
+    val history = Store.history()
     for (item in all) {
         val cu = item.contentUrl
-        if (cu != null && item.episode != null) {
-            groups.getOrPut(cu) { ArrayList<Downloader.Item>().also { order.add(cu) } }.add(item)
+        val key: String? = when {
+            cu != null && item.episode != null -> cu
+            (legacyCount[legacyKey(item)] ?: 0) >= 2 -> "legacy|" + legacyKey(item)
+            else -> null
+        }
+        if (key != null) {
+            groups.getOrPut(key) { ArrayList<Downloader.Item>().also { order.add(key) } }.add(item)
         } else order.add(item)
     }
     return order.map { o ->
@@ -535,16 +590,23 @@ private fun groupDownloads(all: List<Downloader.Item>): List<DlEntry> {
         else {
             val list = groups.getValue(o as String)
             val first = list.first()
+            val legacy = o.startsWith("legacy|")
+            val base = first.contentTitle ?: first.title.substringBefore(" · ")
+            // an old download can still reopen its page when the title is in the watch history
+            val known = if (legacy) history.firstOrNull { it.title == base && it.provider == first.provider }?.url else null
             DlEntry.Series(
-                contentUrl = o,
-                title = first.contentTitle ?: first.title.substringBefore(" · "),
+                contentUrl = known ?: o,
+                title = base,
                 poster = list.firstNotNullOfOrNull { it.poster },
                 provider = first.provider,
-                items = list.sortedWith(compareBy({ it.season ?: 0 }, { it.episode ?: 0 }))
+                items = list.sortedWith(compareBy({ it.season ?: 0 }, { it.episode ?: 0 }, { it.title })),
+                legacy = legacy && known == null
             )
         }
     }
 }
+
+private fun legacyKey(item: Downloader.Item): String = item.title.substringBefore(" · ").trim().lowercase() + "|" + item.provider
 
 @OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
 @Composable

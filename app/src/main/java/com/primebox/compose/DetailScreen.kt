@@ -428,6 +428,8 @@ fun DetailScreen(
         androidx.compose.runtime.LaunchedEffect(Unit) {
             kotlinx.coroutines.delay(if (sharedKey.startsWith("hero|")) 40L else 260L); echoOn = true
         }
+        var blurReadyOuter by remember { mutableStateOf(false) }
+        androidx.compose.runtime.LaunchedEffect(Unit) { kotlinx.coroutines.delay(260); blurReadyOuter = true }
         val echoAlpha by androidx.compose.animation.core.animateFloatAsState(
             if (echoOn && !echoLeaving) 1f else 0f,
             androidx.compose.animation.core.tween(if (echoOn && !echoLeaving) 320 else 80),
@@ -506,8 +508,8 @@ GlassPage(Modifier.fillMaxSize()) {
                     // backdrop, blur). So that nothing snaps when the flight ends or begins, that decoration
                     // fades in after the landing and out the instant the page starts to leave.
                     val leaving = ctx?.av?.transition?.targetState == androidx.compose.animation.EnterExitState.PostExit
-                    var chromeOn by remember { mutableStateOf(false) }
-                    androidx.compose.runtime.LaunchedEffect(Unit) { kotlinx.coroutines.delay(if (fromHero) 40L else 260L); chromeOn = true }
+                    // (kept outside this list item: scrolling the header away and back must not replay the fade-in)
+                    val chromeOn = echoOn
                     val chrome by androidx.compose.animation.core.animateFloatAsState(
                         if (chromeOn && !leaving) 1f else 0f,
                         androidx.compose.animation.core.tween(if (chromeOn && !leaving) 320 else 80),
@@ -555,8 +557,7 @@ GlassPage(Modifier.fillMaxSize()) {
                     }
                     // the blur strips sit NEXT TO the artwork they sample (inside it they would sample themselves),
                     // and arrive once the page has settled so building them never costs a frame of the flight
-                    var blurReady by remember { mutableStateOf(false) }
-                    androidx.compose.runtime.LaunchedEffect(Unit) { kotlinx.coroutines.delay(260); blurReady = true }
+                    val blurReady = blurReadyOuter
                     val blurAlpha by androidx.compose.animation.core.animateFloatAsState(
                         if (blurReady) 1f else 0f, androidx.compose.animation.core.tween(300), label = "detailBlurIn"
                     )
@@ -565,6 +566,7 @@ GlassPage(Modifier.fillMaxSize()) {
                     ) {
                         // the artwork's own blurred copy, masked to the top and bottom strips: no backdrop capture
                         val topPx = with(androidx.compose.ui.platform.LocalDensity.current) { topBlurH.toPx() }
+                        val botPx = with(androidx.compose.ui.platform.LocalDensity.current) { 170.dp.toPx() }
                         Box(
                             Modifier.fillMaxSize()
                                 .graphicsLayer {
@@ -578,7 +580,17 @@ GlassPage(Modifier.fillMaxSize()) {
                                         brush = Brush.verticalGradient(
                                             0f to Color.Black,
                                             (topPx / h).coerceIn(0f, 0.45f) to Color.Transparent,
-                                            1f to Color.Transparent
+                                            ((h - botPx) / h).coerceIn(0.5f, 1f) to Color.Transparent,
+                                            1f to Color.Black
+                                        ),
+                                        blendMode = androidx.compose.ui.graphics.BlendMode.DstIn
+                                    )
+                                    // same fade-out as the artwork, so the blurred strip never ends in an edge either
+                                    drawRect(
+                                        brush = Brush.verticalGradient(
+                                            0f to Color.Black,
+                                            0.50f to Color.Black,
+                                            1f to Color.Black.copy(alpha = 1f - chrome)
                                         ),
                                         blendMode = androidx.compose.ui.graphics.BlendMode.DstIn
                                     )
