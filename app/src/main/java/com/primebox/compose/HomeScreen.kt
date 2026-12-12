@@ -385,9 +385,15 @@ fun HomeScreen(
     // a title that is in the hero is not shown again in the shelves below it
     val heroUrls = remember(heroItems) { heroItems.map { it.url }.toHashSet() }
     val visibleRows = remember(typeRows, heroUrls) {
-        if (heroUrls.isEmpty()) typeRows else typeRows.mapNotNull { row ->
+        val stripped = if (heroUrls.isEmpty()) typeRows else typeRows.mapNotNull { row ->
             val kept = row.items.filter { it.url !in heroUrls }
             if (kept.isEmpty()) null else row.copy(items = kept)
+        }
+        // providers repeat a row (and the same card inside a row) — duplicate keys crash the list
+        val seenNames = HashSet<String>()
+        stripped.mapNotNull { row ->
+            val items = row.items.distinctBy { it.url }
+            if (items.isEmpty() || !seenNames.add(row.name)) null else row.copy(items = items)
         }
     }
 
@@ -606,12 +612,12 @@ fun HomeScreen(
                                             .ifEmpty { row.items }
                                             .take(10)
                                         itemsIndexed(ranked) { rank, card ->
-                                            val key = "${row.name}|${card.url}"
+                                            val key = "$index|top|$rank|${card.url}"
                                             Top10Card(rank + 1, card, ctx, key, Modifier.revealOnAppear("card|$key", reveal, cascade = true)) { onOpenDetail(card, key) }
                                         }
                                     } else {
-                                        items(row.items) { card ->
-                                            val key = "${row.name}|${card.url}"
+                                        itemsIndexed(row.items) { cardIndex, card ->
+                                            val key = "$index|$cardIndex|${card.url}"
                                             if (row.horizontal) {
                                                 LandscapeCard(
                                                     card, onClick = { onOpenDetail(card, key) },
