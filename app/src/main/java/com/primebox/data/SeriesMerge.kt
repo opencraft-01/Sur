@@ -53,17 +53,8 @@ object SeriesMerge {
             val loaded = runCatching { api.load(hit.url) }.getOrNull() as? TvSeriesLoadResponse ?: continue
             loaded.episodes.forEachIndexed { index, ep ->
                 val number = ep.episode ?: (index + 1)
-                out.putIfAbsent(
-                    "$season-$number",
-                    Episode(
-                        data = ep.data,
-                        name = ep.name,
-                        season = season,
-                        episode = number,
-                        posterUrl = ep.posterUrl,
-                        description = ep.description
-                    )
-                )
+                // copy keeps the provider's own episode object and only tags the season
+                out.putIfAbsent("$season-$number", ep.copy(season = season, episode = number))
             }
         }
         if (out.isEmpty()) return emptyList()
