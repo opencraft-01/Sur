@@ -133,6 +133,8 @@ fun PlayerControls(
     onResizeMode: (Int) -> Unit,
     onBack: () -> Unit,
     onToggleFullscreen: () -> Unit,
+    /** inline portrait: the controls' box starts this far above the picture, on the blurred band; the top row sits there */
+    bandTop: androidx.compose.ui.unit.Dp = 0.dp,
     modifier: Modifier = Modifier
 ) {
     val scope = rememberCoroutineScope()
@@ -181,7 +183,7 @@ fun PlayerControls(
     val busy = showSpeed || showTracks || menuOpen || dragging != null
     LaunchedEffect(visible, playWhenReady, touch, busy) {
         if (visible && playWhenReady && !busy && !locked) {
-            delay(3500)
+            delay(com.primebox.data.Store.controlsHideMs.toLong())
             visible = false
         }
     }
@@ -245,7 +247,7 @@ fun PlayerControls(
             visible = seekFeedback != 0,
             enter = fadeIn(tween(80)) + scaleIn(spring(0.6f, 500f), initialScale = 0.6f),
             exit = fadeOut(tween(200)),
-            modifier = Modifier.align(if (seekFeedback < 0) Alignment.CenterStart else Alignment.CenterEnd).padding(horizontal = 56.dp)
+            modifier = Modifier.align(if (seekFeedback < 0) Alignment.CenterStart else Alignment.CenterEnd).offset(y = bandTop / 2).padding(horizontal = 56.dp)
         ) {
             Surface(shape = CircleShape, color = Color.Black.copy(alpha = 0.55f)) {
                 Text(
@@ -268,7 +270,7 @@ fun PlayerControls(
             Box(Modifier.fillMaxSize()) {
                 // scrims keep the white controls readable on any picture
                 Box(
-                    Modifier.fillMaxWidth().height(110.dp).align(Alignment.TopCenter)
+                    Modifier.fillMaxWidth().padding(top = bandTop).height(110.dp).align(Alignment.TopCenter)
                         .background(Brush.verticalGradient(listOf(Color.Black.copy(alpha = 0.6f), Color.Transparent)))
                 )
                 Box(
@@ -289,15 +291,21 @@ fun PlayerControls(
                 ) {
                     GlassIconButton(Icons.AutoMirrored.Filled.ArrowBack, "Back", onClick = onBack)
                     Spacer(Modifier.width(12.dp))
-                    Text(
-                        title,
-                        color = Color.White,
-                        style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.SemiBold,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.weight(1f)
-                    )
+                    // the title sits on its own frosted pill, like the two buttons beside it
+                    Box(Modifier.weight(1f), contentAlignment = Alignment.CenterStart) {
+                        Text(
+                            title,
+                            color = Color.White,
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.Bold,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(24.dp))
+                                .background(Color.Black.copy(alpha = com.primebox.data.Store.titlePillAlpha))
+                                .padding(horizontal = 16.dp, vertical = 9.dp)
+                        )
+                    }
                     // room for the three-dot button, which sits at this end of the row
                     Spacer(Modifier.width(52.dp))
                 }
@@ -315,9 +323,10 @@ fun PlayerControls(
                     onNext = { seekBy(seekStep()) },
                     compact = compact,
                     reduceMotion = LocalReduceMotion.current,
-                    onHaptic = { haptic.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.TextHandleMove) },
+                    onHaptic = { if (com.primebox.data.Store.playerHaptics) haptic.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.TextHandleMove) },
                     modifier = Modifier
                         .align(Alignment.Center)
+                        .offset(y = bandTop / 2)
                         .offset(y = if (compact) (-14).dp else 0.dp)
                         .fillMaxWidth(if (compact) 0.7f else 0.62f)
                         .widthIn(max = 420.dp)
@@ -402,7 +411,7 @@ fun PlayerControls(
             visible = locked && lockHint,
             enter = fadeIn(tween(160)) + scaleIn(spring(0.7f, 500f), initialScale = 0.7f),
             exit = fadeOut(tween(200)) + scaleOut(tween(200), targetScale = 0.8f),
-            modifier = Modifier.align(Alignment.CenterStart).padding(start = 20.dp)
+            modifier = Modifier.align(Alignment.CenterStart).offset(y = bandTop / 2).padding(start = 20.dp)
         ) {
             PillButton(Icons.Filled.Lock, "Tap to Unlock", onClick = {
                 locked = false; visible = true; lockHint = false; touch++

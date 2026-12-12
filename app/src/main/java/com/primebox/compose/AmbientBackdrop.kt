@@ -74,7 +74,7 @@ fun AmbientBackdrop(playerView: PlayerView?, topBand: Dp, bottomBand: Dp, modifi
     Box(modifier.clipToBounds().background(Color.Black)) {
         val img = frame
         if (img != null) {
-            Canvas(Modifier.fillMaxSize().blur(28.dp)) {
+            Canvas(Modifier.fillMaxSize().blur(com.primebox.data.Store.ambientBlur.dp)) {
                 tick // redraw on every new frame
                 val w = size.width
                 val top = topBand.toPx()

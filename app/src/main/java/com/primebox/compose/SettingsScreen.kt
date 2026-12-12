@@ -1,4 +1,3 @@
-
 @file:OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class, ExperimentalMaterial3Api::class)
 
 package com.primebox.compose
@@ -160,6 +159,10 @@ fun SettingsScreen(
     var dlQuality by remember { mutableIntStateOf(Store.downloadQuality) }
     var speedDef by remember { mutableFloatStateOf(Store.defaultSpeed) }
     var glowOn by remember { mutableStateOf(Store.ambientGlow) }
+    var hideMs by remember { mutableIntStateOf(Store.controlsHideMs) }
+    var glowBlur by remember { mutableIntStateOf(Store.ambientBlur) }
+    var pillA by remember { mutableFloatStateOf(Store.titlePillAlpha) }
+    var haptics by remember { mutableStateOf(Store.playerHaptics) }
     var confirmHistory by remember { mutableStateOf(false) }
     val snackbar = remember { androidx.compose.material3.SnackbarHostState() }
 
@@ -225,6 +228,25 @@ fun SettingsScreen(
                 value = "$seekSec s",
                 subs = listOf(5, 10, 15, 30).map { s ->
                     SRow("seek_$s", "$s seconds", checked = seekSec == s, onClick = { seekSec = s; Store.seekSeconds = s })
+                }),
+            SRow("hide", "Hide controls after", "How long the buttons stay once you stop touching", Icons.Filled.Speed,
+                value = "${hideMs / 1000} s",
+                subs = listOf(2000, 3500, 5000, 8000).map { ms ->
+                    SRow("hide_$ms", "${ms / 1000.0} seconds".replace(".0 ", " "), checked = hideMs == ms, onClick = { hideMs = ms; Store.controlsHideMs = ms })
+                }),
+            SRow("haptic", "Haptic feedback", "A small tap on play, skip and seek", Icons.Filled.FastForward,
+                toggle = haptics, onToggle = { haptics = it; Store.playerHaptics = it })
+        )),
+        SSection("Look", listOf(
+            SRow("glowblur", "Glow softness", "How blurred the glow around the picture is", Icons.Filled.BlurOn,
+                value = when { glowBlur <= 16 -> "Sharp"; glowBlur >= 40 -> "Dreamy"; else -> "Normal" },
+                subs = listOf("Sharp" to 16, "Normal" to 28, "Dreamy" to 44).map { (n, v) ->
+                    SRow("glowblur_$v", n, checked = glowBlur == v, onClick = { glowBlur = v; Store.ambientBlur = v })
+                }),
+            SRow("pill", "Title background", "How dark the highlight behind the title is", Icons.Filled.LightMode,
+                value = when { pillA <= 0.2f -> "Light"; pillA >= 0.6f -> "Solid"; else -> "Normal" },
+                subs = listOf("Light" to 0.2f, "Normal" to 0.4f, "Solid" to 0.65f).map { (n, v) ->
+                    SRow("pill_$n", n, checked = pillA == v, onClick = { pillA = v; Store.titlePillAlpha = v })
                 })
         )),
         SSection("Speed", listOf(

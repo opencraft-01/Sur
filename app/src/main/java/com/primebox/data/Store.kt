@@ -314,6 +314,25 @@ object Store {
         get() = sp.getBoolean("ambient_glow", true)
         set(value) = sp.edit().putBoolean("ambient_glow", value).apply()
 
+    /** How long the player controls stay up after the last touch, in ms. */
+    var controlsHideMs: Int
+        get() = sp.getInt("controls_hide_ms", 3500)
+        set(value) = sp.edit().putInt("controls_hide_ms", value).apply()
+
+    /** Blur radius (dp) of the glow around the inline player. */
+    var ambientBlur: Int
+        get() = sp.getInt("ambient_blur", 28)
+        set(value) = sp.edit().putInt("ambient_blur", value).apply()
+
+    /** Opacity of the dark pill behind the player title. */
+    var titlePillAlpha: Float
+        get() = sp.getFloat("title_pill_alpha", 0.40f)
+        set(value) = sp.edit().putFloat("title_pill_alpha", value).apply()
+
+    var playerHaptics: Boolean
+        get() = sp.getBoolean("player_haptics", true)
+        set(value) = sp.edit().putBoolean("player_haptics", value).apply()
+
     /** Highest version we already offered to the user. */
     var lastPromptedUpdate: Int
         get() = sp.getInt("last_prompted_update", 0)

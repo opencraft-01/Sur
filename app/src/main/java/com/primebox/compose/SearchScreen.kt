@@ -35,6 +35,8 @@ import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.grid.itemsIndexed
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
@@ -110,6 +112,7 @@ fun SearchScreen(
     var results by SearchSession::results
     var searched by SearchSession::searched
     var loading by remember { mutableStateOf(false) }
+    var debouncing by remember { mutableStateOf(false) }
     var error by SearchSession::error
     var noExtension by SearchSession::noExtension
     var recent by remember { mutableStateOf(Store.recentSearches()) }
@@ -182,11 +185,18 @@ fun SearchScreen(
     // live search: fire after a short pause in typing, not only on the keyboard action
     LaunchedEffect(query) {
         val q = query.trim()
-        if (q.length < 2) return@LaunchedEffect
-        delay(400)
-        // searching while typing must never pull the keyboard away
-        runSearch(q, hideKeyboard = false)
+        if (q.length < 2) { debouncing = false; return@LaunchedEffect }
+        // the placeholder cards start the moment typing starts, not after the pause
+        debouncing = true
+        try {
+            delay(400)
+            // searching while typing must never pull the keyboard away
+            runSearch(q, hideKeyboard = false)
+        } finally {
+            debouncing = false
+        }
     }
+    val showSkeleton = !noExtension && (loading || debouncing)
 
     val glassState = rememberGlassState()
     val density = androidx.compose.ui.platform.LocalDensity.current
@@ -220,12 +230,29 @@ fun SearchScreen(
         val topInset = headerH
         Column(Modifier.fillMaxSize().glassSource(glassState)) {
             if (!gridShown) Spacer(Modifier.height(topInset))
-            if (loading) WavyProgress(
+            if (loading && !showSkeleton) WavyProgress(
                 progress = null,
                 modifier = Modifier.padding(start = 24.dp, end = 24.dp, top = if (gridShown) topInset else 0.dp, bottom = 4.dp)
             )
 
             when {
+                showSkeleton -> LazyVerticalGrid(
+                    columns = GridCells.Adaptive(110.dp),
+                    userScrollEnabled = false,
+                    contentPadding = PaddingValues(start = 24.dp, end = 24.dp, top = if (gridShown) topInset else 8.dp, bottom = 24.dp),
+                    verticalArrangement = Arrangement.spacedBy(16.dp),
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    modifier = Modifier.fillMaxSize()
+                ) {
+                    items(12) { i ->
+                        Column(Modifier.riseIn(i / 3, 14.dp)) {
+                            Box(Modifier.fillMaxWidth().aspectRatio(2f / 3f).skeleton(RoundedCornerShape(20.dp)))
+                            Spacer(Modifier.height(8.dp))
+                            Box(Modifier.fillMaxWidth(0.8f).height(12.dp).skeleton(RoundedCornerShape(6.dp)))
+                        }
+                    }
+                }
+
                 noExtension -> EmptyState(
                     icon = Icons.Filled.Extension,
                     title = "No extension installed",
@@ -263,7 +290,7 @@ fun SearchScreen(
                     }
                 }
 
-                recent.isNotEmpty() && !loading -> Column(Modifier.padding(horizontal = 24.dp, vertical = 8.dp)) {
+                recent.isNotEmpty() && query.trim().length < 2 -> Column(Modifier.padding(horizontal = 24.dp, vertical = 8.dp)) {
                     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                         Text(
                             "Recent searches",

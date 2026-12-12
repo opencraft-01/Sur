@@ -1,4 +1,3 @@
-
 @file:OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class, ExperimentalMaterial3Api::class)
 
 package com.primebox.compose
@@ -1088,6 +1087,7 @@ private fun barBlur(px: Float): androidx.compose.ui.graphics.RenderEffect? {
     if (step < 1) return null
     return barBlurCache.getOrPut(step) { androidx.compose.ui.graphics.BlurEffect(step.toFloat(), step.toFloat()) }
 }
+
 
 /** The photo picker: copies the chosen picture into the app and keeps it. Returns a launcher. */
 @Composable

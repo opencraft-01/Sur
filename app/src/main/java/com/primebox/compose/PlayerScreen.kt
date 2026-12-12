@@ -1,5 +1,6 @@
 package com.primebox.compose
 
+import androidx.compose.ui.layout.layout
 import androidx.compose.foundation.border
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.spring
@@ -703,8 +704,9 @@ fun PlayerScreen(
         )
         // the blurred copy of the picture spills above and below the film (also when the status bar is hidden), so the
         // film never sits as a hard rectangle: it melts into the glow, and the glow melts into the page
-        val ambientTop = maxOf(WindowInsets.statusBars.asPaddingValues().calculateTopPadding(), 56.dp)
-        val ambientBottom = 84.dp
+        val statusInset = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
+        val ambientTop = statusInset + 60.dp
+        val ambientBottom = 40.dp
         Box(if (inlineMode) Modifier.fillMaxWidth() else Modifier.fillMaxSize()) {
             if (inlineMode && com.primebox.data.Store.ambientGlow) {
                 AmbientBackdrop(
@@ -715,17 +717,14 @@ fun PlayerScreen(
                 )
             }
             Column(
-                if (inlineMode) Modifier.fillMaxWidth().padding(top = ambientTop, bottom = ambientBottom)
+                if (inlineMode) Modifier.fillMaxWidth().padding(bottom = ambientBottom)
                 else Modifier.fillMaxSize()
             ) {
+            // inline: this box is the blurred band plus the 16:9 picture, so the back button, the title and the menu
+            // sit on the blur above the picture and still receive touches
             Box(
-                (if (fullscreen || portraitFull) Modifier.fillMaxSize() else Modifier.fillMaxWidth().aspectRatio(16f / 9f))
-                    .onGloballyPositioned { c ->
-                        val b = c.boundsInWindow()
-                        if (b.width > 0f && b.height > 0f) {
-                            videoRect[0] = android.graphics.Rect(b.left.toInt(), b.top.toInt(), b.right.toInt(), b.bottom.toInt())
-                        }
-                    }
+                if (fullscreen || portraitFull) Modifier.fillMaxSize()
+                else Modifier.fillMaxWidth().videoWithBand(if (inlineMode) ambientTop else 0.dp)
             ) {
                 val videoHaze = rememberGlassState()
                 AndroidView(
@@ -735,12 +734,19 @@ fun PlayerScreen(
                         it.resizeMode = if (fullscreen) resizeMode else androidx.media3.ui.AspectRatioFrameLayout.RESIZE_MODE_ZOOM
                     },
                     modifier = Modifier.fillMaxSize()
+                        .padding(top = if (inlineMode) ambientTop else 0.dp)
+                        .onGloballyPositioned { c ->
+                            val b = c.boundsInWindow()
+                            if (b.width > 0f && b.height > 0f) {
+                                videoRect[0] = android.graphics.Rect(b.left.toInt(), b.top.toInt(), b.right.toInt(), b.bottom.toInt())
+                            }
+                        }
                         .clipToBounds()
                         .graphicsLayer { scaleX = cropScale; scaleY = cropScale }
                         .glassSource(videoHaze)
                         // the picture dissolves into the shade around it at its top and bottom edge, so
                         // there is no line where the film stops and the page starts
-                        .then(if (inlineMode) Modifier.edgeFeather(top = 30.dp, bottom = 60.dp) else Modifier)
+                        .then(if (inlineMode) Modifier.edgeFeather(top = 24.dp, bottom = 40.dp) else Modifier)
                 )
 
                 if (error == null && !minimized) {
@@ -754,6 +760,7 @@ fun PlayerScreen(
                         allowResize = fullscreen,
                         resizeMode = resizeMode,
                         onResizeMode = { resizeMode = it },
+                        bandTop = if (inlineMode) ambientTop else 0.dp,
                         onBack = {
                             if (fullscreen) { fullscreen = false; portraitFull = false } else closeOrMini()
                         },
@@ -872,3 +879,12 @@ private fun Modifier.edgeFeather(top: androidx.compose.ui.unit.Dp, bottom: andro
                 )
             }
         }
+
+
+/** A box as wide as it can be whose height is the 16:9 picture plus [band] on top of it. */
+private fun Modifier.videoWithBand(band: androidx.compose.ui.unit.Dp): Modifier = this.layout { measurable, constraints ->
+    val w = constraints.maxWidth
+    val h = (w * 9f / 16f).toInt() + band.roundToPx()
+    val placeable = measurable.measure(androidx.compose.ui.unit.Constraints.fixed(w, h))
+    layout(w, h) { placeable.place(0, 0) }
+}
