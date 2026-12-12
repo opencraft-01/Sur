@@ -176,6 +176,8 @@ fun DetailScreen(
     var expanded by remember { mutableStateOf(false) }
     var dub by remember { mutableStateOf<DubStatus?>(null) }
     var season by remember { mutableStateOf<Int?>(null) }
+    /** episodes gathered from the sibling season entries of the same series */
+    var mergedEpisodes by remember { mutableStateOf<List<com.lagradost.cloudstream3.Episode>>(emptyList()) }
 
     val loaded = response
     val displayTitle = loaded?.name ?: title
@@ -315,15 +317,31 @@ fun DetailScreen(
         }
     }
 
+    // MovieBox and friends publish one entry per season with no season numbers on the
+    // episodes: pull the siblings in so the page can offer a season selector.
+    LaunchedEffect(loaded, url) {
+        mergedEpisodes = emptyList()
+        val api = provider ?: return@LaunchedEffect
+        val tv = loaded as? TvSeriesLoadResponse ?: return@LaunchedEffect
+        val hasSeasons = tv.episodes.any { it.season != null }
+        mergedEpisodes = withContext(Dispatchers.IO) {
+            runCatching { com.primebox.data.SeriesMerge.merged(api, tv.name, hasSeasons) }
+                .getOrDefault(emptyList())
+        }
+    }
+
     // ---- derived data ----
     val dubOptions: List<DubStatus> = (loaded as? AnimeLoadResponse)?.episodes?.keys?.toList().orEmpty()
-    val episodes: List<Episode> = when (loaded) {
+    val episodes: List<Episode> = when {
+        mergedEpisodes.mapNotNull { it.season }.distinct().size > 1 -> mergedEpisodes
+        else -> when (loaded) {
         is TvSeriesLoadResponse -> loaded.episodes
         is AnimeLoadResponse -> {
             val key = dub?.takeIf { loaded.episodes.containsKey(it) } ?: loaded.episodes.keys.firstOrNull()
             key?.let { loaded.episodes[it] }.orEmpty()
         }
         else -> emptyList()
+        }
     }
     val seasons = episodes.mapNotNull { it.season }.distinct().sorted()
     val activeSeason = if (seasons.size > 1) (season?.takeIf { it in seasons } ?: seasons.first()) else null
