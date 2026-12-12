@@ -68,8 +68,11 @@ class DownloadService : Service() {
         val doneMb = ((item?.bytes ?: 0L) / 1024 / 1024)
         val totalMb = ((item?.totalBytes ?: 0L) / 1024 / 1024)
 
+        // the thumbnail of what is downloading; it is fetched on the first pass and shows from the next refresh
+        val art = com.primebox.data.PosterStore.bitmap(this, item?.poster)
         return NotificationCompat.Builder(this, CHANNEL)
             .setSmallIcon(R.mipmap.ic_launcher)
+            .apply { if (art != null) setLargeIcon(art) }
             .setContentTitle(item?.title ?: "PrimeBox download")
             .setContentText(
                 if (item == null) "Preparing…"
@@ -111,7 +114,7 @@ class DownloadService : Service() {
         }
 
         /** A heads-up notification when a download finishes or fails. */
-        fun notifyFinished(context: Context, title: String, ok: Boolean) {
+        fun notifyFinished(context: Context, title: String, ok: Boolean, poster: String? = null) {
             if (!com.primebox.data.Store.downloadNotifications) return
             runCatching {
                 val manager = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
@@ -120,8 +123,15 @@ class DownloadService : Service() {
                         NotificationChannel(DONE_CHANNEL, "Download results", NotificationManager.IMPORTANCE_DEFAULT)
                     )
                 }
+                val art = com.primebox.data.PosterStore.bitmap(context, poster)
                 val n = NotificationCompat.Builder(context, DONE_CHANNEL)
                     .setSmallIcon(R.mipmap.ic_launcher)
+                    .apply {
+                        if (art != null) {
+                            setLargeIcon(art)
+                            setStyle(NotificationCompat.BigPictureStyle().bigPicture(art).bigLargeIcon(null as android.graphics.Bitmap?))
+                        }
+                    }
                     .setContentTitle(if (ok) "Download complete" else "Download failed")
                     .setContentText(title)
                     .setContentIntent(openDownloadsIntent(context))

@@ -302,7 +302,7 @@ object Downloader {
                         speed = 0L, indeterminate = false, error = null
                     )
                 }
-                com.primebox.DownloadService.notifyFinished(context, item.title, true)
+                com.primebox.DownloadService.notifyFinished(context, item.title, true, item.poster)
                 com.primebox.compose.DownloadToast.show(item.title, item.poster, "Download complete")
                 return
             }
@@ -319,7 +319,7 @@ object Downloader {
             }
             Log.i(TAG, "downloaded ${item.title} -> ${target.absolutePath}")
             com.primebox.data.DevLog.log("DL", "DONE \"${item.title}\" ${target.length() / 1048576} MB")
-            com.primebox.DownloadService.notifyFinished(context, item.title, true)
+            com.primebox.DownloadService.notifyFinished(context, item.title, true, item.poster)
             com.primebox.compose.DownloadToast.show(item.title, item.poster, "Download complete")
         } catch (t: Throwable) {
             if (pausing.remove(item.id)) {
@@ -333,7 +333,7 @@ object Downloader {
                 com.primebox.data.DevLog.logError("DL", "FAILED \"${item.title}\" at ${target.length() / 1048576} MB", t)
                 // the partial file is kept on purpose: a retry resumes from it
                 update(item.id) { it.copy(state = State.FAILED, speed = 0L, error = t.message) }
-                com.primebox.DownloadService.notifyFinished(context, item.title, false)
+                com.primebox.DownloadService.notifyFinished(context, item.title, false, item.poster)
                 com.primebox.compose.DownloadToast.show(item.title, item.poster, "Download failed")
             }
         } finally {

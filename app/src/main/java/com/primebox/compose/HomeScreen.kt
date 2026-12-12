@@ -316,58 +316,79 @@ fun HomeScreen(
     }
 
     val adultOn = Store.adultMode
-    val visibleRows = remember(rows, selectedType, adultOn) {
-        val type = selectedType
-        val safe = if (adultOn) rows else rows.mapNotNull { row ->
+    val safeRows = remember(rows, adultOn) {
+        if (adultOn) rows else rows.mapNotNull { row ->
             val kept = row.items.filter { !Store.isAdult(it.name) }
             if (kept.isEmpty()) null else row.copy(items = kept)
         }
-        if (type == null) safe else safe.mapNotNull { row ->
+    }
+    val typeRows = remember(safeRows, selectedType) {
+        val type = selectedType
+        if (type == null) safeRows else safeRows.mapNotNull { row ->
             val filtered = row.items.filter { it.type.equals(type, true) }
             if (filtered.isEmpty()) null else row.copy(items = filtered)
         }
     }
-    // rotate the hero window on every reload so the banners change instead of repeating.
-    // distinctBy keeps page keys unique, which the pager now relies on.
-    val heroItems = remember(visibleRows, reload) {
-        // the hero carousel is films only: no series, no cartoons, no anime
-        val movieRows = visibleRows.filter { row ->
-            val n = row.name.lowercase()
-            !n.contains("series") && !n.contains("cartoon") &&
-                !n.contains("anime") && !n.contains("tv show") && !n.contains("tv series")
-        }
-        // providers often leave `type` empty, so a film from a film row still counts
-        fun isFilm(rowName: String, type: String?): Boolean {
-            if (type.equals("Movie", true)) return true
-            if (!type.isNullOrBlank()) return false
+    // The hero follows the chip: All and Movie show films, TvSeries (or any other type) shows that type. It is built from
+    // ALL rows, not the chip-filtered ones, so choosing a type can never empty it. Newest titles first, then trending,
+    // then the all-time lists, Hindi and Bengali ahead within each; up to 24, rotated on every reload.
+    val heroItems = remember(safeRows, selectedType, reload) {
+        val type = selectedType
+        val filmMode = type == null || type.equals("Movie", true)
+        fun looksSeries(rowName: String): Boolean {
             val n = rowName.lowercase()
-            return !n.contains("series") && !n.contains("cartoon") &&
-                !n.contains("anime") && !n.contains("tv")
+            return n.contains("series") || n.contains("tv show") || n.contains("tv series") || n.contains("show")
         }
-        val fromRows = movieRows.flatMap { row -> row.items.filter { isFilm(row.name, it.type) } }
-        val anyMovie = visibleRows.flatMap { row -> row.items.filter { isFilm(row.name, it.type) } }
-        // Hindi and Bengali first, and titles from the freshest shelves ("latest", "new", "trending") before the rest
-        fun fresh(rowName: String): Boolean {
+        fun looksOther(rowName: String): Boolean {
             val n = rowName.lowercase()
-            return listOf("latest", "new", "recent", "added", "trend", "popular", "release").any { n.contains(it) }
+            return n.contains("cartoon") || n.contains("anime")
+        }
+        // providers often leave `type` empty, so the shelf's own name decides then
+        fun matches(rowName: String, itemType: String?): Boolean = when {
+            filmMode -> when {
+                itemType.equals("Movie", true) -> true
+                !itemType.isNullOrBlank() -> false
+                else -> !looksSeries(rowName) && !looksOther(rowName) && !rowName.lowercase().contains("tv")
+            }
+            else -> when {
+                itemType.equals(type, true) -> true
+                !itemType.isNullOrBlank() -> false
+                else -> looksSeries(rowName) || rowName.lowercase().contains("tv")
+            }
+        }
+        fun tier(rowName: String): Int {
+            val n = rowName.lowercase()
+            return when {
+                listOf("latest", "new", "recent", "added", "release", "just", "fresh").any { n.contains(it) } -> 0
+                listOf("trend", "hot", "rising").any { n.contains(it) } -> 1
+                listOf("top", "best", "popular", "all time", "all-time", "most", "classic").any { n.contains(it) } -> 2
+                else -> 3
+            }
         }
         fun wanted(lang: String?): Boolean {
             val l = lang?.lowercase().orEmpty()
             return l.startsWith("hi") || l.startsWith("bn") || l == "multi"
         }
-        val ranked = movieRows.flatMap { row -> row.items.filter { isFilm(row.name, it.type) }.map { it to fresh(row.name) } }
-            .ifEmpty { visibleRows.flatMap { row -> row.items.filter { isFilm(row.name, it.type) }.map { it to fresh(row.name) } } }
-            .filter { !it.first.poster.isNullOrBlank() }
-            .distinctBy { it.first.url }
-        val pool = (
-            ranked.filter { wanted(it.first.lang) && it.second } +
-                ranked.filter { wanted(it.first.lang) && !it.second } +
-                ranked.filter { !wanted(it.first.lang) && it.second } +
-                ranked.filter { !wanted(it.first.lang) && !it.second }
-            ).map { it.first }.distinctBy { it.url }
-        // a long carousel, not five or six: up to 24 titles, rotated on every reload
+        val ranked = safeRows.flatMap { row ->
+            val shelfOk = filmMode.not() || (!looksSeries(row.name) && !looksOther(row.name))
+            row.items.filter { matches(row.name, it.type) && !it.poster.isNullOrBlank() && (shelfOk || !it.type.isNullOrBlank()) }
+                .map { Triple(it, tier(row.name), wanted(it.lang)) }
+        }.distinctBy { it.first.url }
+        val pool = ranked.sortedWith(compareBy({ it.second }, { !it.third })).map { it.first }
         if (pool.isEmpty()) emptyList()
-        else (0 until minOf(24, pool.size)).map { pool[(it + reload * 3) % pool.size] }
+        else {
+            val take = minOf(24, pool.size)
+            // rotate only inside the first tiers' window so "latest" stays up front
+            (0 until take).map { pool[(it + reload * 3) % pool.size] }
+        }
+    }
+    // a title that is in the hero is not shown again in the shelves below it
+    val heroUrls = remember(heroItems) { heroItems.map { it.url }.toHashSet() }
+    val visibleRows = remember(typeRows, heroUrls) {
+        if (heroUrls.isEmpty()) typeRows else typeRows.mapNotNull { row ->
+            val kept = row.items.filter { it.url !in heroUrls }
+            if (kept.isEmpty()) null else row.copy(items = kept)
+        }
     }
 
     val continueWatching = remember(refreshKey) {
@@ -758,7 +779,7 @@ fun HomeScreen(
     }
 }
 
-internal val HERO_HEIGHT = 560.dp
+internal val HERO_HEIGHT = 400.dp
 /** Extra hero height under the dots, where the type filter chips sit on the blurred artwork. */
 private val HERO_FILTER_ROOM = 60.dp
 
@@ -947,31 +968,25 @@ private fun HeroPager(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(12.dp)
                     ) {
-                        Button(
-                            onClick = { onOpen(card, sharedKey) },
-                            enabled = showing,
-                            contentPadding = PaddingValues(horizontal = 28.dp),
-                            modifier = Modifier.height(48.dp)
-                        ) {
-                            Icon(Icons.Filled.PlayArrow, contentDescription = null, modifier = Modifier.size(22.dp))
-                            Spacer(Modifier.width(6.dp))
-                            Text("Watch Now", style = MaterialTheme.typography.titleSmall)
-                        }
-                        val infoTouch = rememberGlassTouch()
-                        Box(
-                            Modifier.size(48.dp).liquidTouch(infoTouch, 1.18f)
+                        // a frosted pill, a hairline rim, a white play triangle and PLAY: the whole card is the tap target too
+                        val playTouch = rememberGlassTouch()
+                        Row(
+                            Modifier.height(46.dp)
+                                .liquidTouch(playTouch, 1.12f)
                                 .clip(androidx.compose.foundation.shape.CircleShape)
-                                .background(MaterialTheme.colorScheme.surface.copy(alpha = 0.38f))
-                                .border(1.dp, MaterialTheme.colorScheme.onSurface.copy(alpha = 0.22f), androidx.compose.foundation.shape.CircleShape),
-                            contentAlignment = Alignment.Center
+                                .background(Color(0xFF4A4340).copy(alpha = 0.58f))
+                                .border(1.5.dp, Color.White.copy(alpha = 0.55f), androidx.compose.foundation.shape.CircleShape)
+                                .clickable(enabled = showing) { onOpen(card, sharedKey) }
+                                .padding(horizontal = 34.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.Center
                         ) {
-                            IconButton(onClick = { onOpen(card, sharedKey) }, enabled = showing) {
-                                Icon(
-                                    Icons.Outlined.Info,
-                                    contentDescription = "Details",
-                                    tint = MaterialTheme.colorScheme.onSecondaryContainer
-                                )
-                            }
+                            Icon(Icons.Filled.PlayArrow, contentDescription = null, tint = Color.White, modifier = Modifier.size(24.dp))
+                            Spacer(Modifier.width(8.dp))
+                            Text(
+                                "PLAY", color = Color.White, fontSize = 18.sp,
+                                fontWeight = FontWeight.Medium, letterSpacing = 0.6.sp
+                            )
                         }
                     }
                 }

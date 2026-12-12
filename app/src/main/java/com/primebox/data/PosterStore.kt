@@ -79,5 +79,23 @@ object PosterStore {
         }
     }
 
+    /** A small decoded copy of the saved thumbnail, for notifications; null until it has been saved. */
+    fun bitmap(context: Context, url: String?, maxPx: Int = 256): android.graphics.Bitmap? {
+        if (url.isNullOrBlank()) return null
+        val app = context.applicationContext
+        if (!url.startsWith("http")) return null
+        val f = fileFor(app, url)
+        if (!f.exists() || f.length() == 0L) { ensure(app, url); return null }
+        return runCatching {
+            val bounds = android.graphics.BitmapFactory.Options().apply { inJustDecodeBounds = true }
+            android.graphics.BitmapFactory.decodeFile(f.path, bounds)
+            var sample = 1
+            while (bounds.outWidth / (sample * 2) >= maxPx && bounds.outHeight / (sample * 2) >= maxPx) sample *= 2
+            android.graphics.BitmapFactory.decodeFile(
+                f.path, android.graphics.BitmapFactory.Options().apply { inSampleSize = sample }
+            )
+        }.getOrNull()
+    }
+
     fun ensureAll(context: Context, urls: Collection<String?>) = urls.forEach { ensure(context, it) }
 }

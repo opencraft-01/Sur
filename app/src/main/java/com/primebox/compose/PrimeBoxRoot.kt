@@ -163,7 +163,8 @@ fun PrimeBoxRoot(
 
     // Scroll positions live above the navigation graph, so coming back from a detail
     // page restores exactly where the user was instead of jumping to the top.
-    val homeListState = rememberSaveable(saver = LazyListState.Saver) { LazyListState() }
+    // not saveable on purpose: after the system restores a killed app the list must start at the top, not part-way down
+    val homeListState = remember { LazyListState() }
     val libraryListState = rememberSaveable(saver = LazyListState.Saver) { LazyListState() }
 
     val current = stack.last()
