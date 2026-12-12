@@ -705,8 +705,8 @@ fun PlayerScreen(
         // the blurred copy of the picture spills above and below the film (also when the status bar is hidden), so the
         // film never sits as a hard rectangle: it melts into the glow, and the glow melts into the page
         val statusInset = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
-        val ambientTop = statusInset + 60.dp
-        val ambientBottom = 40.dp
+        val ambientTop = statusInset + 52.dp
+        val ambientBottom = 26.dp
         Box(if (inlineMode) Modifier.fillMaxWidth() else Modifier.fillMaxSize()) {
             if (inlineMode && com.primebox.data.Store.ambientGlow) {
                 AmbientBackdrop(
@@ -746,7 +746,7 @@ fun PlayerScreen(
                         .glassSource(videoHaze)
                         // the picture dissolves into the shade around it at its top and bottom edge, so
                         // there is no line where the film stops and the page starts
-                        .then(if (inlineMode) Modifier.edgeFeather(top = 24.dp, bottom = 40.dp) else Modifier)
+                        .then(if (inlineMode) Modifier.edgeFeather(top = 10.dp, bottom = 14.dp) else Modifier)
                 )
 
                 if (error == null && !minimized) {

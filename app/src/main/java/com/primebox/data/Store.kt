@@ -333,6 +333,12 @@ object Store {
         get() = sp.getBoolean("player_haptics", true)
         set(value) = sp.edit().putBoolean("player_haptics", value).apply()
 
+    /** The repository version we last installed for an extension, so a version mismatch can never loop updates. */
+    fun extInstalledVersion(name: String): Int = sp.getInt("ext_installed_ver_" + name, 0)
+    fun setExtInstalledVersion(name: String, version: Int) {
+        sp.edit().putInt("ext_installed_ver_" + name, version).apply()
+    }
+
     /** Highest version we already offered to the user. */
     var lastPromptedUpdate: Int
         get() = sp.getInt("last_prompted_update", 0)

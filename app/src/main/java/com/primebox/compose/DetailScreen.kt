@@ -2,6 +2,9 @@
 
 package com.primebox.compose
 
+import androidx.compose.material.icons.filled.Pause
+import androidx.compose.material.icons.filled.DownloadDone
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.layout.navigationBarsIgnoringVisibility
 import androidx.compose.foundation.layout.statusBarsIgnoringVisibility
@@ -9,6 +12,7 @@ import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.requiredHeight
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.draw.blur
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.unit.sp
 import androidx.compose.foundation.shape.CircleShape
 import android.content.Intent
@@ -128,7 +132,8 @@ fun DetailScreen(
     sharedKey: String,
     ctx: SharedCtx? = null,
     onBack: () -> Unit,
-    onPlay: (ExtractorLink, String) -> Unit
+    onPlay: (ExtractorLink, String) -> Unit,
+    onPlayLocal: (java.io.File, String) -> Unit = { _, _ -> }
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -324,6 +329,24 @@ fun DetailScreen(
     val activeSeason = if (seasons.size > 1) (season?.takeIf { it in seasons } ?: seasons.first()) else null
     val shownEpisodes = if (activeSeason == null) episodes else episodes.filter { it.season == activeSeason }
 
+    // ---- what of this title is already on the phone ----
+    val myDownloads by Downloader.items.collectAsStateWithLifecycle()
+    val titleDownloads = myDownloads.filter { it.contentUrl == url }
+    /** The best download of one episode: a finished one first, else whichever is furthest along. */
+    fun downloadOf(ep: Episode, index: Int): Downloader.Item? {
+        val number = ep.episode ?: (index + 1)
+        return titleDownloads
+            .filter { it.episode == number && (it.season ?: 0) == (ep.season ?: 0) }
+            .maxByOrNull { (if (it.state == Downloader.State.DONE) 1000 else 0) + it.progress }
+    }
+    val isSeries = loaded != null && loaded !is MovieLoadResponse && shownEpisodes.isNotEmpty()
+    val anyEpisodeDownloaded = isSeries && shownEpisodes.withIndex().any { (i, e) ->
+        downloadOf(e, i)?.let { it.state != Downloader.State.FAILED } == true
+    }
+    val everythingDownloaded = if (isSeries) {
+        shownEpisodes.withIndex().all { (i, e) -> downloadOf(e, i)?.state == Downloader.State.DONE }
+    } else titleDownloads.any { it.state == Downloader.State.DONE }
+
     fun primaryData(): String = when {
         loaded is MovieLoadResponse -> loaded.dataUrl
         else -> selectedEpisode?.data ?: episodes.firstOrNull()?.data ?: url
@@ -335,11 +358,20 @@ fun DetailScreen(
             say("Torrent downloads are not supported")
             return
         }
+        // one episode of a series gets its own name ("Title · Episode 3") and remembers which series it belongs to
+        val ep: Episode? = if (loaded is MovieLoadResponse) null else (selectedEpisode ?: shownEpisodes.firstOrNull())
+        val epNumber: Int? = ep?.let { it.episode ?: (shownEpisodes.indexOf(it).takeIf { i -> i >= 0 }?.plus(1) ?: 1) }
         Downloader.start(
             context,
             Downloader.Item(
                 id = Downloader.idFor(link.url),
-                title = displayTitle,
+                title = if (ep != null && epNumber != null)
+                    "$displayTitle · " + com.primebox.data.EpisodeLabels.full(ep.season, epNumber, ep.name, seasons.size > 1)
+                else displayTitle,
+                contentUrl = url,
+                contentTitle = displayTitle,
+                season = ep?.season,
+                episode = epNumber,
                 poster = poster,
                 url = link.url,
                 referer = link.referer,
@@ -349,7 +381,6 @@ fun DetailScreen(
                 provider = provider?.name ?: ""
             )
         )
-        say("Download started — see Library")
     }
 
     /** Opens the confirm sheet (thumbnail, name, size) instead of downloading blindly. */
@@ -388,9 +419,59 @@ fun DetailScreen(
 
     // ---- UI ----
     Box(Modifier.fillMaxSize().detailTransformTarget(ctx, sharedKey).background(MaterialTheme.colorScheme.surface)) {
+        // The colour behind the title, the chips and Watch now lives here, BEHIND the list, and follows the scroll.
+        // (Inside the header item it vanished as soon as the header scrolled off, even though Watch now was
+        // still on screen, and came back late when scrolling up again.)
+        val listState = androidx.compose.foundation.lazy.rememberLazyListState()
+        val echoLeaving = ctx?.av?.transition?.targetState == androidx.compose.animation.EnterExitState.PostExit
+        var echoOn by remember { mutableStateOf(false) }
+        androidx.compose.runtime.LaunchedEffect(Unit) {
+            kotlinx.coroutines.delay(if (sharedKey.startsWith("hero|")) 40L else 260L); echoOn = true
+        }
+        val echoAlpha by androidx.compose.animation.core.animateFloatAsState(
+            if (echoOn && !echoLeaving) 1f else 0f,
+            androidx.compose.animation.core.tween(if (echoOn && !echoLeaving) 320 else 80),
+            label = "detailEchoA"
+        )
+        Box(
+            Modifier.fillMaxWidth()
+                .requiredHeight(520.dp)
+                .offset {
+                    val info = listState.layoutInfo.visibleItemsInfo
+                    val first = info.firstOrNull { it.index == 0 }
+                    val second = info.firstOrNull { it.index == 1 }
+                    val y = when {
+                        first != null -> first.offset + 270.dp.roundToPx()
+                        second != null -> second.offset + (270.dp - 460.dp).roundToPx()
+                        else -> -10000
+                    }
+                    androidx.compose.ui.unit.IntOffset(0, y)
+                }
+                .graphicsLayer {
+                    alpha = echoAlpha
+                    compositingStrategy = androidx.compose.ui.graphics.CompositingStrategy.Offscreen
+                }
+                .drawWithContent {
+                    drawContent()
+                    drawRect(
+                        brush = Brush.verticalGradient(
+                            0f to Color.Transparent, 0.22f to Color.Black, 0.72f to Color.Black, 1f to Color.Transparent
+                        ),
+                        blendMode = androidx.compose.ui.graphics.BlendMode.DstIn
+                    )
+                }
+        ) {
+            PosterArt(
+                loaded?.backgroundPosterUrl ?: loaded?.posterUrl ?: poster, displayTitle,
+                Modifier.fillMaxSize().blur(56.dp, androidx.compose.ui.draw.BlurredEdgeTreatment.Unbounded),
+                crossfadeMillis = 0
+            )
+            Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.32f)))
+        }
 GlassPage(Modifier.fillMaxSize()) {
         LazyColumn(
             Modifier.fillMaxSize(),
+            state = listState,
             contentPadding = PaddingValues(bottom = WindowInsets.navigationBarsIgnoringVisibility.asPaddingValues().calculateBottomPadding() + 24.dp)
         ) {
             // ---- header: artwork, scrim, title ----
@@ -410,7 +491,7 @@ GlassPage(Modifier.fillMaxSize()) {
                     ),
                     label = "detailHeaderH"
                 )
-                Box(Modifier.fillMaxWidth().height(headerH)) {
+                Box(Modifier.fillMaxWidth().height(headerH).clipToBounds()) {
                     val glassState = rememberGlassState()
                     val topBlurH = WindowInsets.statusBarsIgnoringVisibility.asPaddingValues().calculateTopPadding() + 60.dp
                     val surfaceC = MaterialTheme.colorScheme.surface
@@ -614,12 +695,16 @@ GlassPage(Modifier.fillMaxSize()) {
                             if (linksLoading) "Finding sources…" else "Watch now",
                             loading = linksLoading
                         ) { watchNow() } else FlowAction(
-                            Icons.Filled.Download,
-                            if (linksLoading) "Finding links…" else "Download",
+                            if (everythingDownloaded) Icons.Filled.DownloadDone else Icons.Filled.Download,
+                            if (linksLoading) "Finding links…" else if (everythingDownloaded) "Downloaded" else "Download",
                             loading = linksLoading
-                        ) { openDownload() },
+                        ) { if (everythingDownloaded) DownloadToast.show(displayTitle, poster, "Already downloaded") else openDownload() },
                         extras = listOf(
-                            *if (playable) arrayOf(FlowAction(Icons.Filled.Download, "Download") { openDownload() }) else emptyArray(),
+                            *if (playable) arrayOf(
+                                FlowAction(if (everythingDownloaded) Icons.Filled.DownloadDone else Icons.Filled.Download, if (everythingDownloaded) "Downloaded" else "Download") {
+                                    if (everythingDownloaded) DownloadToast.show(displayTitle, poster, "Already downloaded") else openDownload()
+                                }
+                            ) else emptyArray(),
                             FlowAction(Icons.Filled.Share, "Share") {
                                 val send = Intent(Intent.ACTION_SEND).apply {
                                     type = "text/plain"
@@ -791,11 +876,20 @@ GlassPage(Modifier.fillMaxSize()) {
                         // a landscape still: the episode's own when the provider has one, else the title's backdrop
                         val thumbUrl = episode.posterUrl?.takeIf { it.isNotBlank() }
                             ?: loaded?.backgroundPosterUrl ?: loaded?.posterUrl ?: poster
+                        val epDl = downloadOf(episode, index)
+                        val epDone = epDl?.state == Downloader.State.DONE
+                        val epBusy = epDl != null && (epDl.state == Downloader.State.RUNNING ||
+                            epDl.state == Downloader.State.QUEUED || epDl.state == Downloader.State.PAUSED)
+                        // once something of the series is on the phone, the episodes that are not get dimmed
+                        val epDim = anyEpisodeDownloaded && !epDone && !epBusy
+                        val epDimAlpha by androidx.compose.animation.core.animateFloatAsState(
+                            if (epDim) 0.5f else 1f, androidx.compose.animation.core.tween(320), label = "epDim"
+                        )
                         Surface(
                             shape = segmentShape(index, shownEpisodes.size, outer = 24.dp, inner = 6.dp),
                             color = if (selectedEpisode == episode) MaterialTheme.colorScheme.secondaryContainer
                             else MaterialTheme.colorScheme.surfaceContainer,
-                            modifier = Modifier.padding(horizontal = 24.dp, vertical = 1.dp)
+                            modifier = Modifier.padding(horizontal = 24.dp, vertical = 1.dp).graphicsLayer { alpha = epDimAlpha }
                         ) {
                         ListItem(
                             headlineContent = { Text(label, maxLines = 1, overflow = TextOverflow.Ellipsis, fontWeight = FontWeight.SemiBold) },
@@ -825,15 +919,57 @@ GlassPage(Modifier.fillMaxSize()) {
                                 }
                             },
                             trailingContent = {
-                                Icon(Icons.Filled.PlayArrow, contentDescription = "Sources", tint = MaterialTheme.colorScheme.primary)
+                                when {
+                                    epDone -> Icon(
+                                        Icons.Filled.DownloadDone, contentDescription = "Downloaded",
+                                        tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(28.dp)
+                                    )
+                                    epBusy -> Box(
+                                        Modifier.size(40.dp).clip(CircleShape).clickable {
+                                            // tap the ring to stop, tap again to carry on
+                                            if (epDl!!.state == Downloader.State.PAUSED) Downloader.start(context, epDl)
+                                            else Downloader.pause(epDl)
+                                        },
+                                        contentAlignment = Alignment.Center
+                                    ) {
+                                        androidx.compose.material3.CircularProgressIndicator(
+                                            progress = { (epDl!!.progress / 100f).coerceIn(0f, 1f) },
+                                            strokeWidth = 3.dp, modifier = Modifier.size(30.dp)
+                                        )
+                                        Icon(
+                                            if (epDl!!.state == Downloader.State.PAUSED) Icons.Filled.PlayArrow else Icons.Filled.Pause,
+                                            contentDescription = if (epDl.state == Downloader.State.PAUSED) "Continue" else "Stop",
+                                            tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(16.dp)
+                                        )
+                                    }
+                                    else -> Row(verticalAlignment = Alignment.CenterVertically) {
+                                        IconButton(onClick = {
+                                            // straight to the quality list for this episode, in download mode
+                                            selectedEpisode = episode
+                                            autoPlay = false
+                                            downloadMode = true
+                                            showSources = true
+                                            fetchLinks(episode.data)
+                                        }) {
+                                            Icon(Icons.Filled.Download, contentDescription = "Download this episode", tint = MaterialTheme.colorScheme.primary)
+                                        }
+                                        Icon(Icons.Filled.PlayArrow, contentDescription = "Sources", tint = MaterialTheme.colorScheme.primary)
+                                    }
+                                }
                             },
                             colors = ListItemDefaults.colors(containerColor = Color.Transparent),
                             modifier = Modifier.clickable {
-                                selectedEpisode = episode
-                                autoPlay = false
-                                downloadMode = false
-                                showSources = true
-                                fetchLinks(episode.data)
+                                val file = epDl?.filePath?.let { java.io.File(it) }
+                                if (epDone && file != null && file.exists()) {
+                                    // downloaded: play the file on the phone
+                                    onPlayLocal(file, "$displayTitle · " + com.primebox.data.EpisodeLabels.full(episode.season, episode.episode ?: (index + 1), episode.name, seasons.size > 1))
+                                } else {
+                                    selectedEpisode = episode
+                                    autoPlay = false
+                                    downloadMode = false
+                                    showSources = true
+                                    fetchLinks(episode.data)
+                                }
                             }
                         )
                         }
@@ -855,15 +991,14 @@ GlassPage(Modifier.fillMaxSize()) {
             cached = { synchronized(linkCache) { linkCache[it] } },
             store = { k, v -> synchronized(linkCache) { linkCache[k] = v } },
             onDismiss = { showSeriesDl = false },
+            seriesUrl = url,
+            multiSeason = seasons.size > 1,
             onStarted = { started, skipped ->
                 showSeriesDl = false
-                say(
-                    when {
-                        started == 0 && skipped > 0 -> "Already downloading or downloaded"
-                        skipped > 0 -> "$started download(s) started, $skipped already there"
-                        else -> "$started download(s) started — see Downloads"
-                    }
-                )
+                // the new pop-up from the bottom is the only announcement; the old white bar is gone
+                if (started == 0 && skipped > 0) {
+                    DownloadToast.show(displayTitle, poster, "Already downloading or downloaded")
+                }
             }
         )
     }

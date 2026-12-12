@@ -100,6 +100,7 @@ fun LibraryScreen(
         androidx.activity.result.contract.ActivityResultContracts.RequestMultiplePermissions()
     ) { loadDeviceVideos() }
     var confirmClear by remember { mutableStateOf(false) }
+    var pendingDeleteGroup by remember { mutableStateOf<DlEntry.Series?>(null) }
 
     val glassState = rememberGlassState()
     var headerPx by remember { mutableIntStateOf(0) }
@@ -167,7 +168,20 @@ GlassPage(Modifier.fillMaxSize()) {
                 )
             } else {
                 LazyColumn(state = listState, contentPadding = PaddingValues(top = headerDp, bottom = 16.dp + LocalBarInset.current)) {
-                    items(downloads, key = { it.id }) { item ->
+                    // episodes of one series fold into a single card; tapping it opens the series with every episode
+                    val entries = groupDownloads(downloads)
+                    items(entries, key = { it.key }) { entry ->
+                        if (entry is DlEntry.Series) {
+                            Column(Modifier.animateItem()) {
+                                SeriesGroupRow(
+                                    group = entry,
+                                    onClick = { onOpenDetail(entry.contentUrl, entry.title, entry.poster, entry.provider) },
+                                    onLongPress = { pendingDeleteGroup = entry }
+                                )
+                            }
+                            return@items
+                        }
+                        val item = (entry as DlEntry.Single).item
                         Column(Modifier.animateItem()) {
                         DownloadRow(
                             item = item,
@@ -303,6 +317,22 @@ GlassPage(Modifier.fillMaxSize()) {
         )
     }
 
+    pendingDeleteGroup?.let { group ->
+        AlertDialog(
+            containerColor = glassSheetColor(MaterialTheme.colorScheme.surfaceContainerHigh),
+            onDismissRequest = { pendingDeleteGroup = null },
+            title = { GlassWindowBlur(); Text("Delete all episodes?") },
+            text = { Text("All ${group.items.size} downloaded episodes of “${group.title}” will be removed from this device.") },
+            confirmButton = {
+                TextButton(onClick = {
+                    group.items.forEach { Downloader.delete(it) }
+                    pendingDeleteGroup = null
+                }) { Text("Delete") }
+            },
+            dismissButton = { TextButton(onClick = { pendingDeleteGroup = null }) { Text("Cancel") } }
+        )
+    }
+
     pendingDelete?.let { item ->
         AlertDialog(
             containerColor = glassSheetColor(MaterialTheme.colorScheme.surfaceContainerHigh),
@@ -389,7 +419,10 @@ private fun DownloadRow(
         Box(
             Modifier.size(width = 112.dp, height = 68.dp)
                 .clip(androidx.compose.foundation.shape.RoundedCornerShape(16.dp))
-                .clickable(enabled = inProgress, onClick = onTogglePause),
+                .clickable(enabled = inProgress || item.state == Downloader.State.DONE) {
+                    // while it downloads the picture stops / carries on; once it is done the picture plays it
+                    if (inProgress) onTogglePause() else onClick()
+                },
             contentAlignment = Alignment.Center
         ) {
             PosterArt(
@@ -401,6 +434,13 @@ private fun DownloadRow(
                 ),
                 showTitleFallback = false
             )
+            if (item.state == Downloader.State.DONE) {
+                Box(
+                    Modifier.size(32.dp).clip(androidx.compose.foundation.shape.CircleShape)
+                        .background(Color.Black.copy(alpha = 0.5f)),
+                    contentAlignment = Alignment.Center
+                ) { Icon(Icons.Filled.PlayArrow, contentDescription = "Play", tint = Color.White, modifier = Modifier.size(20.dp)) }
+            }
             if (paused) {
                 Box(
                     Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.45f)),
@@ -456,6 +496,124 @@ private fun DownloadRow(
                     modifier = Modifier.padding(top = 4.dp)
                 )
             }
+        }
+    }
+}
+
+
+/** What the Downloads list shows: a single file, or one card standing for every downloaded episode of a series. */
+sealed interface DlEntry {
+    val key: String
+
+    data class Single(val item: Downloader.Item) : DlEntry {
+        override val key: String get() = item.id
+    }
+
+    data class Series(
+        val contentUrl: String,
+        val title: String,
+        val poster: String?,
+        val provider: String,
+        val items: List<Downloader.Item>
+    ) : DlEntry {
+        override val key: String get() = "series|$contentUrl"
+    }
+}
+
+/** Episodes with the same detail page fold into one [DlEntry.Series], placed where the first of them sat. */
+private fun groupDownloads(all: List<Downloader.Item>): List<DlEntry> {
+    val groups = LinkedHashMap<String, MutableList<Downloader.Item>>()
+    val order = ArrayList<Any>()
+    for (item in all) {
+        val cu = item.contentUrl
+        if (cu != null && item.episode != null) {
+            groups.getOrPut(cu) { ArrayList<Downloader.Item>().also { order.add(cu) } }.add(item)
+        } else order.add(item)
+    }
+    return order.map { o ->
+        if (o is Downloader.Item) DlEntry.Single(o)
+        else {
+            val list = groups.getValue(o as String)
+            val first = list.first()
+            DlEntry.Series(
+                contentUrl = o,
+                title = first.contentTitle ?: first.title.substringBefore(" · "),
+                poster = list.firstNotNullOfOrNull { it.poster },
+                provider = first.provider,
+                items = list.sortedWith(compareBy({ it.season ?: 0 }, { it.episode ?: 0 }))
+            )
+        }
+    }
+}
+
+@OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
+@Composable
+private fun SeriesGroupRow(group: DlEntry.Series, onClick: () -> Unit, onLongPress: () -> Unit) {
+    val interaction = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
+    val press = rememberPressScale(interaction)
+    val shape = androidx.compose.foundation.shape.RoundedCornerShape(24.dp)
+    val ready = group.items.count { it.state == Downloader.State.DONE }
+    val busy = group.items.filter {
+        it.state == Downloader.State.RUNNING || it.state == Downloader.State.QUEUED
+    }
+    val stopped = group.items.count { it.state == Downloader.State.PAUSED }
+    val failed = group.items.count { it.state == Downloader.State.FAILED }
+    val totalSize = group.items.sumOf { it.filePath?.let { p -> File(p).length() } ?: 0L }
+    Row(
+        Modifier
+            .padding(horizontal = 24.dp, vertical = 6.dp)
+            .graphicsLayer { scaleX = press.value; scaleY = press.value }
+            .fillMaxWidth()
+            .clip(shape)
+            .background(MaterialTheme.colorScheme.surfaceContainer)
+            .combinedClickable(interactionSource = interaction, indication = null, onClick = onClick, onLongClick = onLongPress)
+            .padding(10.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Box(Modifier.size(width = 112.dp, height = 68.dp).clip(androidx.compose.foundation.shape.RoundedCornerShape(16.dp))) {
+            PosterArt(group.poster, group.title, Modifier.fillMaxSize(), showTitleFallback = false)
+            Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.25f)))
+            Text(
+                "${group.items.size}",
+                style = MaterialTheme.typography.labelLarge,
+                fontWeight = androidx.compose.ui.text.font.FontWeight.Bold,
+                color = Color.White,
+                modifier = Modifier.align(Alignment.BottomStart).padding(6.dp)
+                    .background(Color.Black.copy(alpha = 0.6f), androidx.compose.foundation.shape.CircleShape)
+                    .padding(horizontal = 9.dp, vertical = 2.dp)
+            )
+        }
+        androidx.compose.foundation.layout.Spacer(Modifier.width(14.dp))
+        Column(Modifier.weight(1f)) {
+            Text(
+                group.title, maxLines = 2, overflow = TextOverflow.Ellipsis,
+                fontSize = 16.sp, lineHeight = 20.sp,
+                fontWeight = androidx.compose.ui.text.font.FontWeight.Bold
+            )
+            Text(
+                buildList {
+                    add("${group.items.size} episode${if (group.items.size == 1) "" else "s"}")
+                    if (ready > 0) add("$ready ready")
+                    if (busy.isNotEmpty()) add("${busy.size} downloading")
+                    if (stopped > 0) add("$stopped stopped")
+                    if (failed > 0) add("$failed failed")
+                }.joinToString("  •  "),
+                color = if (failed > 0) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary,
+                fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.padding(top = 3.dp)
+            )
+            if (busy.isNotEmpty()) {
+                WavyProgress(
+                    progress = busy.sumOf { it.progress } / (busy.size * 100f),
+                    modifier = Modifier.padding(top = 8.dp)
+                )
+            }
+            Text(
+                "Tap to see every episode" + if (totalSize > 0) "  •  ${bytesLabel(totalSize)}" else "",
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(top = 4.dp)
+            )
         }
     }
 }

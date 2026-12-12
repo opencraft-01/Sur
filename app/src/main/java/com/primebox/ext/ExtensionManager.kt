@@ -649,6 +649,29 @@ object ExtensionManager {
         }
     }
 
+    /** An extension whose repository version is newer than the one installed. */
+    data class Outdated(val plugin: RepoPlugin, val have: Int)
+
+    /** Reads every configured repository and returns the installed extensions that have a newer version there. */
+    suspend fun outdated(): List<Outdated> = withContext(Dispatchers.IO) {
+        val repos = com.primebox.data.Store.repositories
+        if (repos.isEmpty()) return@withContext emptyList()
+        val installedVersions = synchronized(loadedMap) {
+            loadedMap.values.associate { File(it.path).nameWithoutExtension to it.version }
+        }
+        val found = LinkedHashMap<String, Outdated>()
+        for (repoUrl in repos) {
+            val info = runCatching { fetchRepo(repoUrl) }.getOrNull() ?: continue
+            for (plugin in info.plugins) {
+                val have = installedVersions[plugin.internalName] ?: installedVersions[sanitize(plugin.internalName)] ?: continue
+                // a version we already installed once is never offered again, even if the manifest inside reads lower
+                val done = maxOf(have, com.primebox.data.Store.extInstalledVersion(plugin.internalName))
+                if (plugin.version > done) found[plugin.internalName] = Outdated(plugin, have)
+            }
+        }
+        found.values.toList()
+    }
+
     /** Result of a bulk update: how many extensions were installed or refreshed. */
     data class BulkReport(val updated: Int, val failed: Int, val message: String)
 
@@ -849,11 +872,13 @@ object ExtensionManager {
             tmp.delete()
             if (alreadyLoaded) {
                 // the old classes are still in memory and cannot be swapped out at runtime
+                com.primebox.data.Store.setExtInstalledVersion(plugin.internalName, plugin.version)
                 _restartRequired.value = true
                 return@withContext true to "Updated ${plugin.name} — restart PrimeBox to apply"
             }
             val ok = loadFile(context, target)
             if (ok) {
+                com.primebox.data.Store.setExtInstalledVersion(plugin.internalName, plugin.version)
                 com.primebox.data.Store.setPluginMeta(plugin.internalName, plugin.iconUrl, plugin.language)
             }
             ok to if (ok) "Installed ${plugin.name}" else (lastError ?: "Downloaded, but extension failed to load")

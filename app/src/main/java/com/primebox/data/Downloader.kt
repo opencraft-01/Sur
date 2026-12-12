@@ -55,8 +55,16 @@ object Downloader {
         val totalBytes: Long = 0L,
         val speed: Long = 0L,
         val indeterminate: Boolean = false,
-        val error: String? = null
-    )
+        val error: String? = null,
+        /** the detail page this came from (a film or a whole series), so Downloads can group and reopen it */
+        val contentUrl: String? = null,
+        val contentTitle: String? = null,
+        /** set for an episode of a series */
+        val season: Int? = null,
+        val episode: Int? = null
+    ) {
+        val isEpisode: Boolean get() = contentUrl != null && episode != null
+    }
 
     private val client = OkHttpClient.Builder()
         .connectTimeout(20, TimeUnit.SECONDS)
@@ -115,7 +123,11 @@ object Downloader {
                     // shown as failed, so "tap to retry" (with resume) is available
                     state = if (done) State.DONE else if (o.optString("state") == "PAUSED") State.PAUSED else State.FAILED,
                     progress = if (done) 100 else o.optInt("progress", 0),
-                    filePath = if (done) path else null
+                    filePath = if (done) path else null,
+                    contentUrl = o.optString("contentUrl").ifBlank { null },
+                    contentTitle = o.optString("contentTitle").ifBlank { null },
+                    season = if (o.has("season")) o.optInt("season") else null,
+                    episode = if (o.has("episode")) o.optInt("episode") else null
                 )
             }
             _items.value = restoredItems
@@ -184,6 +196,9 @@ object Downloader {
     fun idFor(url: String): String = Integer.toHexString(url.hashCode())
 
     fun stateOf(url: String): State? = find(idFor(url))?.state
+
+    /** Every download that belongs to one detail page (a film's single file, or a series' episodes). */
+    fun forContent(contentUrl: String): List<Item> = _items.value.filter { it.contentUrl == contentUrl }
 
     /**
      * Best-effort size of a download before it starts. Direct files: Content-Length (HEAD, then a
@@ -553,6 +568,12 @@ object Downloader {
             item.headers.forEach { (k, v) -> headers.put(k, v) }
             array.put(
                 JSONObject()
+                    .put("contentUrl", item.contentUrl ?: "")
+                    .put("contentTitle", item.contentTitle ?: "")
+                    .apply {
+                        item.season?.let { put("season", it) }
+                        item.episode?.let { put("episode", it) }
+                    }
                     .put("id", item.id)
                     .put("title", item.title)
                     .put("poster", item.poster ?: "")

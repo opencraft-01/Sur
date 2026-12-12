@@ -256,7 +256,7 @@ fun HomeScreen(
                             // Ask the extension for everything it can give: every main page
                             // entry, and the first PAGES pages of each, then merge the rows so
                             // each one is as full as the provider allows.
-                            val PAGES = 3
+                            val PAGES = 4
                             val pages = api.mainPage.ifEmpty { listOf(MainPageData("", "", false)) }
                             val byName = LinkedHashMap<String, HomeCache.Row>()
                             for (page in pages) {
@@ -346,9 +346,28 @@ fun HomeScreen(
         }
         val fromRows = movieRows.flatMap { row -> row.items.filter { isFilm(row.name, it.type) } }
         val anyMovie = visibleRows.flatMap { row -> row.items.filter { isFilm(row.name, it.type) } }
-        val pool = (fromRows.ifEmpty { anyMovie }).distinctBy { it.url }
+        // Hindi and Bengali first, and titles from the freshest shelves ("latest", "new", "trending") before the rest
+        fun fresh(rowName: String): Boolean {
+            val n = rowName.lowercase()
+            return listOf("latest", "new", "recent", "added", "trend", "popular", "release").any { n.contains(it) }
+        }
+        fun wanted(lang: String?): Boolean {
+            val l = lang?.lowercase().orEmpty()
+            return l.startsWith("hi") || l.startsWith("bn") || l == "multi"
+        }
+        val ranked = movieRows.flatMap { row -> row.items.filter { isFilm(row.name, it.type) }.map { it to fresh(row.name) } }
+            .ifEmpty { visibleRows.flatMap { row -> row.items.filter { isFilm(row.name, it.type) }.map { it to fresh(row.name) } } }
+            .filter { !it.first.poster.isNullOrBlank() }
+            .distinctBy { it.first.url }
+        val pool = (
+            ranked.filter { wanted(it.first.lang) && it.second } +
+                ranked.filter { wanted(it.first.lang) && !it.second } +
+                ranked.filter { !wanted(it.first.lang) && it.second } +
+                ranked.filter { !wanted(it.first.lang) && !it.second }
+            ).map { it.first }.distinctBy { it.url }
+        // a long carousel, not five or six: up to 24 titles, rotated on every reload
         if (pool.isEmpty()) emptyList()
-        else (0 until minOf(8, pool.size)).map { pool[(it + reload * 3) % pool.size] }
+        else (0 until minOf(24, pool.size)).map { pool[(it + reload * 3) % pool.size] }
     }
 
     val continueWatching = remember(refreshKey) {

@@ -59,6 +59,7 @@ import androidx.compose.material3.TextFieldDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -113,6 +114,7 @@ fun SearchScreen(
     var searched by SearchSession::searched
     var loading by remember { mutableStateOf(false) }
     var debouncing by remember { mutableStateOf(false) }
+    var searchId by remember { mutableIntStateOf(0) }
     var error by SearchSession::error
     var noExtension by SearchSession::noExtension
     var recent by remember { mutableStateOf(Store.recentSearches()) }
@@ -146,6 +148,7 @@ fun SearchScreen(
         Store.addRecentSearch(q)
         recent = Store.recentSearches()
         job?.cancel() // an older, slower search must not overwrite the newest one
+        val myId = ++searchId
         loading = true
         error = null
         job = scope.launch {
@@ -172,12 +175,15 @@ fun SearchScreen(
                     jobs.awaitAll().flatten().distinctBy { it.url }
                         .sortedByDescending { it.api?.contains("MovieBox", true) == true }
                 }
-                searched = true
-                results = if (Store.adultMode) found else found.filter { !Store.isAdult(it.name) }
-                error = if (found.isEmpty()) "No source returned results for \"$q\"" else null
+                if (myId == searchId) {
+                    searched = true
+                    results = if (Store.adultMode) found else found.filter { !Store.isAdult(it.name) }
+                    error = if (found.isEmpty()) "No source returned results for \"$q\"" else null
+                }
             } finally {
-                // a cancelled search must never leave the spinner running
-                loading = false
+                // a cancelled search must never leave the spinner running, but an old one finishing
+                // late must not switch the loading state off for the newer search that replaced it
+                if (myId == searchId) loading = false
             }
         }
     }
@@ -185,7 +191,11 @@ fun SearchScreen(
     // live search: fire after a short pause in typing, not only on the keyboard action
     LaunchedEffect(query) {
         val q = query.trim()
-        if (q.length < 2) { debouncing = false; return@LaunchedEffect }
+        if (q.length < 2) {
+            debouncing = false
+            if (loading) { job?.cancel(); searchId++; loading = false }
+            return@LaunchedEffect
+        }
         // the placeholder cards start the moment typing starts, not after the pause
         debouncing = true
         try {

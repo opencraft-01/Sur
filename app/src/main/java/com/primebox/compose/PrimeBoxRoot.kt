@@ -101,6 +101,9 @@ import com.primebox.data.Store
 import com.primebox.data.Updater
 import com.lagradost.cloudstream3.MainAPI
 import com.primebox.ext.ExtensionManager
+import com.primebox.ext.ExtensionUpdates
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
 import com.primebox.ext.Languages
 import com.primebox.ext.Providers
 
@@ -257,6 +260,30 @@ fun PrimeBoxRoot(
             stack.size > 1 -> pop()
             current != Route.Home -> selectTab(0)
             else -> com.primebox.data.DevLog.log("NAV", "back at Home: staying in the app")
+        }
+    }
+
+    // Extension updates from the server: checked when the app opens, every time it comes back to the front, and
+    // every 15 minutes while it stays open. A newer extension installs by itself and the app relaunches.
+    run {
+        val owner = androidx.lifecycle.compose.LocalLifecycleOwner.current
+        val scope = androidx.compose.runtime.rememberCoroutineScope()
+        LaunchedEffect(Unit) {
+            ExtensionManager.ready.first { it }
+            kotlinx.coroutines.delay(2500)
+            while (true) {
+                ExtensionUpdates.checkAndInstall(context)
+                kotlinx.coroutines.delay(15L * 60_000L)
+            }
+        }
+        androidx.compose.runtime.DisposableEffect(owner) {
+            val obs = androidx.lifecycle.LifecycleEventObserver { _, event ->
+                if (event == androidx.lifecycle.Lifecycle.Event.ON_START) {
+                    scope.launch { if (ExtensionManager.ready.value) ExtensionUpdates.checkAndInstall(context) }
+                }
+            }
+            owner.lifecycle.addObserver(obs)
+            onDispose { owner.lifecycle.removeObserver(obs) }
         }
     }
 
@@ -538,6 +565,9 @@ fun PrimeBoxRoot(
                                 sharedKey = route.sharedKey,
                                 ctx = ctx,
                                 onBack = { pop() },
+                                onPlayLocal = { file, title ->
+                                    openPlayer(Route.Player(android.net.Uri.fromFile(file).toString(), null, title, "Downloaded", emptyMap()))
+                                },
                                 onPlay = { link, title ->
                                     openPlayer(
                                         Route.Player(
@@ -637,6 +667,7 @@ fun PrimeBoxRoot(
     updateInfo?.let { info ->
         UpdateSheet(info) { updateInfo = null }
     }
+    ExtensionUpdatePopup()
 }
 
 @Composable

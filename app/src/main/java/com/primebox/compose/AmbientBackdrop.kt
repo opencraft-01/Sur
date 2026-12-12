@@ -82,14 +82,35 @@ fun AmbientBackdrop(playerView: PlayerView?, topBand: Dp, bottomBand: Dp, modifi
                 val videoH = size.height - top - bottom
                 if (videoH <= 0f) return@Canvas
                 val dstSize = IntSize(w.toInt() + 1, videoH.toInt() + 1)
-                fun picture() = drawImage(
+                // the picture itself, once
+                drawImage(
                     img, dstOffset = IntOffset(0, top.toInt()), dstSize = dstSize, filterQuality = FilterQuality.High
                 )
-                picture()
-                // reflected about the top edge, and about the bottom edge
-                clipRect(0f, 0f, w, top) { scale(1f, -1f, pivot = Offset(w / 2f, top)) { picture() } }
-                clipRect(0f, top + videoH, w, size.height) {
-                    scale(1f, -1f, pivot = Offset(w / 2f, top + videoH)) { picture() }
+                // The bands are NOT a mirror of the picture (a mirrored face or sky reads as a ghost, "waves"):
+                // only the picture's outermost rows are stretched outwards, so the glow is the edge's own colour
+                // flowing away from it, then blurred smooth.
+                val slice = (img.height * 0.07f).toInt().coerceIn(2, img.height)
+                if (top > 0f) {
+                    clipRect(0f, 0f, w, top + 1f) {
+                        scale(1f, -1f, pivot = Offset(w / 2f, top / 2f)) {
+                            drawImage(
+                                img, srcOffset = IntOffset(0, 0), srcSize = IntSize(img.width, slice),
+                                dstOffset = IntOffset(0, 0), dstSize = IntSize(w.toInt() + 1, top.toInt() + 1),
+                                filterQuality = FilterQuality.High
+                            )
+                        }
+                    }
+                }
+                if (bottom > 0f) {
+                    clipRect(0f, top + videoH - 1f, w, size.height) {
+                        scale(1f, -1f, pivot = Offset(w / 2f, top + videoH + bottom / 2f)) {
+                            drawImage(
+                                img, srcOffset = IntOffset(0, img.height - slice), srcSize = IntSize(img.width, slice),
+                                dstOffset = IntOffset(0, (top + videoH).toInt()), dstSize = IntSize(w.toInt() + 1, bottom.toInt() + 1),
+                                filterQuality = FilterQuality.High
+                            )
+                        }
+                    }
                 }
             }
         }

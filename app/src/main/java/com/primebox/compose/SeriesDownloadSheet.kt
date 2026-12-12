@@ -87,6 +87,9 @@ fun SeriesDownloadSheet(
     store: (String, List<ExtractorLink>) -> Unit,
     onDismiss: () -> Unit,
     onStarted: (Int, Int) -> Unit,
+    /** the series' own detail page, so its downloads group together and can be reopened from Downloads */
+    seriesUrl: String = "",
+    multiSeason: Boolean = false,
 ) {
     val context = LocalContext.current
     val results = remember { mutableStateMapOf<Int, List<ExtractorLink>>() }
@@ -153,9 +156,20 @@ fun SeriesDownloadSheet(
         }
         step = 1
     }
+    /** True when this episode already has a finished or running download for this series. */
+    fun alreadyHave(i: Int): Boolean {
+        val ep = episodes[i]
+        val number = ep.episode ?: (i + 1)
+        return seriesUrl.isNotBlank() && Downloader.forContent(seriesUrl).any {
+            it.episode == number && (it.season ?: 0) == (ep.season ?: 0) &&
+                (it.state == Downloader.State.DONE || it.state == Downloader.State.RUNNING || it.state == Downloader.State.QUEUED)
+        }
+    }
+
     fun goEpisodes() {
         picked.clear()
-        episodes.indices.filter { linkAt(it, quality) != null }.forEach { picked.add(it) }
+        // episodes already downloaded start unticked, so a second visit only picks up what is new
+        episodes.indices.filter { linkAt(it, quality) != null && !alreadyHave(it) }.forEach { picked.add(it) }
         step = 2
     }
 
@@ -172,11 +186,17 @@ fun SeriesDownloadSheet(
         for (i in indices.sorted()) {
             val link = linkAt(i, quality) ?: (if (useNearest) nearest(i, quality) else null) ?: continue
             if (Downloader.stateOf(link.url).let { it != null && it != Downloader.State.FAILED }) { skipped++; continue }
+            val ep = episodes[i]
+            val number = ep.episode ?: (i + 1)
             Downloader.start(
                 context,
                 Downloader.Item(
                     id = Downloader.idFor(link.url),
-                    title = "$title · ${epLabel(i)}",
+                    title = "$title · " + com.primebox.data.EpisodeLabels.full(ep.season, number, ep.name, multiSeason),
+                    contentUrl = seriesUrl.ifBlank { null },
+                    contentTitle = title,
+                    season = ep.season,
+                    episode = number,
                     poster = poster,
                     url = link.url,
                     referer = link.referer,

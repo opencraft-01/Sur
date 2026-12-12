@@ -63,16 +63,7 @@ class PrimeApp : Application(), ImageLoaderFactory {
                 Store.preinstalledV2 = true
                 if (installed > 0) runCatching { ExtensionManager.loadAll(this) }
             }
-            // like CloudStream: refresh every installed extension as soon as the app opens
-            val saving = com.primebox.data.Net.shouldSaveData(this@PrimeApp)
-            if (saving) com.primebox.data.DevLog.log("DATA", "data saver: extension updates skipped on mobile data")
-            val updated = if (saving) null else runCatching {
-                kotlinx.coroutines.runBlocking { ExtensionManager.updateAll(this@PrimeApp) }
-            }.getOrNull()
-            if (updated != null) {
-                com.primebox.data.DevLog.log("EXT", "startup update: " + updated.toString())
-                runCatching { ExtensionManager.loadAll(this) }
-            }
+            // extension updates are handled by ExtensionUpdates (pop-up, auto install, relaunch) once the UI is up
         }.start()
     }
 
