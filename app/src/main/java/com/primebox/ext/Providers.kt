@@ -67,6 +67,21 @@ object Providers {
      * provider so home, search and details aggregate them; picking one provider
      * narrows the app to it.
      */
+    /**
+     * MovieBox and FlixFox lead every list (home rows, search) so their content is
+     * what the user sees first; everything else follows in its natural order.
+     */
+    fun ordered(list: List<MainAPI>): List<MainAPI> {
+        val rank = { p: MainAPI ->
+            when {
+                p.name.contains("MovieBox", true) -> 0
+                p.name.contains("FlixFox", true) -> 1
+                else -> 2
+            }
+        }
+        return list.sortedBy { rank(it) }
+    }
+
     fun enabled(): List<MainAPI> {
         val list = all()
         val mode = Store.providerMode
@@ -75,7 +90,7 @@ object Providers {
             val main = list.firstOrNull { it.name.contains("MovieBox", true) } ?: list.first()
             return listOf(main)
         }
-        if (mode == "all") return list
+        if (mode == "all") return ordered(list)
         val match = list.firstOrNull { keyOf(it) == mode } ?: list.firstOrNull { it.name == mode }
         return match?.let { listOf(it) } ?: list
     }

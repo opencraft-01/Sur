@@ -147,16 +147,27 @@ fun PosterArt(
     modifier: Modifier = Modifier,
     showTitleFallback: Boolean = true,
     /** 0 disables the Coil crossfade, which the hero pager needs to avoid ghosting. */
-    crossfadeMillis: Int = 250
+    crossfadeMillis: Int = 250,
+    /** When true the artwork is upgraded to the largest the meta API can give. */
+    metaArtwork: Boolean = true
 ) {
     val posterCtx = LocalContext.current
     val saved by com.primebox.data.PosterStore.version.collectAsState()
+
+    // the provider poster shows first; the max-quality one fades in over it
+    var metaPoster by remember(title) { androidx.compose.runtime.mutableStateOf<String?>(null) }
+    LaunchedEffect(title, metaArtwork) {
+        if (!metaArtwork || title.isBlank()) return@LaunchedEffect
+        metaPoster = com.primebox.data.Meta.artwork(title)
+    }
+    val shown = metaPoster ?: poster
+
     // a thumbnail saved with a downloaded film is used before the network is
-    val model: Any? = remember(poster, saved) { poster?.let { com.primebox.data.PosterStore.resolve(posterCtx, it) } }
+    val model: Any? = remember(shown, saved) { shown?.let { com.primebox.data.PosterStore.resolve(posterCtx, it) } }
     Box(modifier.background(MaterialTheme.colorScheme.surfaceContainerHighest)) {
-        if (!poster.isNullOrBlank()) {
+        if (!shown.isNullOrBlank()) {
             // a new url restarts composition, so every change fades in again
-            androidx.compose.runtime.key(poster) {
+            androidx.compose.runtime.key(shown) {
             SubcomposeAsyncImage(
                 model = ImageRequest.Builder(LocalContext.current)
                     .data(model)

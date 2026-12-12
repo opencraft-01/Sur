@@ -475,6 +475,22 @@ fun HomeScreen(
                             onOpen = { card, key -> onOpenDetail(card, key) }
                         )
                     }
+                    // release calendar, straight from the metadata API
+                    if (heroItems.isNotEmpty()) item(key = "upcoming") {
+                        UpcomingRail { up ->
+                            onOpenDetail(
+                                com.primebox.data.Card(
+                                    name = up.title,
+                                    url = up.imdbId,
+                                    poster = up.poster,
+                                    type = "movie",
+                                    quality = null,
+                                    api = null
+                                ),
+                                "upcoming|" + up.imdbId
+                            )
+                        }
+                    }
                     showSkeleton -> item(key = "skeleton") {
                         HomeSkeleton(Modifier.animateItem(fadeInSpec = tween(240), placementSpec = null, fadeOutSpec = tween(320)))
                     }
