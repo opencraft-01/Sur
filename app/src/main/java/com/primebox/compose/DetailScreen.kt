@@ -461,12 +461,19 @@ fun DetailScreen(
                     )
                 }
         ) {
+            // the picture's LOWER part, stretched and blurred: the colour the artwork itself ends in, so the two read as one
             PosterArt(
                 loaded?.backgroundPosterUrl ?: loaded?.posterUrl ?: poster, displayTitle,
-                Modifier.fillMaxSize().blur(56.dp, androidx.compose.ui.draw.BlurredEdgeTreatment.Unbounded),
+                Modifier.fillMaxSize()
+                    .blur(56.dp, androidx.compose.ui.draw.BlurredEdgeTreatment.Unbounded)
+                    .graphicsLayer {
+                        scaleY = 1.5f
+                        transformOrigin = androidx.compose.ui.graphics.TransformOrigin(0.5f, 1f)
+                    },
                 crossfadeMillis = 0
             )
-            Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.32f)))
+            // keeps the text on it readable
+            Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.18f)))
         }
 GlassPage(Modifier.fillMaxSize()) {
         LazyColumn(
@@ -491,7 +498,7 @@ GlassPage(Modifier.fillMaxSize()) {
                     ),
                     label = "detailHeaderH"
                 )
-                Box(Modifier.fillMaxWidth().height(headerH).clipToBounds()) {
+                Box(Modifier.fillMaxWidth().height(headerH)) {
                     val glassState = rememberGlassState()
                     val topBlurH = WindowInsets.statusBarsIgnoringVisibility.asPaddingValues().calculateTopPadding() + 60.dp
                     val surfaceC = MaterialTheme.colorScheme.surface
@@ -506,7 +513,24 @@ GlassPage(Modifier.fillMaxSize()) {
                         androidx.compose.animation.core.tween(if (chromeOn && !leaving) 320 else 80),
                         label = "detailChrome"
                     )
-                    Box(Modifier.fillMaxSize().glassSource(glassState)) {
+                    Box(
+                        Modifier.fillMaxSize()
+                            .graphicsLayer { compositingStrategy = androidx.compose.ui.graphics.CompositingStrategy.Offscreen }
+                            .drawWithContent {
+                                drawContent()
+                                // The artwork's lower part fades to nothing, so the colour behind the list shows through
+                                // and there is no edge at all where the picture ends. While it flies (chrome = 0) it stays whole.
+                                drawRect(
+                                    brush = Brush.verticalGradient(
+                                        0f to Color.Black,
+                                        0.50f to Color.Black,
+                                        1f to Color.Black.copy(alpha = 1f - chrome)
+                                    ),
+                                    blendMode = androidx.compose.ui.graphics.BlendMode.DstIn
+                                )
+                            }
+                            .glassSource(glassState)
+                    ) {
                     // The shared element is always the SAME image the card showed, so it flies out and
                     // lands back without swapping pictures mid-flight. The sharper backdrop fades in
                     // over it once the screen has settled, and goes again as the screen leaves.
@@ -524,7 +548,7 @@ GlassPage(Modifier.fillMaxSize()) {
                             Brush.verticalGradient(
                                 0f to surfaceC.copy(alpha = 0.35f),
                                 0.25f to Color.Transparent,
-                                1f to surfaceC
+                                1f to Color.Transparent
                             )
                         )
                     )
@@ -541,7 +565,6 @@ GlassPage(Modifier.fillMaxSize()) {
                     ) {
                         // the artwork's own blurred copy, masked to the top and bottom strips: no backdrop capture
                         val topPx = with(androidx.compose.ui.platform.LocalDensity.current) { topBlurH.toPx() }
-                        val botPx = with(androidx.compose.ui.platform.LocalDensity.current) { 120.dp.toPx() }
                         Box(
                             Modifier.fillMaxSize()
                                 .graphicsLayer {
@@ -555,8 +578,7 @@ GlassPage(Modifier.fillMaxSize()) {
                                         brush = Brush.verticalGradient(
                                             0f to Color.Black,
                                             (topPx / h).coerceIn(0f, 0.45f) to Color.Transparent,
-                                            ((h - botPx) / h).coerceIn(0.5f, 1f) to Color.Transparent,
-                                            1f to Color.Black
+                                            1f to Color.Transparent
                                         ),
                                         blendMode = androidx.compose.ui.graphics.BlendMode.DstIn
                                     )
@@ -568,41 +590,6 @@ GlassPage(Modifier.fillMaxSize()) {
                                 crossfadeMillis = 0
                             )
                         }
-                    }
-                    // the artwork melts into the page: no edge where the picture stops ...
-                    Box(
-                        Modifier.fillMaxSize().graphicsLayer { alpha = chrome }.background(
-                            Brush.verticalGradient(0.5f to Color.Transparent, 0.95f to surfaceC.copy(alpha = 0.55f), 1f to surfaceC.copy(alpha = 0.55f))
-                        )
-                    )
-                    // ... and a heavily blurred copy of the same picture carries on behind the title, the chips, Watch now
-                    // and the genre pills, easing out just above the storyline card
-                    Box(
-                        Modifier.align(Alignment.BottomStart)
-                            .offset(y = 330.dp)
-                            .requiredHeight(520.dp)
-                            .fillMaxWidth()
-                            .graphicsLayer {
-                                alpha = chrome
-                                compositingStrategy = androidx.compose.ui.graphics.CompositingStrategy.Offscreen
-                            }
-                            .drawWithContent {
-                                drawContent()
-                                drawRect(
-                                    brush = Brush.verticalGradient(
-                                        0f to Color.Transparent, 0.22f to Color.Black, 0.72f to Color.Black, 1f to Color.Transparent
-                                    ),
-                                    blendMode = androidx.compose.ui.graphics.BlendMode.DstIn
-                                )
-                            }
-                    ) {
-                        PosterArt(
-                            loaded?.backgroundPosterUrl ?: loaded?.posterUrl ?: poster, displayTitle,
-                            Modifier.fillMaxSize().blur(56.dp, androidx.compose.ui.draw.BlurredEdgeTreatment.Unbounded),
-                            crossfadeMillis = 0
-                        )
-                        // keeps the text on it readable
-                        Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.32f)))
                     }
                     val backTouch = rememberGlassTouch()
                     Box(
