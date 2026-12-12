@@ -270,25 +270,69 @@ object Updater {
         onProgress: (Progress) -> Unit
     ): File? = withContext(Dispatchers.IO) {
         runCatching {
-            val dir = File(context.cacheDir, "updates").apply { mkdirs() }
+            // GitHub serves the APK from a redirect, and a split Range download across that
+            // redirect produces a corrupt file: one stream, redirects followed, is reliable.
+            val dir = apkDir(context)
             dir.listFiles()?.forEach { it.delete() }
             val target = File(dir, "PrimeBox-${info.versionCode}.apk")
-            RocketDownload.download(
-                url = info.apkUrl,
-                target = target,
-                connections = 6,
-                headers = mapOf("User-Agent" to "PrimeBox"),
-                onProgress = { p ->
-                    onProgress(Progress(p.percent, p.downloaded, p.total, p.bytesPerSecond))
+
+            val request = Request.Builder()
+                .url(info.apkUrl)
+                .header("User-Agent", "PrimeBox")
+                .header("Accept", "application/octet-stream")
+                .build()
+
+            client.newCall(request).execute().use { response ->
+                if (!response.isSuccessful) error("HTTP ${response.code}")
+                val body = response.body ?: error("empty body")
+                val total = body.contentLength()
+                DevLog.log("UPDATE", "downloading ${total / 1024 / 1024} MB from ${info.apkUrl.takeLast(40)}")
+                body.byteStream().use { input ->
+                    target.outputStream().use { output ->
+                        val buffer = ByteArray(64 * 1024)
+                        var done = 0L
+                        val started = System.currentTimeMillis()
+                        while (true) {
+                            val read = input.read(buffer)
+                            if (read <= 0) break
+                            output.write(buffer, 0, read)
+                            done += read
+                            val elapsed = ((System.currentTimeMillis() - started).coerceAtLeast(1)) / 1000.0
+                            val speed = (done / elapsed).toLong()
+                            val pct = if (total > 0) ((done * 100) / total).toInt() else 0
+                            onProgress(Progress(pct, done, total, speed))
+                        }
+                    }
                 }
-            )
+            }
+
             if (target.length() < 1024L) error("empty download")
+            // an APK is a zip: it must start with PK
+            val magic = target.inputStream().use { it.read().toString() + it.read().toString() }
+            if (!magic.startsWith("8075")) error("not an apk (magic $magic)")
+            DevLog.log("UPDATE", "downloaded ${target.length() / 1024 / 1024} MB to ${target.name}")
             target
-        }.getOrNull()
+        }.onFailure { DevLog.log("UPDATE", "download failed: ${it.message}") }.getOrNull()
     }
     /** Hands the downloaded APK to the system installer. */
     fun install(context: Context, file: File): Boolean = runCatching {
-        DevLog.log("UPDATE", "opening installer for ${file.name}")
+        DevLog.log("UPDATE", "opening installer for ${file.name} (${file.length() / 1024} KB)")
+
+        // without this the installer opens and silently refuses to install
+        if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.O &&
+            !context.packageManager.canRequestPackageInstalls()
+        ) {
+            DevLog.log("UPDATE", "install permission missing: opening the system toggle")
+            runCatching {
+                context.startActivity(
+                    Intent(android.provider.Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES)
+                        .setData(android.net.Uri.parse("package:" + context.packageName))
+                        .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                )
+            }
+            return@runCatching false
+        }
+
         val uri = FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", file)
         val intent = Intent(Intent.ACTION_VIEW).apply {
             setDataAndType(uri, "application/vnd.android.package-archive")
