@@ -475,8 +475,15 @@ fun HomeScreen(
                             onOpen = { card, key -> onOpenDetail(card, key) }
                         )
                     }
-                    // release calendar, straight from the metadata API
-                    if (heroItems.isNotEmpty()) item(key = "upcoming") {
+                    showSkeleton -> item(key = "skeleton") {
+                        HomeSkeleton(Modifier.animateItem(fadeInSpec = tween(240), placementSpec = null, fadeOutSpec = tween(320)))
+                    }
+                    else -> item(key = "bar-space") { Spacer(Modifier.height(110.dp)) }
+                }
+
+                // release calendar, straight from the metadata API, right under the hero
+                if (heroItems.isNotEmpty()) {
+                    item(key = "upcoming") {
                         UpcomingRail { up ->
                             onOpenDetail(
                                 com.primebox.data.Card(
@@ -491,10 +498,6 @@ fun HomeScreen(
                             )
                         }
                     }
-                    showSkeleton -> item(key = "skeleton") {
-                        HomeSkeleton(Modifier.animateItem(fadeInSpec = tween(240), placementSpec = null, fadeOutSpec = tween(320)))
-                    }
-                    else -> item(key = "bar-space") { Spacer(Modifier.height(110.dp)) }
                 }
 
                 // the type filter (All / Movie / TvSeries ...) sits right under the hero, not in the top bar
