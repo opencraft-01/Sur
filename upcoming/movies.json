@@ -1,0 +1,240 @@
+{
+  "version": 1,
+  "updated": "2026-12-13",
+  "timezone": "Asia/Kolkata",
+  "movies": [
+    {
+      "id": "avengers-doomsday",
+      "title": "Avengers: Doomsday",
+      "releaseDate": "2026-12-17",
+      "releaseTimeIST": "00:01",
+      "languages": [
+        "English",
+        "Hindi",
+        "Tamil",
+        "Telugu"
+      ],
+      "imdb": "",
+      "poster": "",
+      "posterFile": "posters/avengers-doomsday.jpg",
+      "notify": true
+    },
+    {
+      "id": "chor-nikal-ke-bhaga-2",
+      "title": "Chor Nikal Ke Bhaga 2",
+      "releaseDate": "2026-12-17",
+      "releaseTimeIST": "06:00",
+      "languages": [
+        "Hindi"
+      ],
+      "imdb": "",
+      "poster": "",
+      "posterFile": "posters/chor-nikal-ke-bhaga-2.jpg",
+      "notify": true
+    },
+    {
+      "id": "dune-part-three",
+      "title": "Dune: Part Three",
+      "releaseDate": "2026-12-18",
+      "releaseTimeIST": "06:00",
+      "languages": [
+        "English",
+        "Hindi"
+      ],
+      "imdb": "",
+      "poster": "",
+      "posterFile": "posters/dune-part-three.jpg",
+      "notify": true
+    },
+    {
+      "id": "the-angry-birds-movie-3",
+      "title": "The Angry Birds Movie 3",
+      "releaseDate": "2026-12-23",
+      "releaseTimeIST": "09:00",
+      "languages": [
+        "English",
+        "Hindi"
+      ],
+      "imdb": "",
+      "poster": "",
+      "posterFile": "posters/the-angry-birds-movie-3.jpg",
+      "notify": true
+    },
+    {
+      "id": "king",
+      "title": "King",
+      "releaseDate": "2026-12-24",
+      "releaseTimeIST": "06:00",
+      "languages": [
+        "Hindi"
+      ],
+      "imdb": "",
+      "poster": "",
+      "posterFile": "posters/king.jpg",
+      "notify": true
+    },
+    {
+      "id": "shakti-shalini",
+      "title": "Shakti Shalini",
+      "releaseDate": "2026-12-24",
+      "releaseTimeIST": "06:00",
+      "languages": [
+        "Hindi"
+      ],
+      "imdb": "",
+      "poster": "",
+      "posterFile": "posters/shakti-shalini.jpg",
+      "notify": true
+    },
+    {
+      "id": "athimanoharam",
+      "title": "Athimanoharam",
+      "releaseDate": "2026-12-24",
+      "releaseTimeIST": "06:00",
+      "languages": [
+        "Malayalam"
+      ],
+      "imdb": "",
+      "poster": "",
+      "posterFile": "posters/athimanoharam.jpg",
+      "notify": true
+    },
+    {
+      "id": "dada",
+      "title": "Dada",
+      "releaseDate": "2026-12-24",
+      "releaseTimeIST": "06:00",
+      "languages": [
+        "Telugu"
+      ],
+      "imdb": "",
+      "poster": "",
+      "posterFile": "posters/dada.jpg",
+      "notify": true
+    },
+    {
+      "id": "jumanji-open-world",
+      "title": "Jumanji: Open World",
+      "releaseDate": "2026-12-25",
+      "releaseTimeIST": "06:00",
+      "languages": [
+        "English",
+        "Hindi"
+      ],
+      "imdb": "",
+      "poster": "",
+      "posterFile": "posters/jumanji-open-world.jpg",
+      "notify": true
+    },
+    {
+      "id": "mysaa",
+      "title": "Mysaa",
+      "releaseDate": "2027-01-01",
+      "releaseTimeIST": "06:00",
+      "languages": [
+        "Hindi",
+        "Tamil",
+        "Telugu",
+        "Malayalam",
+        "Kannada"
+      ],
+      "imdb": "",
+      "poster": "",
+      "posterFile": "posters/mysaa.jpg",
+      "notify": true
+    },
+    {
+      "id": "jhimma-3",
+      "title": "Jhimma 3",
+      "releaseDate": "2027-01-01",
+      "releaseTimeIST": "09:00",
+      "languages": [
+        "Marathi"
+      ],
+      "imdb": "",
+      "poster": "",
+      "posterFile": "posters/jhimma-3.jpg",
+      "notify": true
+    },
+    {
+      "id": "golmaal-5",
+      "title": "Golmaal 5",
+      "releaseDate": "2027-01-08",
+      "releaseTimeIST": "06:00",
+      "languages": [
+        "Hindi"
+      ],
+      "imdb": "",
+      "poster": "",
+      "posterFile": "posters/golmaal-5.jpg",
+      "notify": true
+    },
+    {
+      "id": "mahakali",
+      "title": "Mahakali",
+      "releaseDate": "2027-01-08",
+      "releaseTimeIST": "06:00",
+      "languages": [
+        "Telugu",
+        "Hindi"
+      ],
+      "imdb": "",
+      "poster": "",
+      "posterFile": "posters/mahakali.jpg",
+      "notify": true
+    },
+    {
+      "id": "vettuvam",
+      "title": "Vettuvam",
+      "releaseDate": "2027-01-14",
+      "releaseTimeIST": "04:00",
+      "languages": [
+        "Tamil"
+      ],
+      "imdb": "",
+      "poster": "",
+      "posterFile": "posters/vettuvam.jpg",
+      "notify": true
+    },
+    {
+      "id": "love--war",
+      "title": "Love & War",
+      "releaseDate": "2027-01-21",
+      "releaseTimeIST": "06:00",
+      "languages": [
+        "Hindi"
+      ],
+      "imdb": "",
+      "poster": "",
+      "posterFile": "posters/love--war.jpg",
+      "notify": true
+    },
+    {
+      "id": "the-pride-of-bharat-chhatrapati-shivaji-maharaj",
+      "title": "The Pride of Bharat: Chhatrapati Shivaji Maharaj",
+      "releaseDate": "2027-01-21",
+      "releaseTimeIST": "06:00",
+      "languages": [
+        "Hindi",
+        "Marathi"
+      ],
+      "imdb": "",
+      "poster": "",
+      "posterFile": "posters/the-pride-of-bharat-chhatrapati-shivaji-maharaj.jpg",
+      "notify": true
+    },
+    {
+      "id": "shri-ram-janmabhoomi",
+      "title": "Shri Ram Janmabhoomi",
+      "releaseDate": "2027-01-22",
+      "releaseTimeIST": "09:00",
+      "languages": [
+        "Hindi"
+      ],
+      "imdb": "",
+      "poster": "",
+      "posterFile": "posters/shri-ram-janmabhoomi.jpg",
+      "notify": true
+    }
+  ]
+}
