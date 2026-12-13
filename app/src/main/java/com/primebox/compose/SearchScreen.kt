@@ -140,7 +140,7 @@ fun SearchScreen(
         if (q.isEmpty()) return
         if (hideKeyboard) keyboard?.hide()
         // only the selected extension is searched; the others stay switched off
-        val apis = Providers.enabled()
+        val apis = Providers.searchOrder()
         if (apis.isEmpty()) {
             noExtension = true
             return
@@ -174,7 +174,7 @@ fun SearchScreen(
                         }
                     }
                     jobs.awaitAll().flatten().distinctBy { it.url }
-                        .sortedByDescending { it.api?.contains("MovieBox", true) == true }
+                        .sortedBy { Providers.searchRank(it.api) }
                 }
                 if (myId == searchId) {
                     searched = true

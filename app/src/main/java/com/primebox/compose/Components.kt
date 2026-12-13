@@ -150,7 +150,9 @@ fun PosterArt(
     /** 0 disables the Coil crossfade, which the hero pager needs to avoid ghosting. */
     crossfadeMillis: Int = 250,
     /** Kept for old call sites; artwork is always the extension's own image now. */
-    @Suppress("UNUSED_PARAMETER") metaArtwork: Boolean = false
+    @Suppress("UNUSED_PARAMETER") metaArtwork: Boolean = false,
+    /** Which part of the picture stays when it is cropped: the hero keeps the top (faces), thumbnails the centre. */
+    alignment: Alignment = Alignment.Center
 ) {
     val posterCtx = LocalContext.current
     val saved by com.primebox.data.PosterStore.version.collectAsState()
@@ -171,6 +173,7 @@ fun PosterArt(
                     .build(),
                 contentDescription = title,
                 contentScale = ContentScale.Crop,
+                alignment = alignment,
                 modifier = Modifier.fillMaxSize(),
                 loading = { Box(Modifier.fillMaxSize().shimmer()) },
                 error = { TitleFallback(title, showTitleFallback) }

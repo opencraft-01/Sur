@@ -171,7 +171,7 @@ GlassPage(Modifier.fillMaxSize()) {
                 )
             } else {
                 LazyColumn(state = listState, contentPadding = PaddingValues(top = headerDp, bottom = 16.dp + LocalBarInset.current)) {
-                    // a plain list of what was downloaded: one row per file, nothing folded away
+                    // a plain list of what was downloaded: one row per file
                     itemsIndexed(downloads) { _, item ->
                         Column(Modifier.animateItem()) {
                         DownloadRow(

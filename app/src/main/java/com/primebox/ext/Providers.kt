@@ -71,8 +71,47 @@ object Providers {
         return list.firstOrNull { it.name.contains(ExtensionManager.DEFAULT_SOURCE, true) } ?: list.firstOrNull()
     }
 
-    /** Home, search, details and source tests all use exactly this one provider. */
-    fun enabled(): List<MainAPI> = listOfNotNull(chosen(all()))
+    private fun rank(api: MainAPI): Int {
+        val n = api.name.lowercase()
+        return when {
+            n.contains("moviebox") -> 0
+            n.contains("flixfox") -> 1
+            n.contains("filmyfly") -> 2
+            n.contains("filmyzilla") -> 3
+            n.contains("uhd") -> 4
+            else -> 5
+        }
+    }
+
+    /**
+     * Home, details and source tests run on MovieBox AND FlixFox together, so both feed the same screens.
+     * When neither is installed the one chosen provider is used, as before.
+     */
+    fun enabled(): List<MainAPI> {
+        val both = all().filter { rank(it) <= 1 }.sortedBy { rank(it) }
+        return both.ifEmpty { listOfNotNull(chosen(all())) }
+    }
+
+    /** Search order: MovieBox and FlixFox first, then FilmyFly, FilmyZilla and UHD, then any other loaded source. */
+    fun searchOrder(): List<MainAPI> {
+        val first = enabled()
+        val rest = all().filter { a -> first.none { keyOf(it) == keyOf(a) } }
+            .filter { rank(it) in 2..4 }.sortedBy { rank(it) }
+        return first + rest
+    }
+
+    /** Position of a result's source in [searchOrder], so results come in the same order. */
+    fun searchRank(apiName: String?): Int {
+        val n = apiName.orEmpty().lowercase()
+        return when {
+            n.contains("moviebox") -> 0
+            n.contains("flixfox") -> 1
+            n.contains("filmyfly") -> 2
+            n.contains("filmyzilla") -> 3
+            n.contains("uhd") -> 4
+            else -> 5
+        }
+    }
 
     fun setMode(mode: String) {
         Store.providerMode = mode

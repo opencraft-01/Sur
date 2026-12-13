@@ -331,9 +331,23 @@ fun HomeScreen(
     // The hero follows the chip: All and Movie show films, TvSeries (or any other type) shows that type. It is built from
     // ALL rows, not the chip-filtered ones, so choosing a type can never empty it. Newest titles first, then trending,
     // then the all-time lists, in the source's own order; up to 24, rotated on every reload.
-    val heroItems = remember(safeRows, selectedType, reload) {
+    // trending (and the like) ahead of the all-time lists, latest in between
+    fun trendTier(tier: Int): Int = when (tier) { 1 -> 0; 0 -> 1; 2 -> 2; else -> 3 }
+    // The hand-picked new releases that the providers really have (assets/hero_list.json), with the sharpest picture
+    var curated by remember(providerName) { mutableStateOf(com.primebox.data.HeroList.cached(context, providerName)) }
+    LaunchedEffect(providerName, extensionsReady) {
+        if (providers.isEmpty() || !Net.isOnline(context)) return@LaunchedEffect
+        if (com.primebox.data.HeroList.fresh(context, providerName) && curated != null) return@LaunchedEffect
+        delay(1500) // after the first screen is up
+        val got = withContext(Dispatchers.IO) { com.primebox.data.HeroList.resolve(context, providers) }
+        if (got.isNotEmpty()) curated = got
+    }
+    val heroItems = remember(safeRows, selectedType, reload, curated) {
         val type = selectedType
         val filmMode = type == null || type.equals("Movie", true)
+        curated?.takeIf { filmMode && it.isNotEmpty() }?.let { list ->
+            return@remember list.map { it.copy(poster = com.primebox.data.HeroPoster.sharp(it.poster)) }
+        }
         fun looksSeries(rowName: String): Boolean {
             val n = rowName.lowercase()
             return n.contains("series") || n.contains("tv show") || n.contains("tv series") || n.contains("show")
@@ -370,13 +384,38 @@ fun HomeScreen(
             row.items.filter { matches(row.name, it.type) && !it.poster.isNullOrBlank() && (shelfOk || !it.type.isNullOrBlank()) }
                 .map { Pair(it, tier(row.name)) }
         }.distinctBy { it.first.url }
-        val pool = ranked.sortedBy { it.second }.map { it.first }
-        if (pool.isEmpty()) emptyList()
-        else {
-            val take = minOf(24, pool.size)
-            // rotate only inside the first tiers' window so "latest" stays up front
-            (0 until take).map { pool[(it + reload * 3) % pool.size] }
+        // Hindi and Bengali first, and trending before the rest; both providers show the same film once
+        fun lang(c: Card): String? {
+            val l = c.lang?.lowercase()
+            return when {
+                l == "hi" || l == "hindi" -> "hi"
+                l == "bn" || l == "bengali" || l == "bangla" -> "bn"
+                else -> com.primebox.ext.Languages.fromTitle(c.name)?.lowercase()?.let {
+                    when (it) { "hi", "hindi" -> "hi"; "bn", "bengali", "bangla" -> "bn"; else -> null }
+                }
+            }
         }
+        fun sameTitle(c: Card): String =
+            c.name.lowercase().replace(Regex("\\[[^\\]]*\\]|\\([^)]*\\)"), " ").replace(Regex("[^a-z0-9]+"), "")
+        val sorted = ranked.sortedBy { (it.first.let { c -> if (lang(c) != null) 0 else 1 }) * 10 + trendTier(it.second) }
+            .map { it.first }
+            .distinctBy { sameTitle(it) }
+        val preferred = sorted.filter { lang(it) != null }
+        val base = if (preferred.size >= 4) preferred else sorted
+        // alternate Hindi and Bengali so neither fills the whole hero
+        val hi = base.filter { lang(it) == "hi" }
+        val bn = base.filter { lang(it) == "bn" }
+        val other = base.filter { lang(it) == null }
+        val mixed = ArrayList<Card>()
+        var i = 0
+        while (mixed.size < 10 && (i < hi.size || i < bn.size)) {
+            if (i < hi.size) mixed.add(hi[i])
+            if (mixed.size < 10 && i < bn.size) mixed.add(bn[i])
+            i++
+        }
+        for (c in other) if (mixed.size < 10) mixed.add(c)
+        // the sharpest picture the source offers
+        mixed.map { it.copy(poster = com.primebox.data.HeroPoster.sharp(it.poster)) }
     }
     // The whole home page of the selected extension: every row it returns, in its own order, with
     // nothing filtered by language and nothing removed because it is also in the hero.
@@ -872,7 +911,7 @@ private fun HeroPager(
                     // pager is laying out crashed with "LayoutCoordinate operations are only valid when isAttached"
                     Modifier.fillMaxSize().heroMediaDrift(pageOffset)
                 ) {
-                PosterArt(card.poster, card.name, Modifier.fillMaxSize(), crossfadeMillis = 500)
+                PosterArt(card.poster, card.name, Modifier.fillMaxSize(), crossfadeMillis = 500, alignment = Alignment.TopCenter)
                 Box(
                     Modifier.fillMaxSize().background(
                         Brush.verticalGradient(
@@ -951,8 +990,8 @@ private fun HeroPager(
                     Text(
                         cleanName,
                         style = MaterialTheme.typography.headlineMedium.copy(
-                            fontSize = 30.sp, lineHeight = 34.sp, letterSpacing = (-0.4).sp,
-                            shadow = androidx.compose.ui.graphics.Shadow(Color.Black.copy(alpha = 0.55f), Offset(0f, 3f), 14f)
+                            fontSize = 32.sp, lineHeight = 36.sp, letterSpacing = (-0.6).sp,
+                            shadow = androidx.compose.ui.graphics.Shadow(Color.Black.copy(alpha = 0.6f), Offset(0f, 4f), 18f)
                         ),
                         fontWeight = FontWeight.ExtraBold,
                         textAlign = TextAlign.Center,
@@ -969,12 +1008,13 @@ private fun HeroPager(
                             chips.take(4).forEach { t ->
                                 Text(
                                     t.toString(),
-                                    fontSize = 12.sp, fontWeight = FontWeight.SemiBold,
+                                    fontSize = 11.sp, fontWeight = FontWeight.Bold, letterSpacing = 0.8.sp,
                                     color = MaterialTheme.colorScheme.onSurface,
                                     modifier = Modifier
                                         .clip(CircleShape)
-                                        .background(MaterialTheme.colorScheme.onSurface.copy(alpha = 0.14f))
-                                        .padding(horizontal = 10.dp, vertical = 3.dp)
+                                        .background(MaterialTheme.colorScheme.onSurface.copy(alpha = 0.10f))
+                                        .border(0.8.dp, MaterialTheme.colorScheme.onSurface.copy(alpha = 0.28f), CircleShape)
+                                        .padding(horizontal = 11.dp, vertical = 4.dp)
                                 )
                             }
                         }
@@ -990,7 +1030,8 @@ private fun HeroPager(
                         val glassMode = LocalGlassMode.current
                         var pillPos by remember { mutableStateOf(Offset.Zero) }
                         Box(
-                            Modifier.height(46.dp)
+                            // a fixed, small pill: the blurred copy inside is as big as the page and must not widen it
+                            Modifier.height(40.dp).width(132.dp)
                                 .liquidTouch(playTouch, 1.12f)
                                 .onGloballyPositioned { pillPos = it.positionInRoot() }
                                 .clip(CircleShape)
@@ -1008,7 +1049,7 @@ private fun HeroPager(
                                         .requiredSize(widthDp, heightDp)
                                         .offset { androidx.compose.ui.unit.IntOffset(dx, dy) }
                                         .blur(20.dp, androidx.compose.ui.draw.BlurredEdgeTreatment.Unbounded),
-                                    crossfadeMillis = 0, showTitleFallback = false
+                                    crossfadeMillis = 0, showTitleFallback = false, alignment = Alignment.TopCenter
                                 )
                             }
                             Box(
@@ -1022,14 +1063,14 @@ private fun HeroPager(
                             )
                             Box(Modifier.matchParentSize().border(1.5.dp, Color.White.copy(alpha = 0.55f), CircleShape))
                             Row(
-                                Modifier.padding(horizontal = 34.dp).fillMaxHeight(),
+                                Modifier.fillMaxSize(),
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.Center
                             ) {
-                            Icon(Icons.Filled.PlayArrow, contentDescription = null, tint = Color.White, modifier = Modifier.size(24.dp))
-                            Spacer(Modifier.width(8.dp))
+                            Icon(Icons.Filled.PlayArrow, contentDescription = null, tint = Color.White, modifier = Modifier.size(20.dp))
+                            Spacer(Modifier.width(6.dp))
                             Text(
-                                "PLAY", color = Color.White, fontSize = 18.sp,
+                                "WATCH", color = Color.White, fontSize = 15.sp,
                                 fontWeight = FontWeight.Medium, letterSpacing = 0.6.sp
                             )
                             }
@@ -1045,7 +1086,7 @@ private fun HeroPager(
         val sourceCard = items.getOrNull(pager.settledPage)
         if (sourceCard != null) androidx.compose.runtime.key(sourceCard.url) {
             Box(Modifier.fillMaxSize().graphicsLayer { alpha = 0.004f }.sharedPoster(ctx, "hero|${sourceCard.url}", 0.dp)) {
-                PosterArt(sourceCard.poster, sourceCard.name, Modifier.fillMaxSize(), crossfadeMillis = 0)
+                PosterArt(sourceCard.poster, sourceCard.name, Modifier.fillMaxSize(), crossfadeMillis = 0, alignment = Alignment.TopCenter)
                 // the same scrim the hero page wears, so the picture does not change brightness the instant it lifts off
                 Box(
                     Modifier.fillMaxSize().background(

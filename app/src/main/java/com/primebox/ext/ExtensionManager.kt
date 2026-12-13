@@ -777,14 +777,32 @@ object ExtensionManager {
     }
 
     /** An extension whose repository version is newer than the one installed. */
-    data class Outdated(val plugin: RepoPlugin, val have: Int)
+    data class Outdated(val plugin: RepoPlugin, val have: Int, val loaded: Boolean = true)
 
-    /** Reads every configured repository and returns the installed extensions that have a newer version there. */
-    suspend fun outdated(): List<Outdated> = withContext(Dispatchers.IO) {
+    /**
+     * Reads every configured repository and returns the installed extensions that have a newer version there.
+     * Extensions that are downloaded but switched off are checked too. A changed file hash counts as newer as well,
+     * so an extension re-uploaded under the same version number still updates.
+     */
+    suspend fun outdated(context: Context? = null): List<Outdated> = withContext(Dispatchers.IO) {
         val repos = com.primebox.data.Store.repositories
         if (repos.isEmpty()) return@withContext emptyList()
-        val installedVersions = synchronized(loadedMap) {
-            loadedMap.values.associate { File(it.path).nameWithoutExtension to it.version }
+        val installedVersions = LinkedHashMap<String, Int>()
+        val loadedNames = HashSet<String>()
+        synchronized(loadedMap) {
+            loadedMap.values.forEach {
+                val n = File(it.path).nameWithoutExtension
+                installedVersions[n] = it.version; loadedNames.add(n)
+            }
+        }
+        // downloaded but not loaded (switched off): known by the file and the version recorded when it was installed
+        val files = HashMap<String, File>()
+        if (context != null) {
+            extensionDir(context).listFiles { f -> f.isFile && f.name.endsWith(".cs3") }?.forEach { f ->
+                val n = f.nameWithoutExtension
+                files[n] = f
+                if (n !in installedVersions) installedVersions[n] = com.primebox.data.Store.extInstalledVersion(n)
+            }
         }
         val found = LinkedHashMap<String, Outdated>()
         // the extension repository first; the big public repositories are only read if something
@@ -795,10 +813,20 @@ object ExtensionManager {
             val info = runCatching { fetchRepo(repoUrl) }.getOrNull() ?: continue
             for (plugin in info.plugins) {
                 remaining.remove(plugin.internalName)
-                val have = installedVersions[plugin.internalName] ?: installedVersions[sanitize(plugin.internalName)] ?: continue
+                val key = if (installedVersions.containsKey(plugin.internalName)) plugin.internalName else sanitize(plugin.internalName)
+                val have = installedVersions[key] ?: continue
                 // a version we already installed once is never offered again, even if the manifest inside reads lower
                 val done = maxOf(have, com.primebox.data.Store.extInstalledVersion(plugin.internalName))
-                if (plugin.version > done) found[plugin.internalName] = Outdated(plugin, have)
+                var newer = plugin.version > done
+                if (!newer && !plugin.fileHash.isNullOrBlank()) {
+                    // same version number, different file: compare with the hash we installed (or the file on disk)
+                    val expected = plugin.fileHash.trim().removePrefix("sha256-").lowercase()
+                    val known = com.primebox.data.Store.extInstalledHash(plugin.internalName).ifBlank {
+                        files[key]?.let { runCatching { sha256(it).removePrefix("sha256-").lowercase() }.getOrNull() }.orEmpty()
+                    }
+                    if (known.isNotBlank() && known != expected) newer = true
+                }
+                if (newer) found[plugin.internalName] = Outdated(plugin, have, key in loadedNames)
             }
         }
         found.values.toList()
@@ -969,7 +997,9 @@ object ExtensionManager {
             var downloaded = false
             for (candidate in candidates) {
                 try {
-                    val request = Request.Builder().url(candidate).header("User-Agent", USER_AGENT).build()
+                    val fresh = if (candidate.contains("raw.githubusercontent.com") && !candidate.contains("?")) "$candidate?cb=${System.currentTimeMillis()}" else candidate
+                    val request = Request.Builder().url(fresh).header("User-Agent", USER_AGENT)
+                        .header("Cache-Control", "no-cache").header("Pragma", "no-cache").build()
                     client.newCall(request).execute().use { response ->
                         if (!response.isSuccessful) {
                             lastError = "HTTP ${response.code} from $candidate"
@@ -1000,6 +1030,7 @@ object ExtensionManager {
                 }
             }
             val alreadyLoaded = synchronized(loadedMap) { loadedMap.containsKey(target.absolutePath) }
+            runCatching { com.primebox.data.Store.setExtInstalledHash(plugin.internalName, sha256(tmp).removePrefix("sha256-").lowercase()) }
             tmp.copyTo(target, overwrite = true)
             tmp.delete()
             if (alreadyLoaded) {

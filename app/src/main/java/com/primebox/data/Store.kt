@@ -364,6 +364,12 @@ object Store {
         sp.edit().putInt("ext_installed_ver_" + name, version).apply()
     }
 
+    /** sha256 of the extension file last installed from the server, to notice a re-upload under the same version. */
+    fun extInstalledHash(name: String): String = sp.getString("ext_installed_hash_" + name, "") ?: ""
+    fun setExtInstalledHash(name: String, hash: String) {
+        sp.edit().putString("ext_installed_hash_" + name, hash).apply()
+    }
+
     /** Highest version we already offered to the user. */
     var lastPromptedUpdate: Int
         get() = sp.getInt("last_prompted_update", 0)

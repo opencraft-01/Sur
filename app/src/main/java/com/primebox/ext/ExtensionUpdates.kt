@@ -43,7 +43,7 @@ object ExtensionUpdates {
             // a failed read (flaky network right as the app opens) is tried again, never counted as "checked"
             var outdated: List<ExtensionManager.Outdated>? = null
             for (attempt in 0 until 3) {
-                outdated = runCatching { ExtensionManager.outdated() }.getOrNull()
+                outdated = runCatching { ExtensionManager.outdated(context) }.getOrNull()
                 if (outdated != null) break
                 delay(1500L * (attempt + 1))
             }
@@ -62,7 +62,7 @@ object ExtensionUpdates {
             _state.value = State(Phase.Installing, items, "Installing the server update")
             var installed = 0
             outdated.forEachIndexed { i, o ->
-                val (ok, msg) = runCatching { ExtensionManager.install(context, o.plugin) }
+                val (ok, msg) = runCatching { ExtensionManager.install(context, o.plugin, load = o.loaded) }
                     .getOrElse { false to (it.message ?: "failed") }
                 com.primebox.data.DevLog.log("EXT", "server update ${o.plugin.name}: ${if (ok) "ok" else "failed — $msg"}")
                 if (ok) installed++
