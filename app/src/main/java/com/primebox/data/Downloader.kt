@@ -141,7 +141,7 @@ object Downloader {
             val found = ArrayList<Item>(_items.value)
             dir(context).listFiles()?.forEach { f ->
                 if (!f.isFile || f.length() < 1024L) return@forEach
-                if (!f.extension.lowercase() in setOf("mp4", "ts", "mkv", "webm")) return@forEach
+                if (f.extension.lowercase() !in setOf("mp4", "ts", "mkv", "webm")) return@forEach
                 if (f.absolutePath in known) return@forEach
                 val title = f.nameWithoutExtension
                     .substringAfter('-', f.nameWithoutExtension)
