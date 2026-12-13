@@ -185,7 +185,7 @@ GlassPage(Modifier.fillMaxSize()) {
                                     onLongPress = { pendingDeleteGroup = entry }
                                 )
                             }
-                            return@items
+                            return@itemsIndexed
                         }
                         val item = (entry as DlEntry.Single).item
                         Column(Modifier.animateItem()) {
