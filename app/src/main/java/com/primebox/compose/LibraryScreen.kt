@@ -171,30 +171,18 @@ GlassPage(Modifier.fillMaxSize()) {
                 )
             } else {
                 LazyColumn(state = listState, contentPadding = PaddingValues(top = headerDp, bottom = 16.dp + LocalBarInset.current)) {
-                    // episodes of one series fold into a single card; tapping it opens the series with every episode
-                    val entries = groupDownloads(downloads)
-                    itemsIndexed(entries) { _, entry ->
-                        if (entry is DlEntry.Series) {
-                            Column(Modifier.animateItem()) {
-                                SeriesGroupRow(
-                                    group = entry,
-                                    onClick = {
-                                        if (entry.legacy) legacyGroup = entry
-                                        else onOpenDetail(entry.contentUrl, entry.title, entry.poster, entry.provider)
-                                    },
-                                    onLongPress = { pendingDeleteGroup = entry }
-                                )
-                            }
-                            return@itemsIndexed
-                        }
-                        val item = (entry as DlEntry.Single).item
+                    // a plain list of what was downloaded: one row per file, nothing folded away
+                    itemsIndexed(downloads) { _, item ->
                         Column(Modifier.animateItem()) {
                         DownloadRow(
                             item = item,
                             onClick = {
                                 val path = item.filePath
-                                if (item.state == Downloader.State.DONE && path != null && File(path).exists()) {
+                                if (path != null && File(path).exists()) {
+                                    // play what is on the disk, whatever the stored state says
                                     onPlayLocal(File(path), item.title)
+                                } else if (item.state == Downloader.State.DONE) {
+                                    com.primebox.data.DevLog.log("DL", "file missing for ${item.title}: $path")
                                 } else if (item.state == Downloader.State.FAILED) {
                                     Downloader.start(context, item)
                                 }
