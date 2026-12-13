@@ -673,6 +673,7 @@ fun PrimeBoxRoot(
 
 @Composable
 private fun ExtensionSwitcher(onPick: () -> Unit, onManage: () -> Unit) {
+    val sheetContext = androidx.compose.ui.platform.LocalContext.current
     val revision by ExtensionManager.revision.collectAsStateWithLifecycle()
     val ready by ExtensionManager.ready.collectAsStateWithLifecycle()
     val providers = remember(revision) { Providers.all() }
@@ -742,7 +743,7 @@ private fun ExtensionSwitcher(onPick: () -> Unit, onManage: () -> Unit) {
             itemsIndexed(filtered) { index, api ->
                 SourceRow(api = api, onClick = {
                     // only the chosen provider is loaded; the rest stay off until picked
-                    com.primebox.ext.ExtensionManager.loadSelected(context, api.name)
+                    com.primebox.ext.ExtensionManager.loadSelected(sheetContext, api.name)
                     Providers.select(api)
                     onPick()
                 })
