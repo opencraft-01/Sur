@@ -23,6 +23,7 @@ import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.itemsIndexed
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
@@ -85,7 +86,7 @@ fun SeeAllScreen(ctx: SharedCtx, onOpenDetail: (Card, String) -> Unit, onBack: (
             horizontalArrangement = Arrangement.spacedBy(12.dp),
             modifier = Modifier.fillMaxSize().glassSource(glassState)
         ) {
-            itemsIndexed(items, key = { _, c -> c.url }) { _, card ->
+            itemsIndexed(items) { _, card ->
                 val key = "grid|$name|${card.url}"
                 PosterCard(
                     card = card, width = null, ctx = ctx, sharedKey = key,

@@ -27,6 +27,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.statusBars
 import androidx.compose.material.icons.Icons
@@ -172,7 +173,7 @@ GlassPage(Modifier.fillMaxSize()) {
                 LazyColumn(state = listState, contentPadding = PaddingValues(top = headerDp, bottom = 16.dp + LocalBarInset.current)) {
                     // episodes of one series fold into a single card; tapping it opens the series with every episode
                     val entries = groupDownloads(downloads)
-                    items(entries, key = { it.key }) { entry ->
+                    itemsIndexed(entries) { _, entry ->
                         if (entry is DlEntry.Series) {
                             Column(Modifier.animateItem()) {
                                 SeriesGroupRow(

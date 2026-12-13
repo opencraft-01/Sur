@@ -33,6 +33,7 @@ import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.grid.itemsIndexed
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.layout.aspectRatio
@@ -293,7 +294,7 @@ fun SearchScreen(
                     horizontalArrangement = Arrangement.spacedBy(12.dp),
                     modifier = Modifier.fillMaxSize()
                 ) {
-                    itemsIndexed(results, key = { _, c -> c.url }) { i, card ->
+                    itemsIndexed(results) { i, card ->
                         Box(Modifier.riseIn(if (i < 12) i / 3 else 0, 18.dp)) {
                             PosterCard(card = card, width = null, onClick = { onOpenDetail(card, "search|${card.url}") })
                         }
