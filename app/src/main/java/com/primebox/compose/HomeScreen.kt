@@ -384,8 +384,16 @@ fun HomeScreen(
     }
     // a title that is in the hero is not shown again in the shelves below it
     val heroUrls = remember(heroItems) { heroItems.map { it.url }.toHashSet() }
-    val visibleRows = remember(typeRows, heroUrls) {
-        val stripped = if (heroUrls.isEmpty()) typeRows else typeRows.mapNotNull { row ->
+    // Home is Hindi + Bengali only, as asked: anything tagged otherwise never reaches the list.
+    val languageRows = remember(typeRows) {
+        typeRows.mapNotNull { row ->
+            val kept = row.items.filter { com.primebox.ext.Languages.isHindiOrBengali(it.name) }
+            if (kept.isEmpty()) null else row.copy(items = kept)
+        }
+    }
+
+    val visibleRows = remember(languageRows, heroUrls) {
+        val stripped = if (heroUrls.isEmpty()) languageRows else languageRows.mapNotNull { row ->
             val kept = row.items.filter { it.url !in heroUrls }
             if (kept.isEmpty()) null else row.copy(items = kept)
         }

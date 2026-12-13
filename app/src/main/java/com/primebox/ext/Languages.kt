@@ -98,6 +98,20 @@ object Languages {
         }
     }
 
+    /**
+     * True when a title is Hindi or Bengali — by its language tag, by its script, or by an
+     * explicit word in the name. Home keeps only these, as the user asked.
+     */
+    fun isHindiOrBengali(title: String?): Boolean {
+        if (title.isNullOrBlank()) return false
+        val lang = fromTitle(title)
+        if (lang == "hi" || lang == "bn") return true
+        val t = title.lowercase(Locale.US)
+        if (Regex("\\b(hindi|bengali|bangla)\\b").containsMatchIn(t)) return true
+        // Devanagari or Bengali script anywhere in the title
+        return title.any { it.code in 0x0900..0x097F } || title.any { it.code in 0x0980..0x09FF }
+    }
+
     fun isIndian(lang: String?): Boolean =
         base(lang) in setOf("hi", "bn", "ta", "te", "ml", "kn", "mr", "gu", "pa", "or", "as", "ur", "sa")
 }

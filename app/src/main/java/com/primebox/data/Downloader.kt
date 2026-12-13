@@ -132,6 +132,45 @@ object Downloader {
             }
             _items.value = restoredItems
         }
+
+        // The saved list can be lost or incomplete while the files are still on disk.
+        // Rebuild an entry for every media file that the list does not already know,
+        // so a finished download never looks like it has to be downloaded again.
+        runCatching {
+            val known = _items.value.mapNotNull { it.filePath }.toHashSet()
+            val found = ArrayList<Item>(_items.value)
+            dir(context).listFiles()?.forEach { f ->
+                if (!f.isFile || f.length() < 1024L) return@forEach
+                if (!f.extension.lowercase() in setOf("mp4", "ts", "mkv", "webm")) return@forEach
+                if (f.absolutePath in known) return@forEach
+                val title = f.nameWithoutExtension
+                    .substringAfter('-', f.nameWithoutExtension)
+                    .replace('_', ' ')
+                    .trim()
+                found += Item(
+                    id = f.name,
+                    title = title.ifBlank { f.name },
+                    poster = null,
+                    url = "",
+                    referer = null,
+                    headers = emptyMap(),
+                    type = "VIDEO",
+                    quality = 0,
+                    provider = "",
+                    state = State.DONE,
+                    progress = 100,
+                    filePath = f.absolutePath,
+                    contentUrl = null,
+                    contentTitle = null,
+                    season = null,
+                    episode = null
+                )
+            }
+            if (found.size != _items.value.size) {
+                _items.value = found
+                Log.i(TAG, "recovered ${found.size - known.size} files from disk")
+            }
+        }
         Log.i(TAG, "restored ${_items.value.size} downloads")
     }
 
