@@ -44,7 +44,8 @@ object MetaApi {
         val year: String,
         val kind: String,          // movie | series
         val poster: String,        // full resolution
-        val posterHd: String       // metahub original
+        val posterHd: String,      // metahub original
+        val released: String = ""  // yyyy-MM-dd when the catalog reports it
     )
 
     data class Trailer(val title: String, val ytId: String, val url: String, val type: String = "Trailer")
@@ -237,7 +238,8 @@ object MetaApi {
                 year = m.optString("year").ifEmpty { m.optString("releaseInfo") },
                 kind = kind,
                 poster = metahub("poster", id, "original"),
-                posterHd = metahub("poster", id, "original")
+                posterHd = metahub("poster", id, "original"),
+                released = m.optString("released").take(10)
             )
         }
         return out

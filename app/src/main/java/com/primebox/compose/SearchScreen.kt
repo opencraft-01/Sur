@@ -139,8 +139,8 @@ fun SearchScreen(
         val q = text.trim()
         if (q.isEmpty()) return
         if (hideKeyboard) keyboard?.hide()
-        // search every installed source at once, not just the active one
-        val apis = Providers.all()
+        // only the selected extension is searched; the others stay switched off
+        val apis = Providers.enabled()
         if (apis.isEmpty()) {
             noExtension = true
             return

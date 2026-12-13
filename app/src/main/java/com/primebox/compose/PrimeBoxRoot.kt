@@ -39,6 +39,7 @@ import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -677,10 +678,23 @@ private fun ExtensionSwitcher(onPick: () -> Unit, onManage: () -> Unit) {
     val revision by ExtensionManager.revision.collectAsStateWithLifecycle()
     val ready by ExtensionManager.ready.collectAsStateWithLifecycle()
     val providers = remember(revision) { Providers.all() }
+    val scope = androidx.compose.runtime.rememberCoroutineScope()
+    var switching by remember { mutableStateOf<String?>(null) }
+    // installed extensions that are switched off: they load only when tapped
+    val offPlugins = remember(revision) {
+        val adult = com.primebox.data.Store.adultMode
+        val onPaths = providers.mapNotNull { it.sourcePlugin }.map { java.io.File(it).name }.toSet()
+        ExtensionManager.available(sheetContext)
+            .filter { !it.loaded && it.file.name !in onPaths }
+            .filter { Providers.looksAdult(it.label + " " + it.file.name) == adult }
+    }
     var query by remember { mutableStateOf("") }
     val filtered = remember(providers, query) {
         if (query.isBlank()) providers
         else providers.filter { it.name.contains(query, true) || it.mainUrl.contains(query, true) }
+    }
+    val filteredOff = remember(offPlugins, query) {
+        if (query.isBlank()) offPlugins else offPlugins.filter { it.label.contains(query, true) }
     }
 
     Column(Modifier.padding(horizontal = 16.dp)) {
@@ -691,13 +705,13 @@ private fun ExtensionSwitcher(onPick: () -> Unit, onManage: () -> Unit) {
                 modifier = Modifier.weight(1f)
             )
             Text(
-                if (ready) "${providers.size} installed" else "loading…",
+                if (ready) "${providers.size + offPlugins.size} installed" else "loading…",
                 style = MaterialTheme.typography.labelMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
         }
         Text(
-            "The home screen is built from the selected extension",
+            "Only the selected extension is loaded — the others stay off until you pick them",
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             modifier = Modifier.padding(top = 2.dp, bottom = 10.dp)
@@ -716,7 +730,7 @@ private fun ExtensionSwitcher(onPick: () -> Unit, onManage: () -> Unit) {
             modifier = Modifier.fillMaxWidth()
         )
 
-        if (filtered.isEmpty()) {
+        if (filtered.isEmpty() && filteredOff.isEmpty()) {
             Text(
                 if (ready) "No extension found. Open Extensions to add a repository or import a .cs3 file."
                 else "Extensions are still loading…",
@@ -726,14 +740,7 @@ private fun ExtensionSwitcher(onPick: () -> Unit, onManage: () -> Unit) {
             )
         }
 
-        FilledTonalButton(
-            onClick = {
-                Providers.selectAll()
-                onPick()
-            },
-            modifier = Modifier.fillMaxWidth().padding(top = 10.dp),
-            shape = RoundedCornerShape(20.dp)
-        ) { Text("All sources together") }
+        Spacer(Modifier.height(10.dp))
 
         // a bounded height keeps every extension reachable inside the sheet
         LazyColumn(
@@ -742,11 +749,24 @@ private fun ExtensionSwitcher(onPick: () -> Unit, onManage: () -> Unit) {
         ) {
             itemsIndexed(filtered) { index, api ->
                 SourceRow(api = api, onClick = {
-                    // only the chosen provider is loaded; the rest stay off until picked
-                    com.primebox.ext.ExtensionManager.loadSelected(sheetContext, api.name)
                     Providers.select(api)
                     onPick()
                 })
+            }
+            itemsIndexed(filteredOff) { _, entry ->
+                OffSourceRow(
+                    entry = entry,
+                    busy = switching == entry.file.name,
+                    onClick = {
+                        if (switching != null) return@OffSourceRow
+                        switching = entry.file.name
+                        scope.launch {
+                            val ok = ExtensionManager.activate(sheetContext, entry)
+                            switching = null
+                            if (ok) onPick()
+                        }
+                    }
+                )
             }
         }
 
@@ -754,6 +774,48 @@ private fun ExtensionSwitcher(onPick: () -> Unit, onManage: () -> Unit) {
             onClick = onManage,
             modifier = Modifier.fillMaxWidth().padding(top = 12.dp, bottom = 24.dp)
         ) { Text("Manage extensions") }
+    }
+}
+
+/** An installed extension that is switched off: tapping it loads it and makes it the selected source. */
+@Composable
+private fun OffSourceRow(entry: ExtensionManager.Available, busy: Boolean, onClick: () -> Unit) {
+    val c = MaterialTheme.colorScheme
+    val shape = RoundedCornerShape(20.dp)
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(shape)
+            .background(c.surfaceContainerHigh)
+            .clickable(onClick = onClick)
+            .padding(10.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Box(
+            Modifier.size(44.dp).clip(RoundedCornerShape(14.dp)).background(c.surfaceContainerHighest),
+            contentAlignment = Alignment.Center
+        ) {
+            if (!entry.icon.isNullOrBlank()) {
+                coil.compose.SubcomposeAsyncImage(
+                    model = entry.icon,
+                    contentDescription = entry.label,
+                    contentScale = androidx.compose.ui.layout.ContentScale.Crop,
+                    modifier = Modifier.fillMaxSize(),
+                    loading = { SourceMonogram(entry.label) },
+                    error = { SourceMonogram(entry.label) }
+                )
+            } else {
+                SourceMonogram(entry.label)
+            }
+        }
+        Column(Modifier.weight(1f).padding(start = 12.dp)) {
+            Text(entry.label, style = MaterialTheme.typography.titleSmall, maxLines = 1)
+            Text(
+                if (busy) "Loading…" else "Off — tap to turn on",
+                style = MaterialTheme.typography.bodySmall,
+                color = c.onSurfaceVariant
+            )
+        }
     }
 }
 

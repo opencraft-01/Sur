@@ -231,10 +231,7 @@ GlassPage(Modifier.fillMaxSize()) {
                                     fontWeight = androidx.compose.ui.text.font.FontWeight.Bold
                                 )
                                 Text(
-                                    listOf(
-                                        entry.provider,
-                                        DateUtils.getRelativeTimeSpanString(entry.time).toString()
-                                    ).filter { it.isNotBlank() }.joinToString("  •  "),
+                                    DateUtils.getRelativeTimeSpanString(entry.time).toString(),
                                     fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                                     modifier = Modifier.padding(top = 3.dp)
@@ -654,8 +651,19 @@ private fun SeriesGroupRow(group: DlEntry.Series, onClick: () -> Unit, onLongPre
                 modifier = Modifier.padding(top = 3.dp)
             )
             if (busy.isNotEmpty()) {
+                // episodes go one at a time: the one on the wire now, and how many wait behind it
+                val running = busy.firstOrNull { it.state == Downloader.State.RUNNING }
+                val waiting = busy.count { it.state == Downloader.State.QUEUED }
+                Text(
+                    "Now: " + (running?.title?.substringAfter(" \u00b7 ", running.title) ?: "starting") +
+                        (running?.let { " \u00b7 ${it.progress}%" } ?: "") +
+                        (if (waiting > 0) "  \u2022  $waiting waiting" else ""),
+                    fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                    color = MaterialTheme.colorScheme.onSurface,
+                    modifier = Modifier.padding(top = 4.dp)
+                )
                 WavyProgress(
-                    progress = busy.sumOf { it.progress } / (busy.size * 100f),
+                    progress = (running?.progress ?: 0) / 100f,
                     modifier = Modifier.padding(top = 8.dp)
                 )
             }

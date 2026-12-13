@@ -58,6 +58,8 @@ import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Share
+import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.Notifications
 import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledTonalIconButton
@@ -181,6 +183,10 @@ fun DetailScreen(
 
     val loaded = response
     val displayTitle = loaded?.name ?: title
+    // a title that has not opened yet: Notify instead of Download, a live timer, nothing to play
+    val releaseMillis = com.primebox.data.Upcoming.releaseOf(url)
+    val upcomingMode = com.primebox.data.Upcoming.isUpcomingTitle(url)
+    var notifyOn by remember(url) { mutableStateOf(com.primebox.data.Upcoming.isNotifying(url)) }
     // the language the TITLE says ("[Hindi]"); sources and thumbnails show this, never a guess from a link name
     val titleLangCode = com.primebox.ext.Languages.fromTitle(displayTitle) ?: com.primebox.ext.Languages.fromTitle(title)
 
@@ -292,10 +298,26 @@ fun DetailScreen(
         }
         loading = true
         loadError = null
+        // no network: the copy kept with the downloaded episodes shows the whole page, no waiting
+        if (!com.primebox.data.Net.isOnline(context)) {
+            val offline = withContext(Dispatchers.IO) { com.primebox.data.DetailSnapshots.restore(context, api, url) }
+            if (offline != null) {
+                com.primebox.data.DevLog.log("DETAIL", "offline: page rebuilt from the saved copy")
+                response = offline
+                loading = false
+                return@LaunchedEffect
+            }
+        }
         val result = withContext(Dispatchers.IO) { runCatching { withTimeout(20_000) { api.load(url) } } }
         loading = false
         val value = result.getOrNull()
         if (value == null) {
+            val saved = withContext(Dispatchers.IO) { com.primebox.data.DetailSnapshots.restore(context, api, url) }
+            if (saved != null) {
+                com.primebox.data.DevLog.log("DETAIL", "load failed: page rebuilt from the saved copy")
+                response = saved
+                return@LaunchedEffect
+            }
             loadError = result.exceptionOrNull()?.message ?: "Could not load this title"
             return@LaunchedEffect
         }
@@ -308,7 +330,7 @@ fun DetailScreen(
             is AnimeLoadResponse -> value.episodes.values.flatten().firstOrNull()?.data
             else -> null
         }
-        if (prefetchData != null) {
+        if (prefetchData != null && !com.primebox.data.Upcoming.isUpcomingTitle(url)) {
             if (com.primebox.data.Net.shouldSaveData(context)) {
                 com.primebox.data.DevLog.log("DATA", "data saver: source prefetch skipped on mobile data")
             } else {
@@ -350,6 +372,12 @@ fun DetailScreen(
     // ---- what of this title is already on the phone ----
     val myDownloads by Downloader.items.collectAsStateWithLifecycle()
     val titleDownloads = myDownloads.filter { it.contentUrl == url }
+    // keep a copy of this page with the downloads, so it opens offline
+    LaunchedEffect(loaded, episodes.size, titleDownloads.size) {
+        val r = loaded ?: return@LaunchedEffect
+        if (titleDownloads.isEmpty()) return@LaunchedEffect
+        withContext(Dispatchers.IO) { com.primebox.data.DetailSnapshots.save(context, url, r, episodes) }
+    }
     /** The best download of one episode: a finished one first, else whichever is furthest along. */
     fun downloadOf(ep: Episode, index: Int): Downloader.Item? {
         val number = ep.episode ?: (index + 1)
@@ -646,6 +674,19 @@ GlassPage(Modifier.fillMaxSize()) {
                         label = "detailTitleA"
                     )
                     Column(Modifier.align(Alignment.BottomStart).graphicsLayer { alpha = titleA }.padding(horizontal = 24.dp)) {
+                        // the countdown runs right above the title; the title itself stays
+                        if (upcomingMode) {
+                            if (releaseMillis != null) CountdownTimer(releaseMillis)
+                            else Surface(shape = CircleShape, color = MaterialTheme.colorScheme.primaryContainer) {
+                                Text(
+                                    "Coming soon",
+                                    style = MaterialTheme.typography.labelLarge,
+                                    color = MaterialTheme.colorScheme.onPrimaryContainer,
+                                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 6.dp)
+                                )
+                            }
+                            Spacer(Modifier.height(10.dp))
+                        }
                         Text(
                             displayTitle,
                             style = MaterialTheme.typography.headlineMedium.copy(
@@ -701,7 +742,27 @@ GlassPage(Modifier.fillMaxSize()) {
 
             if (loaded != null && settled) {
                 // ---- actions ----
-                item {
+                if (upcomingMode) item {
+                    FlowActionButtonGroup(
+                        primary = FlowAction(
+                            if (notifyOn) Icons.Filled.Check else Icons.Filled.Notifications,
+                            if (notifyOn) "Notified" else "Notify"
+                        ) {
+                            notifyOn = com.primebox.data.Upcoming.toggleNotify(context, url, displayTitle, poster, releaseMillis)
+                        },
+                        extras = listOf(
+                            FlowAction(Icons.Filled.Share, "Share") {
+                                val send = Intent(Intent.ACTION_SEND).apply {
+                                    type = "text/plain"
+                                    putExtra(Intent.EXTRA_TEXT, "Coming soon: $displayTitle\n" + com.primebox.data.DeepLink.shareUrl(loaded.url))
+                                }
+                                context.startActivity(Intent.createChooser(send, "Share"))
+                            }
+                        ),
+                        modifier = Modifier.riseIn(0, 20.dp).padding(horizontal = 24.dp, vertical = 12.dp)
+                    )
+                }
+                if (!upcomingMode) item {
                     // these providers stream nothing usable, so they only offer Download
                     val playable = provider?.name?.let {
                         it.contains("MovieBox", true) || it.contains("MaxQ", true)
@@ -849,7 +910,7 @@ GlassPage(Modifier.fillMaxSize()) {
                 }
 
                 // ---- episodes ----
-                if (episodes.isNotEmpty()) {
+                if (episodes.isNotEmpty() && !upcomingMode) {
                     item {
                         Column {
                             DetailSection("Episodes", Icons.Filled.VideoLibrary, BadgeShape.Cookie6, Tone.Secondary, Modifier.padding(horizontal = 24.dp, vertical = 8.dp), count = shownEpisodes.size)
@@ -881,7 +942,7 @@ GlassPage(Modifier.fillMaxSize()) {
                             }
                         }
                     }
-                    itemsIndexed(shownEpisodes) { index, episode ->
+                    itemsIndexed(shownEpisodes, key = { index, ep -> "ep|$index|${ep.season}|${ep.episode}" }) { index, episode ->
                         val number = episode.episode ?: (index + 1)
                         // Providers often name an episode just "E1" / "S5E1": that is a number, not a title
                         val rawName = episode.name?.trim().orEmpty()

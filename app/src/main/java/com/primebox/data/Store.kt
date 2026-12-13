@@ -92,10 +92,20 @@ object Store {
         set(value) = sp.edit().putBoolean("ultra_refresh", value).apply()
 
     /** Stable identity (class + plugin file) of the chosen provider; see Providers.active(). */
-    /** "all" runs every extension together; anything else limits the app to that provider. */
+    /** The app always runs ONE selected extension; this holds its stable key ("" = not chosen yet). */
     var providerMode: String
-        get() = sp.getString("provider_mode", "all") ?: "all"
+        get() = (sp.getString("provider_mode", "") ?: "").let { if (it == "all") "" else it }
         set(value) = sp.edit().putString("provider_mode", value).apply()
+
+    /** Set once the old "all sources together" setup has been cleaned up. */
+    var singleSourceV3: Boolean
+        get() = sp.getBoolean("single_source_v3", false)
+        set(value) = sp.edit().putBoolean("single_source_v3", value).apply()
+
+    /** Set once the repository's extensions were downloaded in the single-source layout. */
+    var preinstalledV3: Boolean
+        get() = sp.getBoolean("preinstalled_v3", false)
+        set(value) = sp.edit().putBoolean("preinstalled_v3", value).apply()
 
     var activeProviderKey: String?
         get() = sp.getString("active_provider_key", null)
@@ -115,11 +125,16 @@ object Store {
     fun pluginLang(name: String?): String? =
         if (name.isNullOrBlank()) null else sp.getString("plugin_lang_" + name, null)
 
-    fun setPluginMeta(name: String?, icon: String?, lang: String?) {
+    /** Display name recorded at install time, so a switched-off extension can still be listed. */
+    fun pluginLabel(name: String?): String? =
+        if (name.isNullOrBlank()) null else sp.getString("plugin_label_" + name, null)
+
+    fun setPluginMeta(name: String?, icon: String?, lang: String?, label: String? = null) {
         if (name.isNullOrBlank()) return
         sp.edit().apply {
             if (!icon.isNullOrBlank()) putString("plugin_icon_" + name, icon)
             if (!lang.isNullOrBlank()) putString("plugin_lang_" + name, lang)
+            if (!label.isNullOrBlank()) putString("plugin_label_" + name, label)
         }.apply()
     }
 

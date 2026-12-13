@@ -245,51 +245,51 @@ fun HomeScreen(
         loading = rows.isEmpty()
         refreshing = manual
         error = null
-        val multi = providers.size > 1
         val fetched = withContext(Dispatchers.IO) {
             if (!Net.isOnline(context)) return@withContext emptyList<Pair<String, List<HomeCache.Row>>>()
             val gate = Semaphore(6)
-            val jobs = providers.map { api ->
-                async(Dispatchers.IO) {
-                    gate.withPermit {
-                        runCatching {
-                            // Ask the extension for everything it can give: every main page
-                            // entry, and the first PAGES pages of each, then merge the rows so
-                            // each one is as full as the provider allows.
-                            val PAGES = 4
-                            val pages = api.mainPage.ifEmpty { listOf(MainPageData("", "", false)) }
+            // pages per section: FlixFox pages its home, so each section is asked for its next pages too
+            val PAGES = 3
+            providers.map { api ->
+                // every section of the extension's own home page is fetched in parallel
+                val entries = api.mainPage.ifEmpty { listOf(MainPageData("", "", false)) }
+                val perEntry = entries.map { page ->
+                    async(Dispatchers.IO) {
+                        gate.withPermit {
                             val byName = LinkedHashMap<String, HomeCache.Row>()
-                            for (page in pages) {
-                                for (number in 1..PAGES) {
-                                    val response = runCatching {
-                                        withTimeout(15_000) {
-                                            api.getMainPage(number, MainPageRequest(page.name, page.data, page.horizontalImages))
-                                        }
-                                    }.getOrNull() ?: continue
-                                    response.items.forEach { list ->
-                                        val cards = list.list.map { Card.from(it) }
-                                        if (cards.isEmpty()) return@forEach
-                                        val name = if (multi) "${api.name}  •  ${list.name}" else list.name
-                                        val existing = byName[name]
-                                        byName[name] = if (existing == null) {
-                                            HomeCache.Row(name, cards.distinctBy { it.url }, list.isHorizontalImages)
-                                        } else {
-                                            existing.copy(items = (existing.items + cards).distinctBy { it.url })
-                                        }
+                            for (number in 1..PAGES) {
+                                val response = runCatching {
+                                    withTimeout(15_000) {
+                                        api.getMainPage(number, MainPageRequest(page.name, page.data, page.horizontalImages))
+                                    }
+                                }.getOrNull() ?: break
+                                var got = 0
+                                response.items.forEach { list ->
+                                    val cards = list.list.map { Card.from(it) }
+                                    if (cards.isEmpty()) return@forEach
+                                    got += cards.size
+                                    val existing = byName[list.name]
+                                    byName[list.name] = if (existing == null) {
+                                        HomeCache.Row(list.name, cards.distinctBy { it.url }, list.isHorizontalImages)
+                                    } else {
+                                        existing.copy(items = (existing.items + cards).distinctBy { it.url })
                                     }
                                 }
+                                if (got == 0 || !response.hasNext) break
                             }
-                            val seen = HashSet<String>()
-                            val uniqueRows = byName.values.mapNotNull { row ->
-                                val items = row.items.filter { seen.add(it.url) }
-                                if (items.isEmpty()) null else row.copy(items = items)
-                            }
-                            api.name to uniqueRows
-                        }.getOrDefault(api.name to emptyList())
+                            byName.values.toList()
+                        }
                     }
                 }
+                // keep the extension's own section order, merging sections that share a name
+                val rowsByName = LinkedHashMap<String, HomeCache.Row>()
+                perEntry.awaitAll().flatten().forEach { row ->
+                    val existing = rowsByName[row.name]
+                    rowsByName[row.name] = if (existing == null) row
+                    else existing.copy(items = (existing.items + row.items).distinctBy { it.url })
+                }
+                api.name to rowsByName.values.toList()
             }
-            jobs.awaitAll()
         }
         loading = false
         refreshing = false
@@ -297,14 +297,9 @@ fun HomeScreen(
             "HOME",
             "providers: " + (fetched.joinToString(", ") { it.first + "=" + it.second.size } )
         )
-        val seenUrls = HashSet<String>()
         val seenRows = HashSet<String>()
         val merged = fetched.flatMap { it.second }
-            .filter { seenRows.add(it.name.trim().lowercase()) }
-            .mapNotNull { row ->
-                val items = row.items.filter { seenUrls.add(it.url) }
-                if (items.isEmpty()) null else row.copy(items = items)
-            }
+            .filter { it.items.isNotEmpty() && seenRows.add(it.name.trim().lowercase()) }
         if (merged.isEmpty()) {
             if (rows.isEmpty()) error = "No extension returned content — check your connection or the sources"
             else snackbar.showSnackbar("Couldn't refresh — showing saved content")
@@ -331,7 +326,7 @@ fun HomeScreen(
     }
     // The hero follows the chip: All and Movie show films, TvSeries (or any other type) shows that type. It is built from
     // ALL rows, not the chip-filtered ones, so choosing a type can never empty it. Newest titles first, then trending,
-    // then the all-time lists, Hindi and Bengali ahead within each; up to 24, rotated on every reload.
+    // then the all-time lists, in the source's own order; up to 24, rotated on every reload.
     val heroItems = remember(safeRows, selectedType, reload) {
         val type = selectedType
         val filmMode = type == null || type.equals("Movie", true)
@@ -365,16 +360,13 @@ fun HomeScreen(
                 else -> 3
             }
         }
-        fun wanted(lang: String?): Boolean {
-            val l = lang?.lowercase().orEmpty()
-            return l.startsWith("hi") || l.startsWith("bn") || l == "multi"
-        }
         val ranked = safeRows.flatMap { row ->
+            if (com.primebox.data.Upcoming.isUpcomingRow(row.name)) return@flatMap emptyList<Pair<Card, Int>>()
             val shelfOk = filmMode.not() || (!looksSeries(row.name) && !looksOther(row.name))
             row.items.filter { matches(row.name, it.type) && !it.poster.isNullOrBlank() && (shelfOk || !it.type.isNullOrBlank()) }
-                .map { Triple(it, tier(row.name), wanted(it.lang)) }
+                .map { Pair(it, tier(row.name)) }
         }.distinctBy { it.first.url }
-        val pool = ranked.sortedWith(compareBy({ it.second }, { !it.third })).map { it.first }
+        val pool = ranked.sortedBy { it.second }.map { it.first }
         if (pool.isEmpty()) emptyList()
         else {
             val take = minOf(24, pool.size)
@@ -382,9 +374,9 @@ fun HomeScreen(
             (0 until take).map { pool[(it + reload * 3) % pool.size] }
         }
     }
-    // a title that is in the hero is not shown again in the shelves below it
-    val heroUrls = remember(heroItems) { heroItems.map { it.url }.toHashSet() }
-    // Home is Hindi + Bengali only, as asked: anything tagged otherwise never reaches the list.
+    // The whole home page of the selected extension: every row it returns, in its own order, with
+    // nothing filtered by language and nothing removed because it is also in the hero.
+    // Home keeps Hindi and Bengali titles only, as asked.
     val languageRows = remember(typeRows) {
         typeRows.mapNotNull { row ->
             val kept = row.items.filter { com.primebox.ext.Languages.isHindiOrBengali(it.name) }
@@ -392,16 +384,12 @@ fun HomeScreen(
         }
     }
 
-    val visibleRows = remember(languageRows, heroUrls) {
-        val stripped = if (heroUrls.isEmpty()) languageRows else languageRows.mapNotNull { row ->
-            val kept = row.items.filter { it.url !in heroUrls }
-            if (kept.isEmpty()) null else row.copy(items = kept)
-        }
-        // providers repeat a row (and the same card inside a row) — duplicate keys crash the list
+    val visibleRows = remember(languageRows) {
         val seenNames = HashSet<String>()
-        stripped.mapNotNull { row ->
+        languageRows.mapNotNull { row ->
+            // a repeated card inside one row would give duplicate list keys
             val items = row.items.distinctBy { it.url }
-            if (items.isEmpty() || !seenNames.add(row.name)) null else row.copy(items = items)
+            if (items.isEmpty() || com.primebox.data.Upcoming.isUpcomingRow(row.name) || !seenNames.add(row.name)) null else row.copy(items = items)
         }
     }
 
@@ -516,22 +504,10 @@ fun HomeScreen(
                     else -> item(key = "bar-space") { Spacer(Modifier.height(110.dp)) }
                 }
 
-                // release calendar, straight from the metadata API, right under the hero
-                if (heroItems.isNotEmpty()) {
+                // Upcoming sits right under the hero: the extension's own shelf with each title's release day
+                if (!showSkeleton && providers.isNotEmpty()) {
                     item(key = "upcoming") {
-                        UpcomingRail { up ->
-                            onOpenDetail(
-                                com.primebox.data.Card(
-                                    name = up.title,
-                                    url = up.imdbId,
-                                    poster = up.poster,
-                                    type = "movie",
-                                    quality = null,
-                                    api = null
-                                ),
-                                "upcoming|" + up.imdbId
-                            )
-                        }
+                        UpcomingSection(rows = safeRows, api = provider, onOpenDetail = onOpenDetail)
                     }
                 }
 
@@ -594,7 +570,7 @@ fun HomeScreen(
                                             val key = "continue|${card.url}"
                                             LandscapeCard(
                                                 card, onClick = { onOpenDetail(card, key) },
-                                                subtitle = card.api, ctx = ctx, sharedKey = key,
+                                                subtitle = null, ctx = ctx, sharedKey = key,
                                                 modifier = Modifier.revealOnAppear("card|$key", reveal, cascade = true)
                                             )
                                         }
@@ -606,7 +582,7 @@ fun HomeScreen(
                         itemsIndexed(visibleRows) { index, row ->
                             Column(Modifier.revealOnAppear("row|${row.name}", reveal, cascade = true)) {
                                 SectionHeader(
-                                    if (index == top10Index) "Top 10 • ${row.name}" else row.name,
+                                    if (index == top10Index) "Top 10 • ${com.primebox.data.UiNames.clean(row.name)}" else com.primebox.data.UiNames.clean(row.name),
                                     onSeeAll = { onOpenSeeAll(row) }
                                 )
                                 LazyRow(

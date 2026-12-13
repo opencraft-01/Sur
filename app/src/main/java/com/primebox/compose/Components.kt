@@ -149,19 +149,14 @@ fun PosterArt(
     showTitleFallback: Boolean = true,
     /** 0 disables the Coil crossfade, which the hero pager needs to avoid ghosting. */
     crossfadeMillis: Int = 250,
-    /** When true the artwork is upgraded to the largest the meta API can give. */
-    metaArtwork: Boolean = true
+    /** Kept for old call sites; artwork is always the extension's own image now. */
+    @Suppress("UNUSED_PARAMETER") metaArtwork: Boolean = false
 ) {
     val posterCtx = LocalContext.current
     val saved by com.primebox.data.PosterStore.version.collectAsState()
 
-    // the provider poster shows first; the max-quality one fades in over it
-    var metaPoster by remember(title) { androidx.compose.runtime.mutableStateOf<String?>(null) }
-    LaunchedEffect(title, metaArtwork) {
-        if (!metaArtwork || title.isBlank()) return@LaunchedEffect
-        metaPoster = com.primebox.data.Meta.artwork(title)
-    }
-    val shown = metaPoster ?: poster
+    // the extension's own thumbnail, exactly as it delivers it (no other service replaces it)
+    val shown = poster
 
     // a thumbnail saved with a downloaded film is used before the network is
     val model: Any? = remember(shown, saved) { shown?.let { com.primebox.data.PosterStore.resolve(posterCtx, it) } }

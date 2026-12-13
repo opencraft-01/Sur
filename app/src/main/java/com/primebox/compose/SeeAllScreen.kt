@@ -117,7 +117,7 @@ fun SeeAllScreen(ctx: SharedCtx, onOpenDetail: (Card, String) -> Unit, onBack: (
                     }
                 ) {
                     Text(
-                        name, maxLines = 1,
+                        com.primebox.data.UiNames.clean(name), maxLines = 1,
                         overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
                         style = MaterialTheme.typography.displaySmall.copy(
                             fontWeight = FontWeight.Bold, fontSize = 28.sp, letterSpacing = (-0.6).sp

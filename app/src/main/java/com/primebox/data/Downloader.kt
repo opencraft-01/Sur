@@ -18,6 +18,7 @@ import okhttp3.Request
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
+import kotlinx.coroutines.sync.withPermit
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.TimeUnit
 
@@ -76,6 +77,10 @@ object Downloader {
     private val calls = ConcurrentHashMap<String, Call>()
     /** ids the user stopped on purpose, so the cancelled transfer is shown as paused and not as a failure */
     private val pausing = java.util.concurrent.ConcurrentHashMap.newKeySet<String>()
+
+    private val gates = ConcurrentHashMap<String, kotlinx.coroutines.sync.Semaphore>()
+    private fun gateFor(item: Item) =
+        gates.getOrPut(item.contentUrl ?: item.id) { kotlinx.coroutines.sync.Semaphore(1) }
 
     private val _items = MutableStateFlow<List<Item>>(emptyList())
 
@@ -204,7 +209,8 @@ object Downloader {
         }
         persist()
         com.primebox.compose.DownloadToast.show(fresh.title, fresh.poster, "Download started")
-        jobs[fresh.id] = scope.launch { run(appContext, fresh) }
+        // episodes of one series go one after the other; separate titles still download side by side
+        jobs[fresh.id] = scope.launch { gateFor(fresh).withPermit { run(appContext, fresh) } }
     }
 
     /** true once the user deleted or paused this download, so any loop still running must stop */

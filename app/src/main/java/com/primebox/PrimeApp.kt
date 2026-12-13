@@ -23,6 +23,7 @@ class PrimeApp : Application(), ImageLoaderFactory {
     override fun onCreate() {
         super.onCreate()
         Store.init(this)
+        com.primebox.data.Upcoming.init(this)
         com.primebox.data.DevLog.attach(this)
         com.primebox.data.DevLog.installCrashHandler()
         com.primebox.data.DevLog.replayCrash()
@@ -55,12 +56,14 @@ class PrimeApp : Application(), ImageLoaderFactory {
         runCatching { com.primebox.data.Updater.restorePending(this) }
         runCatching { Store.ensureDefaultRepos(ExtensionManager.PRESETS.map { it.url }) }
         Thread {
+            // single-source model: drop the old all-in-one bundle, then load ONLY the selected extension
+            runCatching { ExtensionManager.migrateSingleSource(this) }
             runCatching { ExtensionManager.loadAll(this) }
-            if (!Store.preinstalledV2) {
+            if (!Store.preinstalledV3) {
+                // downloads the repository's other extensions (switched off) and turns FlixFox on
                 val installed = runCatching {
                     kotlinx.coroutines.runBlocking { ExtensionManager.preinstallHindi(this@PrimeApp) }
                 }.getOrDefault(0)
-                Store.preinstalledV2 = true
                 if (installed > 0) runCatching { ExtensionManager.loadAll(this) }
             }
             // extension updates are handled by ExtensionUpdates (pop-up, auto install, relaunch) once the UI is up
@@ -73,19 +76,7 @@ class PrimeApp : Application(), ImageLoaderFactory {
             .readTimeout(18, TimeUnit.SECONDS)
             .retryOnConnectionFailure(true)
             .addInterceptor { chain ->
-                var request = chain.request().newBuilder().header("User-Agent", IMAGE_UA).build()
-                // data saver on mobile data: ask TMDB for a small poster instead of the original
-                if (request.url.host == "image.tmdb.org") {
-                    // data saver: a small poster; otherwise always the full-resolution original (4K sharp
-                    // artwork everywhere; Coil still decodes it down to the size of the view)
-                    val saving = com.primebox.data.Net.shouldSaveData(this@PrimeApp)
-                    val target = request.url.encodedPath.replace(
-                        Regex("/(original|w\\d+|h\\d+)/"), if (saving) "/w342/" else "/original/"
-                    )
-                    if (target != request.url.encodedPath) {
-                        request = request.newBuilder().url(request.url.newBuilder().encodedPath(target).build()).build()
-                    }
-                }
+                val request = chain.request().newBuilder().header("User-Agent", IMAGE_UA).build()
                 chain.proceed(request)
             }
             .build()

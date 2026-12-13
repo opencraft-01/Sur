@@ -2,6 +2,7 @@
 
 package com.primebox.compose
 
+import java.io.File
 import android.content.Intent
 import android.net.Uri
 import android.os.Build
@@ -133,6 +134,7 @@ fun ExtensionsScreen(onBack: () -> Unit) {
 
     var providers by remember { mutableStateOf(Providers.all()) }
     var installed by remember { mutableStateOf(ExtensionManager.loaded()) }
+    var offPlugins by remember { mutableStateOf<List<ExtensionManager.Available>>(emptyList()) }
     var repos by remember { mutableStateOf(Store.repositories) }
     var activeName by remember { mutableStateOf(Store.activeProvider) }
     var repoInput by remember { mutableStateOf("") }
@@ -157,9 +159,20 @@ fun ExtensionsScreen(onBack: () -> Unit) {
     fun refresh() {
         providers = Providers.all()
         installed = ExtensionManager.loaded()
+        offPlugins = run {
+            val adult = Store.adultMode
+            val onNames = providers.mapNotNull { it.sourcePlugin }.map { File(it).name }.toSet()
+            ExtensionManager.available(context)
+                .filter { !it.loaded && it.file.name !in onNames }
+                .filter { Providers.looksAdult(it.label + " " + it.file.name) == adult }
+        }
         repos = Store.repositories
         activeName = Store.activeProvider
     }
+
+    // keeps the list in step with loading that finishes in the background or from the source picker
+    val revisionTick by ExtensionManager.revision.collectAsStateWithLifecycle()
+    androidx.compose.runtime.LaunchedEffect(revisionTick) { refresh() }
 
     val filteredProviders = remember(providers, query) {
         if (query.isBlank()) providers else providers.filter { it.name.contains(query, true) }
@@ -220,7 +233,8 @@ fun ExtensionsScreen(onBack: () -> Unit) {
     fun install(plugin: ExtensionManager.RepoPlugin) {
         installing = installing + plugin.url
         scope.launch {
-            val (ok, message) = ExtensionManager.install(context, plugin)
+            // an extension is only switched on when it is the first one, or when the user selects it later
+            val (ok, message) = ExtensionManager.install(context, plugin, load = Store.activeProvider.isNullOrBlank())
             installing = installing - plugin.url
             say(message)
             if (ok) {
@@ -607,9 +621,43 @@ GlassPage(Modifier.fillMaxSize()) {
                                             trailingContent = { RadioButton(selected = selected, onClick = null) },
                                             colors = ListItemDefaults.colors(containerColor = Color.Transparent),
                                             modifier = Modifier.clickable {
-                                                com.primebox.ext.ExtensionManager.loadSelected(context, api.name)
                                                 Providers.select(api)
                                                 refresh()
+                                            }
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+
+                    if (offPlugins.isNotEmpty()) {
+                        item(key = "off-title") {
+                            SectionTitle(
+                                "Switched off — tap to turn on",
+                                Icons.Filled.Extension,
+                                BadgeShape.Cookie6,
+                                Tone.Secondary,
+                                count = offPlugins.size,
+                                modifier = Modifier.animateItem()
+                            )
+                        }
+                        item(key = "off-group") {
+                            SegmentedGroup(Modifier.animateItem()) {
+                                offPlugins.forEach { entry ->
+                                    row {
+                                        ListItem(
+                                            headlineContent = { Text(entry.label) },
+                                            supportingContent = { Text("Off • " + Languages.chip(entry.lang)) },
+                                            leadingContent = { SourceLogo(entry.icon, entry.label) },
+                                            trailingContent = { RadioButton(selected = false, onClick = null) },
+                                            colors = ListItemDefaults.colors(containerColor = Color.Transparent),
+                                            modifier = Modifier.clickable {
+                                                scope.launch {
+                                                    val ok = ExtensionManager.activate(context, entry)
+                                                    refresh()
+                                                    say(if (ok) "${entry.label} is now the active source" else (ExtensionManager.lastError ?: "Could not load ${entry.label}"))
+                                                }
                                             }
                                         )
                                     }

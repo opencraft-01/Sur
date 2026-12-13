@@ -51,71 +51,35 @@ object Providers {
         Store.providerMode = keyOf(api)
     }
 
-    /** Back to every installed source at once. */
-    fun selectAll() {
-        Store.providerMode = "all"
+    /** True when a plugin / provider name looks adult-only (used for plugins that are not loaded). */
+    fun looksAdult(text: String): Boolean {
+        val t = text.lowercase()
+        return adultMarkers.any { t.contains(it) }
     }
 
     /**
-     * Restores the saved provider. Matching is by the stable key first (several
-     * extensions can share a display name), then by name. The fallback is for
-     * display only: it must never overwrite what the user picked, otherwise a
-     * startup race with plugin loading silently changes the selection.
+     * The one provider the app runs: the saved selection (stable key first, then name), otherwise
+     * FlixFox, otherwise whatever is loaded. Every other loaded provider is simply not contacted.
      */
-    /**
-     * The providers the app actually uses. "all" (the default) returns every loaded
-     * provider so home, search and details aggregate them; picking one provider
-     * narrows the app to it.
-     */
-    /**
-     * MovieBox and FlixFox lead every list (home rows, search) so their content is
-     * what the user sees first; everything else follows in its natural order.
-     */
-    fun ordered(list: List<MainAPI>): List<MainAPI> {
-        val rank = { p: MainAPI ->
-            when {
-                p.name.contains("MovieBox", true) -> 0
-                p.name.contains("FlixFox", true) -> 1
-                else -> 2
-            }
-        }
-        return list.sortedBy { rank(it) }
+    private fun chosen(list: List<MainAPI>): MainAPI? {
+        if (list.isEmpty()) return null
+        val key = Store.activeProviderKey?.takeIf { it.isNotBlank() }
+            ?: Store.providerMode.takeIf { it.isNotBlank() }
+        if (key != null) list.firstOrNull { keyOf(it) == key }?.let { return it }
+        val name = Store.activeProvider
+        if (!name.isNullOrBlank()) list.firstOrNull { it.name == name }?.let { return it }
+        return list.firstOrNull { it.name.contains(ExtensionManager.DEFAULT_SOURCE, true) } ?: list.firstOrNull()
     }
 
-    fun enabled(): List<MainAPI> {
-        val list = all()
-        val mode = Store.providerMode
-        if (mode.isBlank()) {
-            // the home screen opens on MovieBox unless the user picked something else
-            val main = list.firstOrNull { it.name.contains("MovieBox", true) } ?: list.first()
-            return listOf(main)
-        }
-        if (mode == "all") return ordered(list)
-        val match = list.firstOrNull { keyOf(it) == mode } ?: list.firstOrNull { it.name == mode }
-        return match?.let { listOf(it) } ?: list
-    }
+    /** Home, search, details and source tests all use exactly this one provider. */
+    fun enabled(): List<MainAPI> = listOfNotNull(chosen(all()))
 
     fun setMode(mode: String) {
         Store.providerMode = mode
-        if (mode != "all") {
-            all().firstOrNull { keyOf(it) == mode }?.let { select(it) }
-        }
+        all().firstOrNull { keyOf(it) == mode }?.let { select(it) }
     }
 
-    fun active(): MainAPI? {
-        val list = all()
-        if (list.isEmpty()) return null
-
-        val savedKey = Store.activeProviderKey
-        if (!savedKey.isNullOrBlank()) {
-            list.firstOrNull { keyOf(it) == savedKey }?.let { return it }
-        }
-        val savedName = Store.activeProvider
-        if (!savedName.isNullOrBlank()) {
-            list.firstOrNull { it.name == savedName }?.let { return it }
-        }
-        return list.firstOrNull()
-    }
+    fun active(): MainAPI? = chosen(all())
 
     /** True when [api] is the currently selected provider (stable-key match, not just the name). */
     fun isActive(api: MainAPI): Boolean = active()?.let { keyOf(it) == keyOf(api) } == true

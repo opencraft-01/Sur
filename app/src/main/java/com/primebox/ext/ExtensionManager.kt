@@ -129,67 +129,146 @@ object ExtensionManager {
 
     // ------------------------------------------------------------------ loading
 
+    /** The source the app opens on until the user picks another one. */
+    const val DEFAULT_SOURCE = "FlixFox"
+
     /**
-     * Loads the extensions the app needs at startup.
-     *
-     * Only the provider the user picked is loaded: one repository installs many plugins,
-     * and loading every one of them on launch is what made the app slow to start. The
-     * others stay on disk and are loaded the moment they are selected.
+     * Bundle plugins that register several providers in one file (AllProviders = UHDMovies, MovieBox,
+     * MaxQ Hub, FilmyFly, FilmyZilla and FlixFox together). Loading one would switch on every source at
+     * once and duplicate the stand-alone plugins, so they are never installed or loaded.
+     */
+    private fun isBundle(fileName: String): Boolean =
+        fileName.lowercase().removeSuffix(".cs3").removeSuffix(".jar").startsWith("allproviders")
+
+    /** Every plugin file on disk (drop-in folder + app folder), bundles excluded. */
+    private fun pluginFiles(context: Context): List<Pair<File, Boolean>> {
+        val files = ArrayList<Pair<File, Boolean>>()
+        runCatching {
+            localDir().listFiles()?.forEach { f ->
+                if (f.isFile && f.length() > 0 && !isBundle(f.name)) files += f to true
+            }
+        }
+        extensionDir(context).listFiles()?.forEach { f ->
+            if (f.isFile && !isBundle(f.name)) files += f to false
+        }
+        return files
+    }
+
+    /**
+     * Loads ONLY the extension the user selected (FlixFox the first time). The other plugins of the
+     * repository stay on disk, switched off, and are loaded the moment they are picked. Loading them
+     * all at start-up (and asking every one of them for a home page) is what made the app slow.
      */
     fun loadAll(context: Context) {
         try {
-            val wanted = com.primebox.data.Store.activeProviderKey
+            val files = pluginFiles(context)
+            if (files.isEmpty()) return
+            val saved = com.primebox.data.Store.activeProviderKey
                 ?: com.primebox.data.Store.activeProvider
-            val files = ArrayList<Pair<File, Boolean>>()
-            runCatching {
-                localDir().listFiles()?.forEach { f ->
-                    if (f.isFile && f.length() > 0) files += f to true
-                }
-            }
-            extensionDir(context).listFiles()?.forEach { f ->
-                if (f.isFile) files += f to false
-            }
-
-            if (wanted.isNullOrBlank() || files.isEmpty()) {
-                // first run: nothing chosen yet, so everything is loaded and offered
-                files.forEach { (f, local) -> loadFile(context, f, isLocal = local) }
-            } else {
-                val match = files.firstOrNull { (f, _) -> matches(f.name, wanted) }
-                if (match != null) {
-                    log("startup: loading only \"$wanted\"")
-                    loadFile(context, match.first, isLocal = match.second)
-                } else {
-                    // the saved name no longer exists: fall back to loading all
-                    files.forEach { (f, local) -> loadFile(context, f, isLocal = local) }
-                }
-            }
+            val match = saved?.takeIf { it.isNotBlank() }
+                ?.let { w -> files.firstOrNull { (f, _) -> matches(f.name, w) } }
+                ?: files.firstOrNull { (f, _) -> matches(f.name, DEFAULT_SOURCE) }
+                ?: files.first()
+            log("startup: loading only ${match.first.name}")
+            loadFile(context, match.first, isLocal = match.second)
         } finally {
             _ready.value = true
             bump()
         }
     }
 
-    /** true when the plugin file belongs to the given provider name or key */
+    /**
+     * true when the plugin file belongs to [wanted]: a stable provider key ("class|/path/File.cs3"),
+     * a file name, or a provider display name.
+     */
     private fun matches(fileName: String, wanted: String): Boolean {
         val f = fileName.lowercase().removeSuffix(".cs3").removeSuffix(".jar")
-        val w = wanted.lowercase()
+        if (wanted.isBlank()) return false
+        if (wanted.contains('|')) {
+            val path = wanted.substringAfter('|').lowercase()
+            val name = path.substringAfterLast('/').removeSuffix(".cs3").removeSuffix(".jar")
+            return name.isNotBlank() && name == f
+        }
+        val w = wanted.lowercase().removeSuffix(".cs3").trim()
         if (w.isBlank()) return false
-        return f.contains(w) || w.contains(f) || f.replace("provider", "").contains(w)
+        val fShort = f.replace("provider", "")
+        return f == w || fShort == w.replace("provider", "") || f.contains(w) || (fShort.isNotBlank() && w.contains(fShort))
     }
 
-    /** Loads the plugin for one provider, on demand, when the user switches to it. */
+    /** An installed plugin file, loaded or not, as the source picker shows it. */
+    data class Available(
+        val file: File,
+        val label: String,
+        val icon: String?,
+        val lang: String?,
+        val loaded: Boolean,
+        val isLocal: Boolean
+    )
+
+    private fun humanize(base: String): String =
+        base.removeSuffix("Provider").replace(Regex("([a-z])([A-Z])"), "$1 $2").ifBlank { base }
+
+    /** Every installed plugin, so the picker can list the ones that are switched off too. */
+    fun available(context: Context): List<Available> {
+        val loadedPaths = synchronized(loadedMap) { loadedMap.keys.toSet() }
+        return pluginFiles(context).map { (f, local) ->
+            val base = f.nameWithoutExtension
+            Available(
+                file = f,
+                label = com.primebox.data.Store.pluginLabel(base) ?: humanize(base),
+                icon = com.primebox.data.Store.pluginIcon(base),
+                lang = com.primebox.data.Store.pluginLang(base),
+                loaded = f.absolutePath in loadedPaths,
+                isLocal = local
+            )
+        }.sortedBy { it.label.lowercase() }
+    }
+
+    /** Switches the app to one plugin: loads it if it is still off and makes its provider the selected one. */
+    suspend fun activate(context: Context, entry: Available): Boolean = withContext(Dispatchers.IO) {
+        if (!loadFile(context, entry.file, entry.isLocal)) return@withContext false
+        val api = loaded().firstOrNull { it.path == entry.file.absolutePath }?.providers?.firstOrNull()
+            ?: return@withContext false
+        Providers.select(api)
+        bump()
+        true
+    }
+
+    /** Loads the plugin for one provider on demand (kept for callers that only know a name). */
     fun loadSelected(context: Context, wanted: String?) {
         if (wanted.isNullOrBlank()) return
         runCatching {
-            val files = ArrayList<Pair<File, Boolean>>()
-            localDir().listFiles()?.forEach { f -> if (f.isFile && f.length() > 0) files += f to true }
-            extensionDir(context).listFiles()?.forEach { f -> if (f.isFile) files += f to false }
-            val match = files.firstOrNull { (f, _) -> matches(f.name, wanted) } ?: return
+            val match = pluginFiles(context).firstOrNull { (f, _) -> matches(f.name, wanted) } ?: return
             if (synchronized(loadedMap) { loadedMap.containsKey(match.first.absolutePath) }) return
             log("loading \"$wanted\" on demand")
             loadFile(context, match.first, isLocal = match.second)
             bump()
         }
+    }
+
+    /**
+     * One-time clean-up for the single-source model: drops the AllProviders bundle (and its staged
+     * copies) that used to switch every source on at once, and forgets a selection that pointed at it.
+     */
+    fun migrateSingleSource(context: Context) {
+        if (com.primebox.data.Store.singleSourceV3) return
+        runCatching {
+            extensionDir(context).listFiles()?.filter { it.isFile && isBundle(it.name) }?.forEach { it.delete() }
+            File(context.filesDir, "dex").listFiles()?.filter { isBundle(it.name) }?.forEach { it.delete() }
+            context.getExternalFilesDir(null)?.let { ext ->
+                File(ext, "plugins").listFiles()?.filter { isBundle(it.name) }?.forEach { it.delete() }
+            }
+            val key = com.primebox.data.Store.activeProviderKey.orEmpty()
+            if (key.contains("allproviders", true)) {
+                com.primebox.data.Store.activeProviderKey = null
+                com.primebox.data.Store.activeProvider = null
+            }
+            // the old "all sources together" mode no longer exists
+            com.primebox.data.Store.providerMode = ""
+            // rows cached from the merged multi-source home are stale now
+            com.primebox.data.HomeCache.clear(context)
+        }
+        com.primebox.data.Store.singleSourceV3 = true
     }
 
     // ------------------------------------------------------------- diagnostics
@@ -496,37 +575,35 @@ object ExtensionManager {
     )
 
     /**
-     * Downloads and installs every Hindi extension from [HINDI_REPO_URL] that is not
-     * already on disk. Returns how many were installed.
+     * Downloads the repository's extensions that are not on disk yet. Nothing is loaded here except
+     * the default source (FlixFox), so the first start is fast: the rest just wait on disk until the
+     * user picks them. Bundles such as AllProviders are skipped. Returns how many were downloaded.
      */
     suspend fun preinstallHindi(context: Context): Int = withContext(Dispatchers.IO) {
         val plugins = runCatching { fetchPluginsOnly(HINDI_REPO_URL) }.getOrNull().orEmpty()
+            .filterNot { isBundle(it.internalName) }
+            .sortedBy { if (it.internalName.contains(DEFAULT_SOURCE, true)) 0 else 1 }
         if (plugins.isEmpty()) return@withContext 0
-        // start clean: every previously pre-installed extension goes away
-        extensionDir(context).listFiles()?.forEach { file ->
-            runCatching { file.delete() }
-        }
-        synchronized(loadedMap) { loadedMap.clear() }
 
-        // then install everything the repository offers
-        val wanted = plugins
-        val existing = synchronized(loadedMap) { loadedMap.keys.map { File(it).nameWithoutExtension } }
         var installed = 0
-        for (plugin in wanted) {
-            if (plugin.internalName in existing) continue
+        for (plugin in plugins) {
             val target = File(extensionDir(context), sanitize(plugin.internalName + ".cs3"))
-            if (target.exists()) continue
-            val (ok, _) = install(context, plugin)
-            if (ok) installed++
-        }
-        if (installed > 0) {
-            runCatching {
-                val movieBox = providers().firstOrNull { it.name.contains("MovieBox", true) }
-                if (movieBox != null && com.primebox.data.Store.activeProvider.isNullOrBlank()) {
-                    Providers.select(movieBox)
+            if (!target.exists()) {
+                val (ok, _) = install(context, plugin, load = false)
+                if (ok) installed++
+            }
+            // as soon as the default source is on disk, switch it on so the home can start
+            if (plugin.internalName.contains(DEFAULT_SOURCE, true) && target.exists() &&
+                com.primebox.data.Store.activeProvider.isNullOrBlank()
+            ) {
+                if (loadFile(context, target)) {
+                    loaded().firstOrNull { it.path == target.absolutePath }?.providers?.firstOrNull()
+                        ?.let { Providers.select(it) }
+                    bump()
                 }
             }
         }
+        com.primebox.data.Store.preinstalledV3 = true
         installed
     }
 
@@ -707,9 +784,14 @@ object ExtensionManager {
             loadedMap.values.associate { File(it.path).nameWithoutExtension to it.version }
         }
         val found = LinkedHashMap<String, Outdated>()
-        for (repoUrl in repos) {
+        // the extension repository first; the big public repositories are only read if something
+        // installed was not found there, so a normal check is one small request
+        val remaining = installedVersions.keys.toMutableSet()
+        for (repoUrl in repos.sortedBy { if (it == HINDI_REPO_URL) 0 else 1 }) {
+            if (remaining.isEmpty()) break
             val info = runCatching { fetchRepo(repoUrl) }.getOrNull() ?: continue
             for (plugin in info.plugins) {
+                remaining.remove(plugin.internalName)
                 val have = installedVersions[plugin.internalName] ?: installedVersions[sanitize(plugin.internalName)] ?: continue
                 // a version we already installed once is never offered again, even if the manifest inside reads lower
                 val done = maxOf(have, com.primebox.data.Store.extInstalledVersion(plugin.internalName))
@@ -871,7 +953,7 @@ object ExtensionManager {
         RepoInfo(repoUrl, repoName, repoDescription, out.values.toList())
     }
 
-    suspend fun install(context: Context, plugin: RepoPlugin): Pair<Boolean, String> = withContext(Dispatchers.IO) {
+    suspend fun install(context: Context, plugin: RepoPlugin, load: Boolean = true): Pair<Boolean, String> = withContext(Dispatchers.IO) {
         try {
             val target = File(extensionDir(context), sanitize(plugin.internalName + ".cs3"))
             val tmp = File(context.cacheDir, "dl_${System.currentTimeMillis()}.cs3")
@@ -923,10 +1005,16 @@ object ExtensionManager {
                 _restartRequired.value = true
                 return@withContext true to "Updated ${plugin.name} — restart PrimeBox to apply"
             }
+            if (!load) {
+                // downloaded only: it stays switched off until the user selects it
+                com.primebox.data.Store.setExtInstalledVersion(plugin.internalName, plugin.version)
+                com.primebox.data.Store.setPluginMeta(plugin.internalName, plugin.iconUrl, plugin.language, plugin.name)
+                return@withContext true to "Installed ${plugin.name} — loads when you select it"
+            }
             val ok = loadFile(context, target)
             if (ok) {
                 com.primebox.data.Store.setExtInstalledVersion(plugin.internalName, plugin.version)
-                com.primebox.data.Store.setPluginMeta(plugin.internalName, plugin.iconUrl, plugin.language)
+                com.primebox.data.Store.setPluginMeta(plugin.internalName, plugin.iconUrl, plugin.language, plugin.name)
             }
             ok to if (ok) "Installed ${plugin.name}" else (lastError ?: "Downloaded, but extension failed to load")
         } catch (t: Throwable) {
