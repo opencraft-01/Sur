@@ -129,18 +129,65 @@ object ExtensionManager {
 
     // ------------------------------------------------------------------ loading
 
+    /**
+     * Loads the extensions the app needs at startup.
+     *
+     * Only the provider the user picked is loaded: one repository installs many plugins,
+     * and loading every one of them on launch is what made the app slow to start. The
+     * others stay on disk and are loaded the moment they are selected.
+     */
     fun loadAll(context: Context) {
         try {
+            val wanted = com.primebox.data.Store.activeProviderKey
+                ?: com.primebox.data.Store.activeProvider
+            val files = ArrayList<Pair<File, Boolean>>()
             runCatching {
-                localDir().listFiles()?.forEach { file ->
-                    if (file.isFile && file.length() > 0) loadFile(context, file, isLocal = true)
+                localDir().listFiles()?.forEach { f ->
+                    if (f.isFile && f.length() > 0) files += f to true
                 }
             }
-            extensionDir(context).listFiles()?.forEach { file ->
-                if (file.isFile) loadFile(context, file, isLocal = false)
+            extensionDir(context).listFiles()?.forEach { f ->
+                if (f.isFile) files += f to false
+            }
+
+            if (wanted.isNullOrBlank() || files.isEmpty()) {
+                // first run: nothing chosen yet, so everything is loaded and offered
+                files.forEach { (f, local) -> loadFile(context, f, isLocal = local) }
+            } else {
+                val match = files.firstOrNull { (f, _) -> matches(f.name, wanted) }
+                if (match != null) {
+                    log("startup: loading only \"$wanted\"")
+                    loadFile(context, match.first, isLocal = match.second)
+                } else {
+                    // the saved name no longer exists: fall back to loading all
+                    files.forEach { (f, local) -> loadFile(context, f, isLocal = local) }
+                }
             }
         } finally {
             _ready.value = true
+            bump()
+        }
+    }
+
+    /** true when the plugin file belongs to the given provider name or key */
+    private fun matches(fileName: String, wanted: String): Boolean {
+        val f = fileName.lowercase().removeSuffix(".cs3").removeSuffix(".jar")
+        val w = wanted.lowercase()
+        if (w.isBlank()) return false
+        return f.contains(w) || w.contains(f) || f.replace("provider", "").contains(w)
+    }
+
+    /** Loads the plugin for one provider, on demand, when the user switches to it. */
+    fun loadSelected(context: Context, wanted: String?) {
+        if (wanted.isNullOrBlank()) return
+        runCatching {
+            val files = ArrayList<Pair<File, Boolean>>()
+            localDir().listFiles()?.forEach { f -> if (f.isFile && f.length() > 0) files += f to true }
+            extensionDir(context).listFiles()?.forEach { f -> if (f.isFile) files += f to false }
+            val match = files.firstOrNull { (f, _) -> matches(f.name, wanted) } ?: return
+            if (synchronized(loadedMap) { loadedMap.containsKey(match.first.absolutePath) }) return
+            log("loading \"$wanted\" on demand")
+            loadFile(context, match.first, isLocal = match.second)
             bump()
         }
     }

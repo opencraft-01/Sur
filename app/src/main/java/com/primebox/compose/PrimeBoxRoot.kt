@@ -741,6 +741,8 @@ private fun ExtensionSwitcher(onPick: () -> Unit, onManage: () -> Unit) {
         ) {
             itemsIndexed(filtered) { index, api ->
                 SourceRow(api = api, onClick = {
+                    // only the chosen provider is loaded; the rest stay off until picked
+                    com.primebox.ext.ExtensionManager.loadSelected(context, api.name)
                     Providers.select(api)
                     onPick()
                 })

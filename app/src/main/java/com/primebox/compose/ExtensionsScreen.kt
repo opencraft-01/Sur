@@ -607,6 +607,7 @@ GlassPage(Modifier.fillMaxSize()) {
                                             trailingContent = { RadioButton(selected = selected, onClick = null) },
                                             colors = ListItemDefaults.colors(containerColor = Color.Transparent),
                                             modifier = Modifier.clickable {
+                                                com.primebox.ext.ExtensionManager.loadSelected(context, api.name)
                                                 Providers.select(api)
                                                 refresh()
                                             }
