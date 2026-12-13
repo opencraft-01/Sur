@@ -723,7 +723,10 @@ object ExtensionManager {
     }
 
     private fun httpGetOnce(url: String): String {
-        val request = Request.Builder().url(url).header("User-Agent", USER_AGENT).build()
+        // GitHub's raw host keeps a file for a few minutes: ask for a fresh copy so a new version shows at once
+        val fresh = if (url.contains("raw.githubusercontent.com") && !url.contains("?")) "$url?cb=${System.currentTimeMillis()}" else url
+        val request = Request.Builder().url(fresh).header("User-Agent", USER_AGENT)
+            .header("Cache-Control", "no-cache").header("Pragma", "no-cache").build()
         return client.newCall(request).execute().use { response ->
             val body = response.body?.string().orEmpty()
             if (!response.isSuccessful) {

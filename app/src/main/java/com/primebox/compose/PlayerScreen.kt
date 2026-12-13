@@ -203,6 +203,8 @@ fun PlayerScreen(
     headers: Map<String, String>,
     type: String? = null,
     onOpenDetail: ((MediaCard) -> Unit)? = null,
+    /** Previous (-1) / next (+1) episode of the series being watched */
+    onEpisodeStep: ((Int) -> Unit)? = null,
     minimized: Boolean = false,
     bodyAlpha: () -> Float = { 1f },
     onMinimize: () -> Unit = {},
@@ -226,7 +228,8 @@ fun PlayerScreen(
     val dragY = remember { Animatable(0f) }
     val density = LocalDensity.current
     // Crop / Fit / Stretch, like the reference player
-    var resizeMode by rememberSaveable { mutableIntStateOf(androidx.media3.ui.AspectRatioFrameLayout.RESIZE_MODE_FIT) }
+    // Fit until the user picks another look; the choice is kept for every film after it
+    var resizeMode by remember { mutableIntStateOf(com.primebox.data.Store.playerResizeMode) }
     var error by remember(url) { mutableStateOf<String?>(null) }
     var seekHint by remember(url) { mutableStateOf<String?>(null) }
     var retryTick by remember(url) { mutableIntStateOf(0) }
@@ -658,7 +661,7 @@ fun PlayerScreen(
         // never make it over-crop.
         var barFraction by remember(title) { mutableFloatStateOf(0f) }
         LaunchedEffect(pvRef, title, inlineMode) {
-            if (!inlineMode) return@LaunchedEffect
+            if (!inlineMode || !com.primebox.data.Store.autoAdjust) return@LaunchedEffect
             var samples = 0
             var smallest = 1f
             while (true) {
@@ -698,7 +701,7 @@ fun PlayerScreen(
             }
         }
         val cropScale by androidx.compose.animation.core.animateFloatAsState(
-            targetValue = if (inlineMode && barFraction > 0f) 1f / (1f - barFraction) else 1f,
+            targetValue = if (inlineMode && com.primebox.data.Store.autoAdjust && barFraction > 0f) 1f / (1f - barFraction) else 1f,
             animationSpec = androidx.compose.animation.core.spring(dampingRatio = 0.9f, stiffness = 120f),
             label = "autoCrop"
         )
@@ -759,7 +762,8 @@ fun PlayerScreen(
                         fullscreen = fullscreen,
                         allowResize = fullscreen,
                         resizeMode = resizeMode,
-                        onResizeMode = { resizeMode = it },
+                        onResizeMode = { resizeMode = it; com.primebox.data.Store.playerResizeMode = it },
+                        onEpisodeStep = onEpisodeStep,
                         bandTop = if (inlineMode) ambientTop else 0.dp,
                         onBack = {
                             if (fullscreen) { fullscreen = false; portraitFull = false } else closeOrMini()

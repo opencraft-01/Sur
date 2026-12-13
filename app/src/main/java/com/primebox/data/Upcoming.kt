@@ -174,6 +174,37 @@ object Upcoming {
             .sortedWith(compareBy<Entry> { it.releaseMillis == null }.thenBy { it.releaseMillis ?: 0L })
     }
 
+
+    /**
+     * The upcoming shelf of EVERY loaded extension: the saved home page of each one when there is one, otherwise
+     * its first few home sections are asked for the shelf. Returns each extension with its upcoming titles.
+     */
+    suspend fun collectAll(context: Context): List<Pair<MainAPI, List<Card>>> = coroutineScope {
+        val gate = Semaphore(3)
+        com.primebox.ext.ExtensionManager.providers().map { api ->
+            async(Dispatchers.IO) {
+                gate.withPermit {
+                    val cached = HomeCache.load(context, api.name)?.rows.orEmpty()
+                        .filter { isUpcomingRow(it.name) }.flatMap { it.items }
+                    if (cached.isNotEmpty()) return@withPermit api to cached
+                    val found = ArrayList<Card>()
+                    val pages = api.mainPage.ifEmpty { listOf(com.lagradost.cloudstream3.MainPageData("", "", false)) }
+                    for (page in pages.take(6)) {
+                        val response = runCatching {
+                            withTimeout(12_000) {
+                                api.getMainPage(1, com.lagradost.cloudstream3.MainPageRequest(page.name, page.data, page.horizontalImages))
+                            }
+                        }.getOrNull() ?: continue
+                        response.items.filter { isUpcomingRow(it.name) }.forEach { list ->
+                            list.list.forEach { found.add(Card.from(it)) }
+                        }
+                    }
+                    api to found.distinctBy { it.url }
+                }
+            }
+        }.awaitAll().filter { it.second.isNotEmpty() }
+    }
+
     // ---------------------------------------------------------------- reminders ("Notify")
 
     data class Reminder(val url: String, val title: String, val poster: String?, val millis: Long)
@@ -206,7 +237,7 @@ object Upcoming {
 
     private fun intentFor(context: Context, r: Reminder): PendingIntent {
         val i = Intent(context, UpcomingAlarmReceiver::class.java)
-            .putExtra("title", r.title).putExtra("url", r.url)
+            .putExtra("title", r.title).putExtra("url", r.url).putExtra("poster", r.poster ?: "")
         return PendingIntent.getBroadcast(
             context, r.url.hashCode(), i, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
@@ -232,31 +263,61 @@ object Upcoming {
         }
         // without a date the reminder is kept, and set once the date becomes known
         val r = Reminder(url, title, poster, millis ?: 0L)
+        PosterStore.ensure(context, poster) // saved now, so the notification has its thumbnail even offline
         saveNotify(list + r)
         if (millis != null) schedule(context, r)
         return true
     }
 }
 
-/** Posts "<title> is out now" when a reminder's day arrives. */
+/** Posts "<title> is out now" (with its thumbnail) when a reminder's day arrives. */
 class UpcomingAlarmReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
         val title = intent.getStringExtra("title") ?: return
+        val poster = intent.getStringExtra("poster")?.takeIf { it.isNotBlank() }
+        val pending = goAsync()
+        Thread {
+            try {
+                post(context.applicationContext, title, poster)
+            } finally {
+                pending.finish()
+            }
+        }.start()
+    }
+
+    private fun thumbnail(context: Context, poster: String?): android.graphics.Bitmap? {
+        if (poster == null) return null
+        PosterStore.bitmap(context, poster, 512)?.let { return it }
+        // not saved yet: fetch it right now (a receiver may run for a few seconds)
+        return runCatching {
+            val c = java.net.URL(poster).openConnection() as java.net.HttpURLConnection
+            c.connectTimeout = 6000; c.readTimeout = 6000
+            c.setRequestProperty("User-Agent", "Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 Chrome/124.0 Mobile Safari/537.36")
+            c.inputStream.use { android.graphics.BitmapFactory.decodeStream(it) }
+        }.getOrNull()
+    }
+
+    private fun post(context: Context, title: String, poster: String?) {
         val nm = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
         if (android.os.Build.VERSION.SDK_INT >= 26) {
-            nm.createNotificationChannel(NotificationChannel("upcoming", "Upcoming releases", NotificationManager.IMPORTANCE_DEFAULT))
+            nm.createNotificationChannel(NotificationChannel("upcoming", "Upcoming releases", NotificationManager.IMPORTANCE_HIGH))
         }
         val open = context.packageManager.getLaunchIntentForPackage(context.packageName) ?: Intent()
         val tap = PendingIntent.getActivity(
             context, title.hashCode(), open, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
-        val n = NotificationCompat.Builder(context, "upcoming")
+        val b = NotificationCompat.Builder(context, "upcoming")
             .setSmallIcon(com.primebox.R.mipmap.ic_launcher)
             .setContentTitle(title)
             .setContentText("It is out now. Open PrimeBox to watch.")
+            .setPriority(NotificationCompat.PRIORITY_HIGH)
+            .setCategory(NotificationCompat.CATEGORY_RECOMMENDATION)
             .setContentIntent(tap)
             .setAutoCancel(true)
-            .build()
-        runCatching { nm.notify(title.hashCode(), n) }
+        thumbnail(context, poster)?.let { bmp ->
+            b.setLargeIcon(bmp)
+            b.setStyle(NotificationCompat.BigPictureStyle().bigPicture(bmp).bigLargeIcon(null as android.graphics.Bitmap?))
+        }
+        runCatching { nm.notify(title.hashCode(), b.build()) }
     }
 }

@@ -25,6 +25,7 @@
  */
 package com.primebox.compose
 
+import androidx.compose.ui.draw.alpha
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.AnimationState
 import androidx.compose.animation.core.Easing
@@ -169,6 +170,8 @@ fun TransportRow(
         horizontalArrangement = Arrangement.SpaceAround,
         verticalAlignment = Alignment.CenterVertically,
     ) {
+        // nothing before / after this episode: the button is not drawn (it keeps its place so play stays centred)
+        Box(Modifier.alpha(if (previousEnabled) 1f else 0f)) {
         TransportGlyph(
             icon = IcPlayerPrevious,
             contentDescription = "Previous",
@@ -181,6 +184,7 @@ fun TransportRow(
             skipMotion = previousMotion,
             skipPrevious = true,
         )
+        }
         if (isLoading) {
             // Same footprint as the play/pause target — a smaller box here
             // would shunt everything below it on every load.
@@ -202,6 +206,7 @@ fun TransportRow(
                 playPauseMotion = playPauseMotion,
             )
         }
+        Box(Modifier.alpha(if (nextEnabled) 1f else 0f)) {
         TransportGlyph(
             icon = IcPlayerNext,
             contentDescription = "Next",
@@ -213,6 +218,7 @@ fun TransportRow(
             onHaptic = { onHaptic(TransportHaptic.SkipNext) },
             skipMotion = nextMotion,
         )
+        }
     }
 }
 

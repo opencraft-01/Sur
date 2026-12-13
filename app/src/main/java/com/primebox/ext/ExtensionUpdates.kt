@@ -29,7 +29,8 @@ object ExtensionUpdates {
     private val running = AtomicBoolean(false)
     @Volatile private var lastCheck = 0L
 
-    private const val MIN_GAP_MS = 8L * 60L * 1000L
+    // only to stop the app-start check and the first on-resume firing twice in the same second
+    private const val MIN_GAP_MS = 15L * 1000L
 
     /** Checks now (throttled unless [force]) and, when something is outdated, installs it and relaunches. */
     suspend fun checkAndInstall(context: Context, force: Boolean = false) {
@@ -38,9 +39,19 @@ object ExtensionUpdates {
             val now = System.currentTimeMillis()
             if (!force && now - lastCheck < MIN_GAP_MS) return
             if (!com.primebox.data.Net.isOnline(context)) return
-            lastCheck = now
 
-            val outdated = runCatching { ExtensionManager.outdated() }.getOrDefault(emptyList())
+            // a failed read (flaky network right as the app opens) is tried again, never counted as "checked"
+            var outdated: List<ExtensionManager.Outdated>? = null
+            for (attempt in 0 until 3) {
+                outdated = runCatching { ExtensionManager.outdated() }.getOrNull()
+                if (outdated != null) break
+                delay(1500L * (attempt + 1))
+            }
+            if (outdated == null) {
+                com.primebox.data.DevLog.log("EXT", "server check: could not read the repository")
+                return
+            }
+            lastCheck = System.currentTimeMillis()
             com.primebox.data.DevLog.log("EXT", "server check: ${outdated.size} extension(s) newer on the server")
             if (outdated.isEmpty()) return
 

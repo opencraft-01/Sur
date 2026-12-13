@@ -2,6 +2,13 @@
 
 package com.primebox.compose
 
+import androidx.compose.ui.unit.sp
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.material.icons.filled.VolumeUp
+import androidx.compose.material.icons.filled.VolumeOff
+import androidx.compose.material.icons.filled.BrightnessMedium
+import kotlin.math.roundToInt
+import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.animateFloatAsState
@@ -135,9 +142,12 @@ fun PlayerControls(
     onToggleFullscreen: () -> Unit,
     /** inline portrait: the controls' box starts this far above the picture, on the blurred band; the top row sits there */
     bandTop: androidx.compose.ui.unit.Dp = 0.dp,
+    /** Previous (-1) / next (+1) episode; null when this is not an episode of a series */
+    onEpisodeStep: ((Int) -> Unit)? = null,
     modifier: Modifier = Modifier
 ) {
     val scope = rememberCoroutineScope()
+    val ctx = androidx.compose.ui.platform.LocalContext.current
 
     var playWhenReady by remember { mutableStateOf(player.playWhenReady) }
     var state by remember { mutableIntStateOf(player.playbackState) }
@@ -158,6 +168,15 @@ fun PlayerControls(
     var showSpeed by remember { mutableStateOf(false) }
     var showTracks by remember { mutableStateOf(false) }
     var seekFeedback by remember { mutableIntStateOf(0) } // -1 / +1 for a moment after a double tap
+    // press and hold anywhere plays at 2x until the finger lifts
+    var boosting by remember { mutableStateOf(false) }
+    // brightness (left edge) / volume (right edge) swipes: which one, how much (0..1), and a counter that restarts the hide timer
+    var levelKind by remember { mutableIntStateOf(0) }
+    var levelValue by remember { mutableFloatStateOf(0f) }
+    var levelTick by remember { mutableIntStateOf(0) }
+    LaunchedEffect(levelTick) {
+        if (levelTick > 0) { delay(800); levelKind = 0 }
+    }
 
     DisposableEffect(player) {
         val l = object : Player.Listener {
@@ -219,9 +238,25 @@ fun PlayerControls(
                 var lastTapAt = 0L
                 var lastTapLeft = false
                 var visibleBefore = true
+                var speedBefore = 1f
+                var held = false
                 detectTapGestures(
+                    onLongPress = {
+                        if (!locked && player.isPlaying) {
+                            held = true
+                            speedBefore = player.playbackParameters.speed
+                            player.setPlaybackSpeed(2f)
+                            boosting = true
+                        }
+                    },
                     onPress = { at ->
-                        if (tryAwaitRelease()) {
+                        val released = tryAwaitRelease()
+                        if (held) {
+                            // the finger lifted after a long press: back to the normal speed, and it is not a tap
+                            held = false
+                            boosting = false
+                            player.setPlaybackSpeed(speedBefore)
+                        } else if (released) {
                             val now = System.currentTimeMillis()
                             val left = at.x < size.width / 2f
                             if (!locked && now - lastTapAt < 280L && left == lastTapLeft) {
@@ -241,7 +276,96 @@ fun PlayerControls(
                     }
                 )
             }
+            .pointerInput(fullscreen, locked) {
+                if (!fullscreen) return@pointerInput
+                // Left edge: up = brighter, down = darker. Right edge: up = louder, down = quieter.
+                // Only the outer zones (left of Previous, right of Next) react; the middle stays free.
+                var zone = 0
+                var value = 0f
+                val audio = ctx.getSystemService(android.content.Context.AUDIO_SERVICE) as android.media.AudioManager
+                val act = run {
+                    var c: android.content.Context? = ctx
+                    while (c is android.content.ContextWrapper && c !is android.app.Activity) c = c.baseContext
+                    c as? android.app.Activity
+                }
+                detectVerticalDragGestures(
+                    onDragStart = { at ->
+                        zone = when {
+                            locked -> 0
+                            at.x < size.width * 0.24f -> 1
+                            at.x > size.width * 0.76f -> 2
+                            else -> 0
+                        }
+                        if (zone == 1 && act != null) {
+                            val now = act.window.attributes.screenBrightness
+                            value = if (now >= 0f) now else runCatching {
+                                android.provider.Settings.System.getInt(ctx.contentResolver, android.provider.Settings.System.SCREEN_BRIGHTNESS) / 255f
+                            }.getOrDefault(0.5f)
+                        } else if (zone == 2) {
+                            val max = audio.getStreamMaxVolume(android.media.AudioManager.STREAM_MUSIC).coerceAtLeast(1)
+                            value = audio.getStreamVolume(android.media.AudioManager.STREAM_MUSIC) / max.toFloat()
+                        }
+                    },
+                    onDragEnd = { zone = 0 },
+                    onDragCancel = { zone = 0 },
+                    onVerticalDrag = { change, dy ->
+                        if (zone != 0) {
+                            change.consume()
+                            // one full height of the picture = the whole range; up is positive
+                            value = (value - dy / size.height.coerceAtLeast(1)).coerceIn(0f, 1f)
+                            if (zone == 1 && act != null) {
+                                val lp = act.window.attributes
+                                lp.screenBrightness = value.coerceAtLeast(0.01f)
+                                act.window.attributes = lp
+                            } else if (zone == 2) {
+                                val max = audio.getStreamMaxVolume(android.media.AudioManager.STREAM_MUSIC).coerceAtLeast(1)
+                                audio.setStreamVolume(android.media.AudioManager.STREAM_MUSIC, (value * max).roundToInt(), 0)
+                            }
+                            levelKind = zone
+                            levelValue = value
+                            levelTick++
+                        }
+                    }
+                )
+            }
     ) {
+        // ---- brightness / volume level
+        AnimatedVisibility(
+            visible = levelKind != 0,
+            enter = fadeIn(tween(120)),
+            exit = fadeOut(tween(260)),
+            modifier = Modifier.align(if (levelKind == 1) Alignment.CenterStart else Alignment.CenterEnd).padding(horizontal = 28.dp)
+        ) {
+            Column(
+                Modifier.clip(RoundedCornerShape(24.dp)).background(Color.Black.copy(alpha = 0.55f)).padding(horizontal = 12.dp, vertical = 14.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                Icon(
+                    if (levelKind == 1) androidx.compose.material.icons.Icons.Filled.BrightnessMedium
+                    else if (levelValue <= 0.001f) androidx.compose.material.icons.Icons.Filled.VolumeOff
+                    else androidx.compose.material.icons.Icons.Filled.VolumeUp,
+                    null, tint = Color.White, modifier = Modifier.size(24.dp)
+                )
+                Box(Modifier.width(6.dp).height(110.dp).clip(RoundedCornerShape(3.dp)).background(Color.White.copy(alpha = 0.25f))) {
+                    Box(Modifier.fillMaxWidth().fillMaxHeight(levelValue.coerceIn(0f, 1f)).align(Alignment.BottomCenter).background(Color.White))
+                }
+                Text("${(levelValue * 100).roundToInt()}", color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+            }
+        }
+        // ---- 2x while holding
+        AnimatedVisibility(
+            visible = boosting,
+            enter = fadeIn(tween(120)) + scaleIn(spring(0.7f, 500f), initialScale = 0.8f),
+            exit = fadeOut(tween(160)),
+            modifier = Modifier.align(Alignment.TopCenter).padding(top = 28.dp + bandTop)
+        ) {
+            Text(
+                "2×  Fast forward",
+                color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.Bold,
+                modifier = Modifier.clip(RoundedCornerShape(20.dp)).background(Color.Black.copy(alpha = 0.6f)).padding(horizontal = 14.dp, vertical = 7.dp)
+            )
+        }
         // ---- double tap feedback
         AnimatedVisibility(
             visible = seekFeedback != 0,
@@ -310,17 +434,17 @@ fun PlayerControls(
                     Spacer(Modifier.width(52.dp))
                 }
 
-                // centre: BitChord's transport row. Previous / next rewind and forward 10 s, since a
-                // single film has no queue.
+                // centre: BitChord's transport row. Previous / next are the previous / next EPISODE and are
+                // hidden when there is none (a film has no queue).
                 val haptic = androidx.compose.ui.platform.LocalHapticFeedback.current
                 TransportRow(
                     isPlaying = playWhenReady && state != Player.STATE_ENDED,
-                    previousEnabled = true,
-                    nextEnabled = true,
+                    previousEnabled = onEpisodeStep != null && PlayQueue.hasPrevious,
+                    nextEnabled = onEpisodeStep != null && PlayQueue.hasNext,
                     isLoading = state == Player.STATE_BUFFERING && playWhenReady,
-                    onPrevious = { seekBy(-seekStep()) },
+                    onPrevious = { onEpisodeStep?.invoke(-1) },
                     onPlayPause = { togglePlay() },
-                    onNext = { seekBy(seekStep()) },
+                    onNext = { onEpisodeStep?.invoke(1) },
                     compact = compact,
                     reduceMotion = LocalReduceMotion.current,
                     onHaptic = { if (com.primebox.data.Store.playerHaptics) haptic.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.TextHandleMove) },

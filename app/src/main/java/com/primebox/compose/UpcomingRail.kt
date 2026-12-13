@@ -78,13 +78,23 @@ fun UpcomingSection(
     var fallback by remember { mutableStateOf<List<Meta.Upcoming>>(emptyList()) }
     var sheet by remember { mutableStateOf<Meta.Upcoming?>(null) }
 
+    val appContext = androidx.compose.ui.platform.LocalContext.current.applicationContext
     LaunchedEffect(source) {
+        // 1) this extension's shelf at once, 2) then the shelves of every other loaded extension, merged by day
         if (source.isNotEmpty()) {
-            // show the titles at once, then the dates as they are found
             entries = source.take(24).map { Upcoming.Entry(it, Upcoming.releaseOf(it.url)) }
             entries = runCatching { Upcoming.resolve(api, source) }.getOrDefault(entries)
-        } else {
-            entries = emptyList()
+        }
+        val others = runCatching { Upcoming.collectAll(appContext) }.getOrDefault(emptyList())
+            .filter { (other, _) -> other.name != api?.name }
+        var merged = entries
+        for ((other, cards) in others) {
+            val more = runCatching { Upcoming.resolve(other, cards) }.getOrDefault(emptyList())
+            merged = (merged + more).distinctBy { it.card.url }
+                .sortedWith(compareBy<Upcoming.Entry> { it.releaseMillis == null }.thenBy { it.releaseMillis ?: 0L })
+            entries = merged
+        }
+        if (entries.isEmpty()) {
             fallback = runCatching { Meta.upcoming() }.getOrDefault(emptyList())
         }
     }

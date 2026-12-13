@@ -222,6 +222,7 @@ fun PrimeBoxRoot(
     // player (keeps playing while you browse) and into the system popup when the app is left.
     var playerRoute by remember { mutableStateOf<Route.Player?>(null) }
     var playerMini by remember { mutableStateOf(false) }
+    val playerScope = androidx.compose.runtime.rememberCoroutineScope()
 
     fun openPlayer(route: Route.Player) {
         com.primebox.data.DevLog.log("NAV", "open player")
@@ -272,16 +273,17 @@ fun PrimeBoxRoot(
         val scope = androidx.compose.runtime.rememberCoroutineScope()
         LaunchedEffect(Unit) {
             ExtensionManager.ready.first { it }
-            kotlinx.coroutines.delay(2500)
+            // as soon as the extensions are loaded: every time the app is entered the repositories are read
+            kotlinx.coroutines.delay(300)
             while (true) {
-                ExtensionUpdates.checkAndInstall(context)
-                kotlinx.coroutines.delay(15L * 60_000L)
+                ExtensionUpdates.checkAndInstall(context, force = true)
+                kotlinx.coroutines.delay(5L * 60_000L)
             }
         }
         androidx.compose.runtime.DisposableEffect(owner) {
             val obs = androidx.lifecycle.LifecycleEventObserver { _, event ->
                 if (event == androidx.lifecycle.Lifecycle.Event.ON_START) {
-                    scope.launch { if (ExtensionManager.ready.value) ExtensionUpdates.checkAndInstall(context) }
+                    scope.launch { if (ExtensionManager.ready.value) ExtensionUpdates.checkAndInstall(context, force = true) }
                 }
             }
             owner.lifecycle.addObserver(obs)
@@ -460,10 +462,10 @@ fun PrimeBoxRoot(
                                     push(Route.Detail(url, name, poster, api, "library|$url"))
                                 },
                                 onPlayUri = { uri, title ->
-                                    openPlayer(Route.Player(uri, null, title, "Device", emptyMap()))
+                                    PlayQueue.clear(); openPlayer(Route.Player(uri, null, title, "Device", emptyMap()))
                                 },
                                 onPlayLocal = { file, title ->
-                                    openPlayer(Route.Player(android.net.Uri.fromFile(file).toString(), null, title, "Downloaded", emptyMap()))
+                                    PlayQueue.clear(); openPlayer(Route.Player(android.net.Uri.fromFile(file).toString(), null, title, "Downloaded", emptyMap()))
                                 }
                             )
 
@@ -568,7 +570,7 @@ fun PrimeBoxRoot(
                                 ctx = ctx,
                                 onBack = { pop() },
                                 onPlayLocal = { file, title ->
-                                    openPlayer(Route.Player(android.net.Uri.fromFile(file).toString(), null, title, "Downloaded", emptyMap()))
+                                    PlayQueue.clear(); openPlayer(Route.Player(android.net.Uri.fromFile(file).toString(), null, title, "Downloaded", emptyMap()))
                                 },
                                 onPlay = { link, title ->
                                     openPlayer(
@@ -639,6 +641,19 @@ fun PrimeBoxRoot(
                         // the film keeps playing in the corner while the page opens
                         playerMini = true
                         push(Route.Detail(card.url, card.name, card.poster, card.api, "player|${card.url}"))
+                    },
+                    onEpisodeStep = { delta ->
+                        val target = PlayQueue.index + delta
+                        val name = PlayQueue.titleAt(target)
+                        if (name != null) playerScope.launch {
+                            val link = PlayQueue.linkFor(target)
+                            if (link == null) {
+                                android.widget.Toast.makeText(context, "No link found for that episode", android.widget.Toast.LENGTH_SHORT).show()
+                            } else {
+                                PlayQueue.index = target
+                                openPlayer(Route.Player(link.url, link.referer, name, "", link.headers, link.type.name))
+                            }
+                        }
                     }
                 )
             }

@@ -557,10 +557,13 @@ sealed interface DlEntry {
 private fun groupDownloads(all: List<Downloader.Item>): List<DlEntry> {
     val groups = LinkedHashMap<String, MutableList<Downloader.Item>>()
     val order = ArrayList<Any>()
-    val legacyCount = all.filter { it.contentUrl == null || it.episode == null }
+    val legacyCount = all.filter { it.state == Downloader.State.DONE && (it.contentUrl == null || it.episode == null) }
         .groupingBy { legacyKey(it) }.eachCount()
     val history = Store.history()
     for (item in all) {
+        // while an episode is still downloading (or stopped / failed) it stays a row of its own with its progress;
+        // once it is on the phone it folds into the series card
+        if (item.state != Downloader.State.DONE) { order.add(item); continue }
         val cu = item.contentUrl
         val key: String? = when {
             cu != null && item.episode != null -> cu
@@ -639,15 +642,10 @@ private fun SeriesGroupRow(group: DlEntry.Series, onClick: () -> Unit, onLongPre
                 fontWeight = androidx.compose.ui.text.font.FontWeight.Bold
             )
             Text(
-                buildList {
-                    add("${group.items.size} episode${if (group.items.size == 1) "" else "s"}")
-                    if (ready > 0) add("$ready ready")
-                    if (busy.isNotEmpty()) add("${busy.size} downloading")
-                    if (stopped > 0) add("$stopped stopped")
-                    if (failed > 0) add("$failed failed")
-                }.joinToString("  •  "),
-                color = if (failed > 0) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary,
-                fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                "${group.items.size} part${if (group.items.size == 1) "" else "s"} downloaded",
+                color = MaterialTheme.colorScheme.primary,
+                fontSize = 13.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.Bold,
+                maxLines = 1, overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.padding(top = 3.dp)
             )
             if (busy.isNotEmpty()) {
@@ -668,7 +666,7 @@ private fun SeriesGroupRow(group: DlEntry.Series, onClick: () -> Unit, onLongPre
                 )
             }
             Text(
-                "Tap to see every episode" + if (totalSize > 0) "  •  ${bytesLabel(totalSize)}" else "",
+                (if (group.legacy) "Tap to see the episodes" else "Tap to open the full page") + if (totalSize > 0) "  •  ${bytesLabel(totalSize)}" else "",
                 style = MaterialTheme.typography.labelSmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.padding(top = 4.dp)

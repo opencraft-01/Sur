@@ -116,7 +116,8 @@ fun PlayerSheetHost(
     onWantMini: (Boolean) -> Unit,
     bottomPad: Dp,
     onClose: () -> Unit,
-    onOpenDetail: (MediaCard) -> Unit
+    onOpenDetail: (MediaCard) -> Unit,
+    onEpisodeStep: ((Int) -> Unit)? = null
 ) {
     val density = LocalDensity.current
     val context = LocalContext.current
@@ -254,6 +255,7 @@ fun PlayerSheetHost(
                 bodyAlpha = { collapsingGroundAlpha(f.value) },
                 onMinimize = { onWantMini(true) },
                 onOpenDetail = onOpenDetail,
+                onEpisodeStep = onEpisodeStep,
                 onBack = onClose
             )
         }

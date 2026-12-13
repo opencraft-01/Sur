@@ -163,6 +163,7 @@ fun SettingsScreen(
     var glowBlur by remember { mutableIntStateOf(Store.ambientBlur) }
     var pillA by remember { mutableFloatStateOf(Store.titlePillAlpha) }
     var haptics by remember { mutableStateOf(Store.playerHaptics) }
+    var autoAdjust by remember { mutableStateOf(Store.autoAdjust) }
     var confirmHistory by remember { mutableStateOf(false) }
     val snackbar = remember { androidx.compose.material3.SnackbarHostState() }
 
@@ -238,6 +239,8 @@ fun SettingsScreen(
                 toggle = haptics, onToggle = { haptics = it; Store.playerHaptics = it })
         )),
         SSection("Look", listOf(
+            SRow("autoadjust", "Auto adjust", "Fill the frame when a film has black bars baked into the picture", Icons.Filled.BlurOn,
+                toggle = autoAdjust, onToggle = { autoAdjust = it; Store.autoAdjust = it }),
             SRow("glowblur", "Glow softness", "How blurred the glow around the picture is", Icons.Filled.BlurOn,
                 value = when { glowBlur <= 16 -> "Sharp"; glowBlur >= 40 -> "Dreamy"; else -> "Normal" },
                 subs = listOf("Sharp" to 16, "Normal" to 28, "Dreamy" to 44).map { (n, v) ->

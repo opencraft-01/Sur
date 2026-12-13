@@ -194,6 +194,10 @@ fun DetailScreen(
         scope.launch { snackbar.showSnackbar(message) }
     }
 
+    // the episodes shown right now, kept for the player's Previous / Next buttons (filled once the list is known)
+    val queueRef = remember { arrayOfNulls<List<Episode>>(1) }
+    val queueMulti = remember { booleanArrayOf(false) }
+
     fun playLink(link: ExtractorLink) {
         com.primebox.data.DevLog.log("DETAIL", "play \"$displayTitle\" ${link.quality}p type=${link.type.name} host=${runCatching { android.net.Uri.parse(link.url).host }.getOrNull()}")
         Store.addHistory(
@@ -206,7 +210,22 @@ fun DetailScreen(
             )
         )
         showSources = false
-        onPlay(link, displayTitle)
+        val list = queueRef[0].orEmpty()
+        val at = list.indexOfFirst { it.data == sourcesFor }
+        if (at >= 0 && list.size > 1) {
+            val multi = queueMulti[0]
+            val entries = list.mapIndexed { i, e ->
+                PlayQueue.Entry(
+                    "$displayTitle · " + com.primebox.data.EpisodeLabels.full(e.season, e.episode ?: (i + 1), e.name, multi),
+                    e.data
+                )
+            }
+            PlayQueue.set(provider, entries, at, link.quality)
+            onPlay(link, entries[at].title)
+        } else {
+            PlayQueue.clear()
+            onPlay(link, displayTitle)
+        }
     }
 
     fun fetchLinks(data: String, force: Boolean = false) {
@@ -368,6 +387,8 @@ fun DetailScreen(
     val seasons = episodes.mapNotNull { it.season }.distinct().sorted()
     val activeSeason = if (seasons.size > 1) (season?.takeIf { it in seasons } ?: seasons.first()) else null
     val shownEpisodes = if (activeSeason == null) episodes else episodes.filter { it.season == activeSeason }
+    queueRef[0] = shownEpisodes
+    queueMulti[0] = seasons.size > 1
 
     // ---- what of this title is already on the phone ----
     val myDownloads by Downloader.items.collectAsStateWithLifecycle()
@@ -1100,6 +1121,7 @@ GlassPage(Modifier.fillMaxSize()) {
             currentProvider = apiName,
             onPlay = { link, name ->
                 showAllSources = false
+                PlayQueue.clear()
                 onPlay(link, name)
             },
             onDismiss = { showAllSources = false }

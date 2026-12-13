@@ -344,6 +344,16 @@ object Store {
         get() = sp.getFloat("title_pill_alpha", 0.40f)
         set(value) = sp.edit().putFloat("title_pill_alpha", value).apply()
 
+    /** Fit / Crop / Stretch (AspectRatioFrameLayout resize mode) the user last chose; Fit until they change it. */
+    var playerResizeMode: Int
+        get() = sp.getInt("player_resize_mode", 0)
+        set(value) = sp.edit().putInt("player_resize_mode", value).apply()
+
+    /** Auto adjust: a film with black bars baked into the picture is scaled so the picture fills the frame. */
+    var autoAdjust: Boolean
+        get() = sp.getBoolean("auto_adjust", true)
+        set(value) = sp.edit().putBoolean("auto_adjust", value).apply()
+
     var playerHaptics: Boolean
         get() = sp.getBoolean("player_haptics", true)
         set(value) = sp.edit().putBoolean("player_haptics", value).apply()

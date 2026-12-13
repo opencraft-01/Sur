@@ -6,6 +6,10 @@ import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.layout.statusBarsIgnoringVisibility
 import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.foundation.layout.wrapContentSize
+import androidx.compose.foundation.layout.requiredSize
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.foundation.border
 import androidx.compose.ui.draw.blur
@@ -688,7 +692,8 @@ fun HomeScreen(
                 .windowInsetsPadding(androidx.compose.foundation.layout.WindowInsets.statusBarsIgnoringVisibility)
         ) {
             Row(
-                Modifier.fillMaxWidth().padding(start = 18.dp, end = 12.dp).height(52.dp),
+                Modifier.fillMaxWidth().padding(start = 18.dp, end = 12.dp).height(52.dp)
+                    .offset(y = (-8).dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 val shapeFill = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.82f)
@@ -769,7 +774,7 @@ fun HomeScreen(
     }
 }
 
-internal val HERO_HEIGHT = 400.dp
+internal val HERO_HEIGHT = 450.dp
 /** Extra hero height under the dots, where the type filter chips sit on the blurred artwork. */
 private val HERO_FILTER_ROOM = 60.dp
 
@@ -859,18 +864,22 @@ private fun HeroPager(
             // take the tap: otherwise the invisible next card, drawn on top, opens its own details
             val offsetNow by androidx.compose.runtime.rememberUpdatedState(pageOffset)
             val showing by remember { derivedStateOf { kotlin.math.abs(offsetNow()) < 0.5f } }
-            Box(Modifier.fillMaxSize()) {
+            var pagePos by remember { mutableStateOf(Offset.Zero) }
+            var pageSize by remember { mutableStateOf(androidx.compose.ui.unit.IntSize.Zero) }
+            Box(Modifier.fillMaxSize().onSizeChanged { pageSize = it }.onGloballyPositioned { pagePos = it.positionInRoot() }) {
                 Box(
                     // the sources stay attached for the page's whole life: adding and removing a haze source while the
                     // pager is laying out crashed with "LayoutCoordinate operations are only valid when isAttached"
                     Modifier.fillMaxSize().heroMediaDrift(pageOffset)
                 ) {
-                PosterArt(card.poster, card.name, Modifier.fillMaxSize(), crossfadeMillis = 0)
+                PosterArt(card.poster, card.name, Modifier.fillMaxSize(), crossfadeMillis = 500)
                 Box(
                     Modifier.fillMaxSize().background(
                         Brush.verticalGradient(
-                            0f to Color.Black.copy(alpha = 0.30f),
-                            0.32f to Color.Transparent,
+                            0f to surface.copy(alpha = 0.96f),
+                            0.10f to surface.copy(alpha = 0.78f),
+                            0.22f to surface.copy(alpha = 0.34f),
+                            0.34f to Color.Transparent,
                             0.55f to Color.Transparent,
                             0.68f to surface.copy(alpha = 0.22f),
                             0.86f to surface.copy(alpha = 0.45f),
@@ -895,7 +904,7 @@ private fun HeroPager(
                 if (LocalGlassMode.current != GlassMode.Off && blurReady && live &&
                     android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.S
                 ) {
-                    val topPx = with(androidx.compose.ui.platform.LocalDensity.current) { (statusTop + 60.dp).toPx() }
+                    val topPx = with(androidx.compose.ui.platform.LocalDensity.current) { (statusTop + 130.dp).toPx() }
                     val botPx = with(androidx.compose.ui.platform.LocalDensity.current) { 300.dp.toPx() }
                     Box(
                         Modifier.fillMaxSize()
@@ -936,47 +945,94 @@ private fun HeroPager(
                         .heroTextDrift(pageOffset),
                     horizontalAlignment = Alignment.CenterHorizontally
                 ) {
+                    // "[Hindi] [CAM]" tags are not part of the name: the name stays clean, the tags become small pills
+                    val tags = remember(card.name) { Regex("\\[([^\\]]+)\\]").findAll(card.name).map { it.groupValues[1].trim() }.toList() }
+                    val cleanName = remember(card.name) { card.name.replace(Regex("\\[[^\\]]*\\]"), " ").replace(Regex("\\s{2,}"), " ").trim().ifBlank { card.name } }
                     Text(
-                        card.name,
-                        style = MaterialTheme.typography.headlineMedium,
-                        fontWeight = FontWeight.Bold,
+                        cleanName,
+                        style = MaterialTheme.typography.headlineMedium.copy(
+                            fontSize = 30.sp, lineHeight = 34.sp, letterSpacing = (-0.4).sp,
+                            shadow = androidx.compose.ui.graphics.Shadow(Color.Black.copy(alpha = 0.55f), Offset(0f, 3f), 14f)
+                        ),
+                        fontWeight = FontWeight.ExtraBold,
                         textAlign = TextAlign.Center,
                         maxLines = 2,
                         overflow = TextOverflow.Ellipsis
                     )
-                    val meta = listOfNotNull(card.type, card.quality).joinToString("  •  ")
-                    if (meta.isNotBlank()) {
-                        Text(
-                            meta,
-                            style = MaterialTheme.typography.labelLarge,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.padding(top = 4.dp)
-                        )
+                    val chips = listOfNotNull(card.type, card.quality) + tags
+                    if (chips.isNotEmpty()) {
+                        Row(
+                            Modifier.padding(top = 8.dp),
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            chips.take(4).forEach { t ->
+                                Text(
+                                    t.toString(),
+                                    fontSize = 12.sp, fontWeight = FontWeight.SemiBold,
+                                    color = MaterialTheme.colorScheme.onSurface,
+                                    modifier = Modifier
+                                        .clip(CircleShape)
+                                        .background(MaterialTheme.colorScheme.onSurface.copy(alpha = 0.14f))
+                                        .padding(horizontal = 10.dp, vertical = 3.dp)
+                                )
+                            }
+                        }
                     }
                     Row(
                         Modifier.padding(top = 16.dp),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(12.dp)
                     ) {
-                        // a frosted pill, a hairline rim, a white play triangle and PLAY: the whole card is the tap target too
+                        // Frosted glass pill: the hero's own poster, blurred, shows through it (no backdrop capture, so it can
+                        // never tear against the page-change wipe), with a tint, a top highlight and a hairline rim.
                         val playTouch = rememberGlassTouch()
-                        Row(
+                        val glassMode = LocalGlassMode.current
+                        var pillPos by remember { mutableStateOf(Offset.Zero) }
+                        Box(
                             Modifier.height(46.dp)
                                 .liquidTouch(playTouch, 1.12f)
-                                .clip(androidx.compose.foundation.shape.CircleShape)
-                                .background(Color(0xFF4A4340).copy(alpha = 0.58f))
-                                .border(1.5.dp, Color.White.copy(alpha = 0.55f), androidx.compose.foundation.shape.CircleShape)
+                                .onGloballyPositioned { pillPos = it.positionInRoot() }
+                                .clip(CircleShape)
+                                .background(Color(0xFF4A4340).copy(alpha = 0.40f))
                                 .clickable(enabled = showing) { onOpen(card, sharedKey) }
-                                .padding(horizontal = 34.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.Center
                         ) {
+                            if (glassMode != GlassMode.Off && android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.S && pageSize.width > 0) {
+                                val dx = (pagePos.x - pillPos.x).toInt()
+                                val dy = (pagePos.y - pillPos.y).toInt()
+                                val widthDp = with(androidx.compose.ui.platform.LocalDensity.current) { pageSize.width.toDp() }
+                                val heightDp = with(androidx.compose.ui.platform.LocalDensity.current) { pageSize.height.toDp() }
+                                PosterArt(
+                                    card.poster, card.name,
+                                    Modifier.wrapContentSize(unbounded = true, align = Alignment.TopStart)
+                                        .requiredSize(widthDp, heightDp)
+                                        .offset { androidx.compose.ui.unit.IntOffset(dx, dy) }
+                                        .blur(20.dp, androidx.compose.ui.draw.BlurredEdgeTreatment.Unbounded),
+                                    crossfadeMillis = 0, showTitleFallback = false
+                                )
+                            }
+                            Box(
+                                Modifier.matchParentSize().background(
+                                    Brush.verticalGradient(
+                                        0f to Color.White.copy(alpha = if (glassMode == GlassMode.Liquid) 0.30f else 0.20f),
+                                        0.5f to Color.White.copy(alpha = 0.04f),
+                                        1f to Color.Black.copy(alpha = 0.16f)
+                                    )
+                                )
+                            )
+                            Box(Modifier.matchParentSize().border(1.5.dp, Color.White.copy(alpha = 0.55f), CircleShape))
+                            Row(
+                                Modifier.padding(horizontal = 34.dp).fillMaxHeight(),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.Center
+                            ) {
                             Icon(Icons.Filled.PlayArrow, contentDescription = null, tint = Color.White, modifier = Modifier.size(24.dp))
                             Spacer(Modifier.width(8.dp))
                             Text(
                                 "PLAY", color = Color.White, fontSize = 18.sp,
                                 fontWeight = FontWeight.Medium, letterSpacing = 0.6.sp
                             )
+                            }
                         }
                     }
                 }
@@ -994,8 +1050,10 @@ private fun HeroPager(
                 Box(
                     Modifier.fillMaxSize().background(
                         Brush.verticalGradient(
-                            0f to Color.Black.copy(alpha = 0.30f),
-                            0.32f to Color.Transparent,
+                            0f to surface.copy(alpha = 0.96f),
+                            0.10f to surface.copy(alpha = 0.78f),
+                            0.22f to surface.copy(alpha = 0.34f),
+                            0.34f to Color.Transparent,
                             0.55f to Color.Transparent,
                             0.68f to surface.copy(alpha = 0.22f),
                             0.86f to surface.copy(alpha = 0.45f),

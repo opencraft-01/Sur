@@ -1,5 +1,17 @@
 package com.primebox.compose
 
+import kotlinx.coroutines.delay
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.animation.slideOutVertically
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.scaleOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
@@ -52,30 +64,46 @@ import com.primebox.ext.ExtensionUpdates
  */
 @Composable
 fun ExtensionUpdatePopup() {
-    val state by ExtensionUpdates.state.collectAsStateWithLifecycle()
-    if (state.phase == ExtensionUpdates.Phase.Idle) return
+    val live by ExtensionUpdates.state.collectAsStateWithLifecycle()
+    val open = live.phase != ExtensionUpdates.Phase.Idle
+    // the last real state stays on screen while the card animates out, so it never blinks away empty
+    var shown by remember { mutableStateOf(live) }
+    if (open) shown = live
+    val state = shown
 
-    val enter = remember { Animatable(0f) }
-    LaunchedEffect(Unit) { enter.animateTo(1f, spring(dampingRatio = 0.72f, stiffness = 380f)) }
+    // a short beat before it appears, so it never pops in the same frame as whatever caused it
+    var armed by remember { mutableStateOf(false) }
+    LaunchedEffect(open) {
+        if (open) { delay(280); armed = true } else armed = false
+    }
+    val scrim by animateFloatAsState(
+        if (armed) 0.55f else 0f,
+        animationSpec = tween(if (armed) 520 else 360, easing = FastOutSlowInEasing),
+        label = "updateScrim"
+    )
+    if (scrim <= 0.001f && !armed) return
 
     Box(
         Modifier.fillMaxSize()
-            .background(Color.Black.copy(alpha = 0.55f * enter.value.coerceIn(0f, 1f)))
+            .background(Color.Black.copy(alpha = scrim))
             .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) { },
         contentAlignment = Alignment.Center
     ) {
+      AnimatedVisibility(
+        visible = armed,
+        enter = fadeIn(tween(480, easing = FastOutSlowInEasing)) +
+            slideInVertically(spring(dampingRatio = 0.8f, stiffness = 170f)) { it / 6 } +
+            scaleIn(spring(dampingRatio = 0.75f, stiffness = 200f), initialScale = 0.88f),
+        exit = fadeOut(tween(300, easing = FastOutSlowInEasing)) +
+            slideOutVertically(tween(320, easing = FastOutSlowInEasing)) { it / 8 } +
+            scaleOut(tween(320, easing = FastOutSlowInEasing), targetScale = 0.94f)
+      ) {
         Surface(
             shape = RoundedCornerShape(32.dp),
             color = MaterialTheme.colorScheme.surfaceContainerHigh,
             modifier = Modifier
                 .padding(horizontal = 28.dp)
                 .fillMaxWidth()
-                .graphicsLayer {
-                    val p = enter.value
-                    scaleX = 0.86f + 0.14f * p
-                    scaleY = 0.86f + 0.14f * p
-                    alpha = p.coerceIn(0f, 1f)
-                }
         ) {
             Column(Modifier.padding(24.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                 Box(
@@ -132,5 +160,6 @@ fun ExtensionUpdatePopup() {
                 }
             }
         }
+      }
     }
 }
