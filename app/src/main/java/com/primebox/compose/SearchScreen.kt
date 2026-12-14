@@ -296,7 +296,7 @@ fun SearchScreen(
                 ) {
                     itemsIndexed(results) { i, card ->
                         Box(Modifier.riseIn(if (i < 12) i / 3 else 0, 18.dp)) {
-                            PosterCard(card = card, width = null, onClick = { onOpenDetail(card, "search|${card.url}") })
+                            CsPosterCard(card = card, big = false, fill = true, onClick = { onOpenDetail(card, "search|${card.url}") })
                         }
                     }
                 }

@@ -984,6 +984,54 @@ object ExtensionManager {
         RepoInfo(repoUrl, repoName, repoDescription, out.values.toList())
     }
 
+    /**
+     * Installs every other extension that lives in the same repository as [plugin] and is not on the phone yet,
+     * so installing one extension brings its whole family. Returns (installed, failed).
+     */
+    /**
+     * Extensions that a repository (with at least one installed extension) lists now but did not list at the last
+     * check, and that are not on the phone. The first call only records what is listed, so nothing old is pulled in.
+     */
+    suspend fun newFamilyMembers(context: Context): List<RepoPlugin> = withContext(Dispatchers.IO) {
+        val prefs = context.getSharedPreferences("ext_family", Context.MODE_PRIVATE)
+        val have = extensionDir(context).listFiles { f -> f.isFile && f.name.endsWith(".cs3") }
+            ?.map { it.nameWithoutExtension }?.toSet().orEmpty()
+        val out = ArrayList<RepoPlugin>()
+        for (repoUrl in com.primebox.data.Store.repositories) {
+            val info = runCatching { fetchRepo(repoUrl) }.getOrNull() ?: continue
+            val listed = info.plugins.map { it.internalName }.toSet()
+            val known = prefs.getStringSet("seen|$repoUrl", null)
+            prefs.edit().putStringSet("seen|$repoUrl", listed).apply()
+            if (known == null) continue
+            val anyInstalled = info.plugins.any { sanitize(it.internalName) in have || it.internalName in have }
+            if (!anyInstalled) continue
+            info.plugins.filter { it.internalName !in known && sanitize(it.internalName) !in have && it.internalName !in have }
+                .let(out::addAll)
+        }
+        out
+    }
+
+    suspend fun installSiblings(
+        context: Context,
+        plugin: RepoPlugin,
+        onEach: (RepoPlugin) -> Unit = {}
+    ): Pair<Int, Int> = withContext(Dispatchers.IO) {
+        val info = runCatching { fetchRepo(plugin.repoUrl) }.getOrNull() ?: return@withContext 0 to 0
+        val have = extensionDir(context).listFiles { f -> f.isFile && f.name.endsWith(".cs3") }
+            ?.map { it.nameWithoutExtension }?.toSet().orEmpty()
+        var ok = 0
+        var bad = 0
+        for (other in info.plugins) {
+            if (other.internalName == plugin.internalName) continue
+            if (sanitize(other.internalName) in have || other.internalName in have) continue
+            onEach(other)
+            val (done, msg) = runCatching { install(context, other, load = true) }.getOrElse { false to (it.message ?: "failed") }
+            com.primebox.data.DevLog.log("EXT", "family install ${other.name}: ${if (done) "ok" else "failed — $msg"}")
+            if (done) ok++ else bad++
+        }
+        ok to bad
+    }
+
     suspend fun install(context: Context, plugin: RepoPlugin, load: Boolean = true): Pair<Boolean, String> = withContext(Dispatchers.IO) {
         try {
             val target = File(extensionDir(context), sanitize(plugin.internalName + ".cs3"))

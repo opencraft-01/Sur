@@ -76,8 +76,8 @@ object Providers {
         return when {
             n.contains("moviebox") -> 0
             n.contains("flixfox") -> 1
-            n.contains("filmyfly") -> 2
-            n.contains("filmyzilla") -> 3
+            n.contains("filmyzilla") -> 2
+            n.contains("filmyfly") -> 3
             n.contains("uhd") -> 4
             else -> 5
         }
@@ -92,13 +92,11 @@ object Providers {
         return both.ifEmpty { listOfNotNull(chosen(all())) }
     }
 
-    /** Search order: MovieBox and FlixFox first, then FilmyFly, FilmyZilla and UHD, then any other loaded source. */
-    fun searchOrder(): List<MainAPI> {
-        val first = enabled()
-        val rest = all().filter { a -> first.none { keyOf(it) == keyOf(a) } }
-            .filter { rank(it) in 2..4 }.sortedBy { rank(it) }
-        return first + rest
-    }
+    /**
+     * Search asks EVERY loaded extension. Results come in this order: MovieBox, FlixFox, FilmyZilla, FilmyFly, UHD+,
+     * then whatever else is installed (in the order they were loaded).
+     */
+    fun searchOrder(): List<MainAPI> = all().sortedBy { rank(it) }
 
     /** Position of a result's source in [searchOrder], so results come in the same order. */
     fun searchRank(apiName: String?): Int {
@@ -106,8 +104,8 @@ object Providers {
         return when {
             n.contains("moviebox") -> 0
             n.contains("flixfox") -> 1
-            n.contains("filmyfly") -> 2
-            n.contains("filmyzilla") -> 3
+            n.contains("filmyzilla") -> 2
+            n.contains("filmyfly") -> 3
             n.contains("uhd") -> 4
             else -> 5
         }

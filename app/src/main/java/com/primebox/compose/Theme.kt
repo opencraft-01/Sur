@@ -133,7 +133,14 @@ fun PrimeBoxTheme(
     }
     val reduce = rememberReduceMotion()
     val spec: AnimationSpec<Color> = if (reduce) snap() else tween(durationMillis = 560, easing = FastOutSlowInEasing)
-    val colorScheme = target.animated(spec)
+    // dark is true AMOLED black behind every screen (CloudStream's Amoled theme); cards and sheets keep their own raised tones
+    val trueBlack = remember(target, darkTheme) {
+        if (darkTheme) target.copy(
+            background = Color.Black, surface = Color.Black, surfaceDim = Color.Black, surfaceContainerLowest = Color.Black,
+            surfaceContainerLow = Color(0xFF0A0A0A), surfaceContainer = Color(0xFF111111)
+        ) else target
+    }
+    val colorScheme = trueBlack.animated(spec)
 
     MaterialTheme(
         colorScheme = colorScheme,

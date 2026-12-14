@@ -268,7 +268,7 @@ fun PrimeBoxRoot(
     }
 
     // Extension updates from the server: checked when the app opens, every time it comes back to the front, and
-    // every 15 minutes while it stays open. A newer extension installs by itself and the app relaunches.
+    // every minute while it stays open. A newer extension installs by itself and the app relaunches.
     run {
         val owner = androidx.lifecycle.compose.LocalLifecycleOwner.current
         val scope = androidx.compose.runtime.rememberCoroutineScope()
@@ -278,7 +278,7 @@ fun PrimeBoxRoot(
             kotlinx.coroutines.delay(300)
             while (true) {
                 ExtensionUpdates.checkAndInstall(context, force = true)
-                kotlinx.coroutines.delay(5L * 60_000L)
+                kotlinx.coroutines.delay(60_000L)
             }
         }
         androidx.compose.runtime.DisposableEffect(owner) {

@@ -59,6 +59,9 @@ import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.KeyboardArrowDown
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.filled.Notifications
 import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -378,9 +381,17 @@ fun DetailScreen(
     })
     val seasons = episodes.mapNotNull { it.season }.distinct().sorted()
     val activeSeason = if (seasons.size > 1) (season?.takeIf { it in seasons } ?: seasons.first()) else null
-    val ascEpisodes = if (activeSeason == null) episodes else episodes.filter { it.season == activeSeason }
-    var epDescending by rememberSaveable { mutableStateOf(false) }
-    val shownEpisodes = if (epDescending) ascEpisodes.asReversed() else ascEpisodes
+    val ascEpisodes = (if (activeSeason == null) episodes else episodes.filter { it.season == activeSeason })
+    // CloudStream: more than 30 episodes are split in ranges of 20, the sort works inside the range shown
+    val episodeRanges = com.primebox.data.EpisodeOrder.ranges(ascEpisodes)
+    var rangeIndex by rememberSaveable(activeSeason) { mutableIntStateOf(0) }
+    val activeRange = rangeIndex.coerceIn(0, episodeRanges.lastIndex.coerceAtLeast(0))
+    val sortOptions = com.primebox.data.EpisodeOrder.sortOptions(episodeRanges.getOrElse(activeRange) { emptyList() })
+    var sortIndex by rememberSaveable { mutableIntStateOf(0) }
+    val activeSort = com.primebox.data.EpisodeOrder.Sort.entries.getOrNull(sortIndex)?.takeIf { it in sortOptions }
+        ?: com.primebox.data.EpisodeOrder.Sort.NumberAsc
+    val shownEpisodes = com.primebox.data.EpisodeOrder.sorted(episodeRanges.getOrElse(activeRange) { emptyList() }, activeSort)
+    var pickSheet by remember { mutableStateOf<String?>(null) }
     queueRef[0] = ascEpisodes // next / previous always follow the episode numbers
     queueMulti[0] = seasons.size > 1
 
@@ -928,41 +939,47 @@ GlassPage(Modifier.fillMaxSize()) {
                 if (episodes.isNotEmpty() && !upcomingMode) {
                     item {
                         Column {
-                            DetailSection("Episodes", Icons.Filled.VideoLibrary, BadgeShape.Cookie6, Tone.Secondary, Modifier.padding(horizontal = 24.dp, vertical = 8.dp), count = shownEpisodes.size)
-                            // CloudStream's "Ep ↑ / Ep ↓" sort button
-                            Row(Modifier.padding(horizontal = 24.dp), verticalAlignment = Alignment.CenterVertically) {
-                                FilterChip(
-                                    selected = epDescending,
-                                    onClick = { epDescending = !epDescending },
-                                    label = { Text(if (epDescending) "Ep \u2193" else "Ep \u2191", fontWeight = FontWeight.SemiBold) }
-                                )
-                            }
-                            if (dubOptions.size > 1 || seasons.size > 1) {
+                            val seasonNames = (loaded as? com.lagradost.cloudstream3.EpisodeResponse)?.seasonNames
+                            if (dubOptions.size > 1) {
                                 LazyRow(
                                     contentPadding = PaddingValues(horizontal = 24.dp),
                                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                                 ) {
-                                    if (dubOptions.size > 1) {
-                                        val activeDub = dub?.takeIf { it in dubOptions } ?: dubOptions.first()
-                                        items(dubOptions) { option ->
-                                            FilterChip(
-                                                selected = option == activeDub,
-                                                onClick = { dub = option; season = null },
-                                                label = { Text(option.name) }
-                                            )
-                                        }
-                                    }
-                                    if (seasons.size > 1) {
-                                        items(seasons) { s ->
-                                            FilterChip(
-                                                selected = s == activeSeason,
-                                                onClick = { season = s },
-                                                label = { Text("Season $s") }
-                                            )
-                                        }
+                                    val activeDub = dub?.takeIf { it in dubOptions } ?: dubOptions.first()
+                                    items(dubOptions) { option ->
+                                        FilterChip(
+                                            selected = option == activeDub,
+                                            onClick = { dub = option; season = null },
+                                            label = { Text(option.name) }
+                                        )
                                     }
                                 }
+                                Spacer(Modifier.height(10.dp))
                             }
+                            // CloudStream's row: Season, range (long lists), sort, download all
+                            Row(
+                                Modifier.padding(horizontal = 24.dp, vertical = 6.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(14.dp)
+                            ) {
+                                if (seasons.size > 1) {
+                                    EpisodeBarButton(com.primebox.data.EpisodeOrder.seasonLabel(seasonNames, activeSeason), chevron = true) { pickSheet = "season" }
+                                }
+                                if (episodeRanges.size > 1) {
+                                    EpisodeBarButton(com.primebox.data.EpisodeOrder.rangeLabel(episodeRanges[activeRange]), chevron = true) { pickSheet = "range" }
+                                }
+                                if (ascEpisodes.size > 1) {
+                                    EpisodeBarButton(activeSort.button(true), chevron = false) { pickSheet = "sort" }
+                                }
+                                androidx.compose.material3.IconButton(onClick = { showSeriesDl = true }) {
+                                    Icon(Icons.Filled.Download, "Download all episodes", modifier = Modifier.size(34.dp))
+                                }
+                            }
+                            Text(
+                                "${ascEpisodes.size} ${if (ascEpisodes.size == 1) "Episode" else "Episodes"}",
+                                style = MaterialTheme.typography.headlineSmall,
+                                modifier = Modifier.padding(start = 24.dp, top = 14.dp, bottom = 12.dp)
+                            )
                         }
                     }
                     itemsIndexed(shownEpisodes, key = { index, ep -> "ep|$index|${ep.season}|${ep.episode}" }) { index, episode ->
@@ -1070,12 +1087,30 @@ GlassPage(Modifier.fillMaxSize()) {
         SnackbarHost(snackbar, Modifier.align(Alignment.BottomCenter).windowInsetsPadding(androidx.compose.foundation.layout.WindowInsets.navigationBarsIgnoringVisibility))
     }
 
+    pickSheet?.let { which ->
+        val seasonNames = (loaded as? com.lagradost.cloudstream3.EpisodeResponse)?.seasonNames
+        when (which) {
+            "season" -> EpisodePickSheet(
+                "Season", seasons.map { com.primebox.data.EpisodeOrder.seasonLabel(seasonNames, it) },
+                seasons.indexOf(activeSeason), { season = seasons[it]; rangeIndex = 0; pickSheet = null }, { pickSheet = null }
+            )
+            "range" -> EpisodePickSheet(
+                "Episodes", episodeRanges.map { com.primebox.data.EpisodeOrder.rangeLabel(it) },
+                activeRange, { rangeIndex = it; pickSheet = null }, { pickSheet = null }
+            )
+            else -> EpisodePickSheet(
+                "Sort by", sortOptions.map { it.menu }, sortOptions.indexOf(activeSort),
+                { sortIndex = sortOptions[it].ordinal; pickSheet = null }, { pickSheet = null }
+            )
+        }
+    }
+
     if (showSeriesDl) {
         SeriesDownloadSheet(
             title = displayTitle,
             poster = poster,
             provider = provider,
-            episodes = shownEpisodes,
+            episodes = ascEpisodes,
             cached = { synchronized(linkCache) { linkCache[it] } },
             store = { k, v -> synchronized(linkCache) { linkCache[k] = v } },
             onDismiss = { showSeriesDl = false },
@@ -1227,6 +1262,46 @@ private fun DetailSection(
                     .background(MaterialTheme.colorScheme.secondaryContainer)
                     .padding(horizontal = 10.dp, vertical = 3.dp)
             )
+        }
+    }
+}
+
+
+/** The dark rounded buttons above CloudStream's episode list. */
+@Composable
+private fun EpisodeBarButton(text: String, chevron: Boolean, onClick: () -> Unit) {
+    Surface(onClick = onClick, shape = RoundedCornerShape(8.dp), color = MaterialTheme.colorScheme.surfaceContainer) {
+        Row(Modifier.height(46.dp).padding(horizontal = 18.dp), verticalAlignment = Alignment.CenterVertically) {
+            Text(text, fontWeight = FontWeight.Bold, letterSpacing = 1.5.sp, style = MaterialTheme.typography.titleMedium)
+            if (chevron) {
+                Spacer(Modifier.width(10.dp))
+                Icon(Icons.Filled.KeyboardArrowDown, null)
+            }
+        }
+    }
+}
+
+/** CloudStream's pick list: a title, then the options with a tick on the chosen one. */
+@OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
+@Composable
+private fun EpisodePickSheet(title: String, options: List<String>, selected: Int, onPick: (Int) -> Unit, onDismiss: () -> Unit) {
+    ModalBottomSheet(onDismissRequest = onDismiss, containerColor = MaterialTheme.colorScheme.surface) {
+        Column(Modifier.padding(bottom = 24.dp)) {
+            Text(title, style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold, modifier = Modifier.padding(horizontal = 24.dp, vertical = 12.dp))
+            Column(Modifier.verticalScroll(rememberScrollState()).heightIn(max = 440.dp)) {
+                options.forEachIndexed { i, text ->
+                    Row(
+                        Modifier.fillMaxWidth().clickable { onPick(i) }.padding(horizontal = 24.dp, vertical = 18.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Box(Modifier.width(56.dp)) { if (i == selected) Icon(Icons.Filled.Check, null) }
+                        Text(
+                            text, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold,
+                            color = if (i == selected) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                }
+            }
         }
     }
 }

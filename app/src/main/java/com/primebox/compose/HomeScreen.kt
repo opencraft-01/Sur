@@ -334,9 +334,10 @@ fun HomeScreen(
     val heroKey = remember(remote, providerName, remoteHero) {
         if (remoteHero.isNotEmpty()) "remote|${remote?.publishId}|$providerName" else providerName
     }
-    var curated by remember(heroKey) { mutableStateOf(com.primebox.data.HeroList.cached(context, heroKey)) }
+    var curated by remember(heroKey) { mutableStateOf(if (remoteHero.isNotEmpty()) com.primebox.data.HeroList.cached(context, heroKey) else null) }
     LaunchedEffect(heroKey, extensionsReady) {
-        if (providers.isEmpty() || !Net.isOnline(context)) return@LaunchedEffect
+        // the built-in hand-picked list is gone: only the admin's own hero list (Firebase) is looked up
+        if (remoteHero.isEmpty() || providers.isEmpty() || !Net.isOnline(context)) return@LaunchedEffect
         if (com.primebox.data.HeroList.fresh(context, heroKey) && curated != null) return@LaunchedEffect
         delay(1500) // after the first screen is up
         val got = withContext(Dispatchers.IO) {
@@ -346,7 +347,7 @@ fun HomeScreen(
                     remoteHero.map { e -> com.primebox.data.HeroList.Wanted(e.title.ifBlank { e.query }, "", e.year, e.preferredExtension, e.query) },
                     heroKey
                 )
-            } else com.primebox.data.HeroList.resolve(context, providers)
+            } else emptyList()
         }
         com.primebox.remote.AppVerificationReporter.mark("heroSearch", if (got.isNotEmpty()) "ok" else "failed")
         if (got.isNotEmpty()) curated = got
@@ -396,39 +397,20 @@ fun HomeScreen(
             row.items.filter { matches(row.name, it.type) && !it.poster.isNullOrBlank() && (shelfOk || !it.type.isNullOrBlank()) }
                 .map { Pair(it, tier(row.name)) }
         }.distinctBy { it.first.url }
-        // Hindi and Bengali first, and trending before the rest; both providers show the same film once
-        fun lang(c: Card): String? {
-            val l = c.lang?.lowercase()
-            return when {
-                l == "hi" || l == "hindi" -> "hi"
-                l == "bn" || l == "bengali" || l == "bangla" -> "bn"
-                else -> com.primebox.ext.Languages.fromTitle(c.name)?.lowercase()?.let {
-                    when (it) { "hi", "hindi" -> "hi"; "bn", "bengali", "bangla" -> "bn"; else -> null }
-                }
-            }
-        }
+        // what the extensions give, best first: trending, then the newest, then the all-time lists, in each
+        // source's own order. No hand-picked list and no language rule. A film shows once even if both providers have it.
         fun sameTitle(c: Card): String =
             c.name.lowercase().replace(Regex("\\[[^\\]]*\\]|\\([^)]*\\)"), " ").replace(Regex("[^a-z0-9]+"), "")
-        val sorted = ranked.sortedBy { (it.first.let { c -> if (lang(c) != null) 0 else 1 }) * 10 + trendTier(it.second) }
+        val mixed = ranked.sortedBy { trendTier(it.second) }
             .map { it.first }
             .distinctBy { sameTitle(it) }
-        val preferred = sorted.filter { lang(it) != null }
-        val base = if (preferred.size >= 4) preferred else sorted
-        // alternate Hindi and Bengali so neither fills the whole hero
-        val hi = base.filter { lang(it) == "hi" }
-        val bn = base.filter { lang(it) == "bn" }
-        val other = base.filter { lang(it) == null }
-        val mixed = ArrayList<Card>()
-        var i = 0
-        while (mixed.size < 10 && (i < hi.size || i < bn.size)) {
-            if (i < hi.size) mixed.add(hi[i])
-            if (mixed.size < 10 && i < bn.size) mixed.add(bn[i])
-            i++
-        }
-        for (c in other) if (mixed.size < 10) mixed.add(c)
+            .take(10)
         // the sharpest picture the source offers
         mixed.map { it.copy(poster = com.primebox.data.HeroPoster.sharp(it.poster)) }
     }
+    // The whole home page of the selected extension: every row it returns, in its own order, with
+    // nothing filtered by language and nothing removed because it is also in the hero.
+    // CloudStream shows exactly what the extension returns: no language filter on titles
     // Home e shudhu Hindi ar Bengali title thake, jemon bolechilo
     val languageRows = remember(typeRows) {
         typeRows.mapNotNull { row ->
@@ -635,9 +617,9 @@ fun HomeScreen(
                         itemsIndexed(visibleRows) { index, row ->
                           Column {
                             Column(Modifier.revealOnAppear("row|${row.name}", reveal, cascade = true)) {
-                                SectionHeader(
-                                    if (index == top10Index) "Top 10 • ${com.primebox.data.UiNames.clean(row.name)}" else com.primebox.data.UiNames.clean(row.name),
-                                    onSeeAll = { onOpenSeeAll(row) }
+                                CsRowHeader(
+                                    if (index == top10Index) "Top 10 \u2022 ${com.primebox.data.UiNames.clean(row.name)}" else com.primebox.data.UiNames.clean(row.name),
+                                    onClick = { onOpenSeeAll(row) }
                                 )
                                 val rowListState = HomeSession.rowState(row.name)
                                 if (index != top10Index && com.primebox.data.HomeEngine.canLoadMore(row)) {
@@ -648,8 +630,8 @@ fun HomeScreen(
                                 }
                                 LazyRow(
                                     state = rowListState,
-                                    contentPadding = PaddingValues(horizontal = 16.dp),
-                                    horizontalArrangement = Arrangement.spacedBy(if (index == top10Index) 8.dp else 12.dp)
+                                    contentPadding = PaddingValues(horizontal = 5.dp),
+                                    horizontalArrangement = Arrangement.spacedBy(if (index == top10Index) 8.dp else 0.dp)
                                 ) {
                                     if (index == top10Index && !row.horizontal) {
                                         val ranked = row.items
@@ -663,19 +645,12 @@ fun HomeScreen(
                                     } else {
                                         itemsIndexed(row.items) { cardIndex, card ->
                                             val key = "$index|$cardIndex|${card.url}"
-                                            if (row.horizontal) {
-                                                LandscapeCard(
-                                                    card, onClick = { onOpenDetail(card, key) },
-                                                    subtitle = card.type, ctx = ctx, sharedKey = key,
-                                                    modifier = Modifier.revealOnAppear("card|$key", reveal, cascade = true)
-                                                )
-                                            } else {
-                                                PosterCard(
-                                                    card, onClick = { onOpenDetail(card, key) },
-                                                    ctx = ctx, sharedKey = key, showTitle = true,
-                                                    modifier = Modifier.revealOnAppear("card|$key", reveal, cascade = true)
-                                                )
-                                            }
+                                            // CloudStream's own card; an extension's "horizontal" row gets its bigger card
+                                            CsPosterCard(
+                                                card, big = row.horizontal, onClick = { onOpenDetail(card, key) },
+                                                ctx = ctx, sharedKey = key,
+                                                modifier = Modifier.revealOnAppear("card|$key", reveal, cascade = true)
+                                            )
                                         }
                                     }
                                 }

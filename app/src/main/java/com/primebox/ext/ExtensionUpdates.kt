@@ -53,9 +53,13 @@ object ExtensionUpdates {
             }
             lastCheck = System.currentTimeMillis()
             com.primebox.data.DevLog.log("EXT", "server check: ${outdated.size} extension(s) newer on the server")
-            if (outdated.isEmpty()) return
+            // extensions the repository gained since the last check come along (family install)
+            val added = runCatching { ExtensionManager.newFamilyMembers(context) }.getOrDefault(emptyList())
+            if (added.isNotEmpty()) com.primebox.data.DevLog.log("EXT", "server check: ${added.size} new extension(s) in installed repositories")
+            if (outdated.isEmpty() && added.isEmpty()) return
 
-            var items = outdated.map { Item(it.plugin.name, it.have, it.plugin.version) }
+            var items = outdated.map { Item(it.plugin.name, it.have, it.plugin.version) } +
+                added.map { Item(it.name, 0, it.version) }
             _state.value = State(Phase.Found, items, "A new version of an extension is on the server")
             delay(1400) // long enough to read the pop-up before the files start moving
 
@@ -65,6 +69,16 @@ object ExtensionUpdates {
                 val (ok, msg) = runCatching { ExtensionManager.install(context, o.plugin, load = o.loaded) }
                     .getOrElse { false to (it.message ?: "failed") }
                 com.primebox.data.DevLog.log("EXT", "server update ${o.plugin.name}: ${if (ok) "ok" else "failed — $msg"}")
+                if (ok) installed++
+                items = items.mapIndexed { j, it -> if (j == i) it.copy(done = ok, failed = !ok) else it }
+                _state.value = State(Phase.Installing, items, "Installing the server update")
+            }
+
+            added.forEachIndexed { k, plugin ->
+                val i = outdated.size + k
+                val (ok, msg) = runCatching { ExtensionManager.install(context, plugin, load = true) }
+                    .getOrElse { false to (it.message ?: "failed") }
+                com.primebox.data.DevLog.log("EXT", "server new ${plugin.name}: ${if (ok) "ok" else "failed — $msg"}")
                 if (ok) installed++
                 items = items.mapIndexed { j, it -> if (j == i) it.copy(done = ok, failed = !ok) else it }
                 _state.value = State(Phase.Installing, items, "Installing the server update")

@@ -88,8 +88,8 @@ fun SeeAllScreen(ctx: SharedCtx, onOpenDetail: (Card, String) -> Unit, onBack: (
         ) {
             itemsIndexed(items) { _, card ->
                 val key = "grid|$name|${card.url}"
-                PosterCard(
-                    card = card, width = null, ctx = ctx, sharedKey = key,
+                CsPosterCard(
+                    card = card, big = false, fill = true, ctx = ctx, sharedKey = key,
                     onClick = { onOpenDetail(card, key) },
                     modifier = Modifier.revealOnAppear("seeall|$key", reveal, cascade = true)
                 )

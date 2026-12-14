@@ -238,6 +238,10 @@ fun ExtensionsScreen(onBack: () -> Unit) {
             installing = installing - plugin.url
             say(message)
             if (ok) {
+                // the rest of the extensions from the same repository come along by themselves
+                val (more, _) = ExtensionManager.installSiblings(context, plugin) { installing = installing + it.url }
+                installing = emptySet()
+                if (more > 0) say("Also installed $more more extension${if (more == 1) "" else "s"} from this repository")
                 if (Store.activeProvider.isNullOrBlank()) {
                     Providers.all().firstOrNull()?.let { Providers.select(it) }
                 }
