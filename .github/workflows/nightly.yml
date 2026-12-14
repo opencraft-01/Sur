@@ -65,7 +65,9 @@ jobs:
           OUT="Primebox_Nightly_v.${{ steps.ver.outputs.name }}.apk"
           cp "$SRC" "$OUT"
           ls -lh "$OUT"
-          "$ANDROID_HOME"/build-tools/34.0.0/apksigner verify --print-certs "$OUT" | head -4
+          # the runner's build-tools version changes; find apksigner instead of hard-coding it
+          SIGNER=$(ls -d "$ANDROID_HOME"/build-tools/*/apksigner 2>/dev/null | tail -1)
+          if [ -n "$SIGNER" ]; then "$SIGNER" verify --print-certs "$OUT" | head -4; fi
           echo "file=${OUT}" >> $GITHUB_OUTPUT
 
       - name: Publish the release
