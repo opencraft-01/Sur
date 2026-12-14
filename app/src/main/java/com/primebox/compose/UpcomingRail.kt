@@ -1,5 +1,6 @@
 package com.primebox.compose
 
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import android.content.Intent
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
@@ -71,6 +72,9 @@ fun UpcomingSection(
     api: MainAPI?,
     onOpenDetail: (Card, String) -> Unit
 ) {
+    // the admin's settings (published through Firebase); without any, the section behaves as it always did
+    val remote by com.primebox.remote.RemoteConfigSyncManager.config.collectAsStateWithLifecycle()
+    val plan = remember(remote) { com.primebox.remote.UpcomingRemoteController.plan(remote) }
     val source = remember(rows) {
         rows.filter { Upcoming.isUpcomingRow(it.name) }.flatMap { it.items }.distinctBy { it.url }
     }
@@ -94,11 +98,26 @@ fun UpcomingSection(
                 .sortedWith(compareBy<Upcoming.Entry> { it.releaseMillis == null }.thenBy { it.releaseMillis ?: 0L })
             entries = merged
         }
-        if (entries.isEmpty()) {
+        // the release calendar: with no remote settings only when the extensions gave nothing (as before)
+        if ((remote == null && entries.isEmpty()) || plan.useMeta) {
             fallback = runCatching { Meta.upcoming() }.getOrDefault(emptyList())
         }
     }
-    if (entries.isEmpty() && fallback.isEmpty()) return
+    // what the app found is reported as it is; the admin's choices only change what is shown
+    LaunchedEffect(entries, fallback) {
+        if (entries.isNotEmpty() || fallback.isNotEmpty()) com.primebox.remote.AppVerificationReporter.reportUpcoming(entries, fallback.size)
+    }
+    val shownEntries = remember(entries, remote) { com.primebox.remote.UpcomingRemoteController.apply(entries, remote) }
+    val shownFallback = remember(fallback, entries, remote, plan) {
+        val cfg = remote?.upcoming
+        val base = if (remote == null) (if (entries.isEmpty()) fallback else emptyList()) else if (plan.useMeta) fallback else emptyList()
+        var list = base.filter { m -> shownEntries.none { it.card.name.equals(m.title, true) } }
+        if (cfg?.hideUnknownDate == true) list = list.filter { com.primebox.data.UpcomingDates.parse(it.released) != null }
+        cfg?.maxItems?.let { max -> list = list.take((max - shownEntries.size).coerceAtLeast(0)) }
+        list
+    }
+    if (!plan.show) return
+    if (shownEntries.isEmpty() && shownFallback.isEmpty() && !plan.showWhenEmpty) return
 
     Column(Modifier.fillMaxWidth().padding(top = 14.dp, bottom = 6.dp)) {
         Row(
@@ -110,14 +129,14 @@ fun UpcomingSection(
                     .background(MaterialTheme.colorScheme.primary)
             )
             Spacer(Modifier.width(10.dp))
-            Text("Upcoming", fontSize = 22.sp, fontWeight = FontWeight.Bold)
+            Text(plan.title ?: "Upcoming", fontSize = 22.sp, fontWeight = FontWeight.Bold)
         }
         LazyRow(
             contentPadding = PaddingValues(horizontal = 16.dp),
             horizontalArrangement = Arrangement.spacedBy(12.dp)
         ) {
-            if (entries.isNotEmpty()) {
-                items(entries, key = { it.card.url }) { e ->
+            if (shownEntries.isNotEmpty()) {
+                items(shownEntries, key = { it.card.url }) { e ->
                     UpcomingCard(
                         label = dateLabel(e.releaseMillis),
                         poster = e.card.poster,
@@ -127,8 +146,12 @@ fun UpcomingSection(
                         onOpen = { onOpenDetail(e.card, "upcoming|" + e.card.url) }
                     )
                 }
-            } else {
-                items(fallback, key = { it.imdbId }) { u ->
+            }
+            if (shownEntries.isEmpty() && shownFallback.isEmpty()) {
+                item { Text("Nothing upcoming yet", color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(vertical = 24.dp)) }
+            }
+            if (shownFallback.isNotEmpty()) {
+                items(shownFallback, key = { it.imdbId }) { u ->
                     val millis = com.primebox.data.UpcomingDates.parse(u.released)
                     UpcomingCard(
                         label = dateLabel(millis),

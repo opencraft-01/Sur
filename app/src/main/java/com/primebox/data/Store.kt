@@ -41,6 +41,11 @@ object Store {
     val isAdmin: Boolean
         get() = userName == "Manik_Debnath"
 
+    /** The sign-in page is offered once after first-run; after that only from Profile. */
+    var accountPrompted: Boolean
+        get() = sp.getBoolean("account_prompted", false)
+        set(value) = sp.edit().putBoolean("account_prompted", value).apply()
+
     /** True once the first-run flow (name, welcome, adult-mode question) has been completed. */
     var onboarded: Boolean
         get() = sp.getBoolean("onboarded", false)

@@ -23,7 +23,10 @@ object HeroList {
     private const val PREFS = "hero_list"
     private const val KEEP_MS = 4L * 3600_000L
 
-    data class Wanted(val title: String, val language: String)
+    data class Wanted(
+        val title: String, val language: String,
+        val year: Int? = null, val preferred: String? = null, val query: String? = null
+    )
 
     private val http = OkHttpClient.Builder()
         .connectTimeout(4, TimeUnit.SECONDS).readTimeout(4, TimeUnit.SECONDS).callTimeout(6, TimeUnit.SECONDS).build()
@@ -101,9 +104,11 @@ object HeroList {
         }.getOrDefault(0L)
     }
 
-    suspend fun resolve(context: Context, apis: List<MainAPI>): List<Card> {
-        val key = apis.joinToString("|") { it.name }
-        val list = wanted(context)
+    suspend fun resolve(
+        context: Context, apis: List<MainAPI>,
+        list: List<Wanted> = wanted(context),
+        key: String = apis.joinToString("|") { it.name }
+    ): List<Card> {
         if (list.isEmpty() || apis.isEmpty()) return emptyList()
         val found = coroutineScope {
             list.map { w ->
@@ -111,12 +116,13 @@ object HeroList {
                     // the same title on every provider; the best-looking thumbnail wins
                     val hits = apis.map { api ->
                         async {
-                            val queries = listOf(w.title, w.title.substringBefore(":")).distinct()
+                            val queries = listOfNotNull(w.query, w.title, w.title.substringBefore(":")).distinct()
                             var best: Pair<Card, Int>? = null
                             for (q in queries) {
                                 val results = runCatching { withTimeout(15_000) { api.search(q) }.orEmpty() }.getOrDefault(emptyList())
                                 results.map { Card.from(it) }.forEach { c ->
-                                    val sc = score(c.name, w.title)
+                                    var sc = score(c.name, w.title)
+                                    if (sc > 0 && w.year != null && c.name.contains(w.year.toString())) sc += 1
                                     if (sc > 0 && (best == null || sc > best!!.second)) best = c to sc
                                 }
                                 if (best != null) break
@@ -127,7 +133,9 @@ object HeroList {
                     if (hits.isEmpty()) null
                     else {
                         val top = hits.maxOf { it.second }
-                        val pool = hits.filter { it.second == top }.map { it.first }
+                        var pool = hits.filter { it.second == top }.map { it.first }
+                        // the extension the admin prefers wins when it has the title
+                        w.preferred?.let { pref -> pool.filter { it.api.equals(pref, true) }.takeIf { it.isNotEmpty() }?.let { pool = it } }
                         pool.maxByOrNull { sharpness(HeroPoster.sharp(it.poster)) }
                     }
                 }

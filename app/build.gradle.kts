@@ -2,6 +2,8 @@ plugins {
     id("com.android.application") version "9.1.1"
     id("org.jetbrains.kotlin.plugin.compose") version "2.4.21"
     id("org.jetbrains.kotlin.android") version "2.4.21"
+    // Firebase (remote Home / Upcoming control). Reads app/google-services.json
+    id("com.google.gms.google-services") version "4.4.3"
 }
 
 android {
@@ -12,8 +14,8 @@ android {
         applicationId = "com.primebox.app"
         minSdk = 24
         targetSdk = 36
-        versionCode = 216
-        versionName = "6.9.115"
+        versionCode = 217
+        versionName = "6.9.116"
         resourceConfigurations += listOf("en")
 
         // GitHub "owner/repo" whose latest release carries the update APK.
@@ -133,6 +135,11 @@ dependencies {
     implementation("androidx.media3:media3-exoplayer-hls:1.9.3")
     implementation("androidx.media3:media3-ui:1.9.3")
     // BitChord-style blurred glass over the video (GPL-3.0 source, see licenses/)
+    // Firebase: Firestore for the remote config, Auth for accounts (versions come from the BoM)
+    implementation(platform("com.google.firebase:firebase-bom:33.16.0"))
+    implementation("com.google.firebase:firebase-firestore")
+    implementation("com.google.firebase:firebase-auth")
+
     implementation("dev.chrisbanes.haze:haze:1.3.1")
     implementation("androidx.annotation:annotation:1.9.1")
     implementation("androidx.media3:media3-datasource-okhttp:1.9.3")

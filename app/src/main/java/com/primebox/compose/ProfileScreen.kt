@@ -30,6 +30,7 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -46,7 +47,8 @@ import java.io.File
 
 /** The dedicated profile page the "Profile" row of the profile menu opens: photo, name, and what they unlock. */
 @Composable
-fun ProfileScreen(onBack: () -> Unit) {
+fun ProfileScreen(onBack: () -> Unit, onOpenAccount: () -> Unit = {}) {
+    val account by com.primebox.remote.AccountManager.user.collectAsState()
     var path by remember { mutableStateOf(Store.profilePhoto) }
     var name by remember { mutableStateOf(Store.userName) }
     var saved by remember { mutableStateOf(false) }
@@ -129,6 +131,26 @@ fun ProfileScreen(onBack: () -> Unit) {
                                 style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onPrimaryContainer
                             )
                         }
+                    }
+                }
+            }
+            Spacer(Modifier.height(24.dp))
+            Surface(
+                onClick = onOpenAccount,
+                shape = RoundedCornerShape(24.dp), color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                modifier = Modifier.fillMaxWidth().riseIn(6, 20.dp)
+            ) {
+                Row(Modifier.padding(18.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Icon(Icons.Filled.Person, null, tint = MaterialTheme.colorScheme.primary)
+                    Column(Modifier.padding(start = 14.dp)) {
+                        Text(
+                            if (account == null) "Sign in or create an account" else (account?.displayName?.takeIf { it.isNotBlank() } ?: "Your account"),
+                            fontWeight = FontWeight.Bold
+                        )
+                        Text(
+                            account?.email ?: "Optional. The app works fully without one.",
+                            style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
                     }
                 }
             }

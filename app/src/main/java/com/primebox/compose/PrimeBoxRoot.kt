@@ -115,6 +115,7 @@ sealed interface Route {
     data object Extensions : Route
     data object Settings : Route
     data object Profile : Route
+    data object Account : Route
     data class SeeAll(val name: String) : Route
     data object Log : Route
     data class Detail(
@@ -288,6 +289,34 @@ fun PrimeBoxRoot(
             }
             owner.lifecycle.addObserver(obs)
             onDispose { owner.lifecycle.removeObserver(obs) }
+        }
+    }
+
+    // the sign-in page is offered once, a little after the first run has finished (it can always be skipped)
+    LaunchedEffect(Unit) {
+        if (Store.onboarded && !Store.accountPrompted) {
+            kotlinx.coroutines.delay(4000)
+            if (!Store.accountPrompted && com.primebox.remote.AccountManager.user.value == null) {
+                Store.accountPrompted = true
+                push(Route.Account)
+            }
+        }
+    }
+
+    // Firebase remote configuration: one listener while the app is in front, none while it is in the background
+    run {
+        val owner = androidx.lifecycle.compose.LocalLifecycleOwner.current
+        androidx.compose.runtime.DisposableEffect(owner) {
+            val obs = androidx.lifecycle.LifecycleEventObserver { _, event ->
+                when (event) {
+                    androidx.lifecycle.Lifecycle.Event.ON_START -> com.primebox.remote.RemoteConfigSyncManager.start()
+                    androidx.lifecycle.Lifecycle.Event.ON_STOP -> com.primebox.remote.RemoteConfigSyncManager.stop()
+                    else -> Unit
+                }
+            }
+            owner.lifecycle.addObserver(obs)
+            if (owner.lifecycle.currentState.isAtLeast(androidx.lifecycle.Lifecycle.State.STARTED)) com.primebox.remote.RemoteConfigSyncManager.start()
+            onDispose { owner.lifecycle.removeObserver(obs); com.primebox.remote.RemoteConfigSyncManager.stop() }
         }
     }
 
@@ -478,7 +507,8 @@ fun PrimeBoxRoot(
                             )
 
                             is Route.Log -> LogScreen(onBack = { pop() })
-                            is Route.Profile -> ProfileScreen(onBack = { pop() })
+                            is Route.Profile -> ProfileScreen(onBack = { pop() }, onOpenAccount = { push(Route.Account) })
+                            is Route.Account -> AccountScreen(onClose = { pop() })
 
                             is Route.Extensions -> ExtensionsScreen(onBack = {
                                 refreshKey++

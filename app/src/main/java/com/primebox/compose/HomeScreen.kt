@@ -315,12 +315,23 @@ fun HomeScreen(
     }
 
     val adultOn = Store.adultMode
-    val safeRows = remember(rows, adultOn) {
+    // the admin's published settings (hide / order / title / limits), applied on top of what the extensions returned
+    val remote by com.primebox.remote.RemoteConfigSyncManager.config.collectAsStateWithLifecycle()
+    val adultRows = remember(rows, adultOn) {
         if (adultOn) rows else rows.mapNotNull { row ->
             val kept = row.items.filter { !Store.isAdult(it.name) }
             if (kept.isEmpty()) null else row.copy(items = kept)
         }
     }
+    val safeRows = remember(adultRows, remote) { com.primebox.remote.HomeRemoteController.applyRows(adultRows, remote) }
+    // tell the Admin panel which rows really exist (the discovered list, before any admin choice is applied)
+    LaunchedEffect(rows, providerName) {
+        if (rows.isNotEmpty()) com.primebox.remote.AppVerificationReporter.reportHomeInventory(rows, providers)
+    }
+    LaunchedEffect(safeRows, remote) {
+        if (remote != null && safeRows.isNotEmpty()) com.primebox.remote.AppVerificationReporter.mark("displayPrepared", "ok")
+    }
+    val upcomingPlan = remember(remote) { com.primebox.remote.UpcomingRemoteController.plan(remote) }
     val typeRows = remember(safeRows, selectedType) {
         val type = selectedType
         if (type == null) safeRows else safeRows.mapNotNull { row ->
@@ -334,16 +345,35 @@ fun HomeScreen(
     // trending (and the like) ahead of the all-time lists, latest in between
     fun trendTier(tier: Int): Int = when (tier) { 1 -> 0; 0 -> 1; 2 -> 2; else -> 3 }
     // The hand-picked new releases that the providers really have (assets/hero_list.json), with the sharpest picture
-    var curated by remember(providerName) { mutableStateOf(com.primebox.data.HeroList.cached(context, providerName)) }
-    LaunchedEffect(providerName, extensionsReady) {
+    // The admin's hero entries (Firebase) win over the built-in list; each is searched with the normal extension search
+    val remoteHero = remember(remote) {
+        remote?.takeIf { it.heroEnabled }?.heroItems?.filter { it.enabled }?.sortedBy { it.order }.orEmpty()
+    }
+    val heroKey = remember(remote, providerName, remoteHero) {
+        if (remoteHero.isNotEmpty()) "remote|${remote?.publishId}|$providerName" else providerName
+    }
+    var curated by remember(heroKey) { mutableStateOf(com.primebox.data.HeroList.cached(context, heroKey)) }
+    LaunchedEffect(heroKey, extensionsReady) {
         if (providers.isEmpty() || !Net.isOnline(context)) return@LaunchedEffect
-        if (com.primebox.data.HeroList.fresh(context, providerName) && curated != null) return@LaunchedEffect
+        if (com.primebox.data.HeroList.fresh(context, heroKey) && curated != null) return@LaunchedEffect
         delay(1500) // after the first screen is up
-        val got = withContext(Dispatchers.IO) { com.primebox.data.HeroList.resolve(context, providers) }
+        val got = withContext(Dispatchers.IO) {
+            if (remoteHero.isNotEmpty()) {
+                com.primebox.data.HeroList.resolve(
+                    context, providers,
+                    remoteHero.map { e -> com.primebox.data.HeroList.Wanted(e.title.ifBlank { e.query }, "", e.year, e.preferredExtension, e.query) },
+                    heroKey
+                )
+            } else com.primebox.data.HeroList.resolve(context, providers)
+        }
+        com.primebox.remote.AppVerificationReporter.mark("heroSearch", if (got.isNotEmpty()) "ok" else "failed")
         if (got.isNotEmpty()) curated = got
     }
-    val heroItems = remember(safeRows, selectedType, reload, curated) {
+    // the admin switched the hero off
+    val heroOff = remote?.heroEnabled == false
+    val heroItems = remember(safeRows, selectedType, reload, curated, heroOff) {
         val type = selectedType
+        if (heroOff) return@remember emptyList<Card>()
         val filmMode = type == null || type.equals("Movie", true)
         curated?.takeIf { filmMode && it.isNotEmpty() }?.let { list ->
             return@remember list.map { it.copy(poster = com.primebox.data.HeroPoster.sharp(it.poster)) }
@@ -419,7 +449,7 @@ fun HomeScreen(
     }
     // The whole home page of the selected extension: every row it returns, in its own order, with
     // nothing filtered by language and nothing removed because it is also in the hero.
-    // Home keeps Hindi and Bengali titles only, as asked.
+    // Home e shudhu Hindi ar Bengali title thake
     val languageRows = remember(typeRows) {
         typeRows.mapNotNull { row ->
             val kept = row.items.filter { com.primebox.ext.Languages.isHindiOrBengali(it.name) }
@@ -548,7 +578,7 @@ fun HomeScreen(
                 }
 
                 // Upcoming sits right under the hero: the extension's own shelf with each title's release day
-                if (!showSkeleton && providers.isNotEmpty()) {
+                if (!showSkeleton && providers.isNotEmpty() && upcomingPlan.position <= 0) {
                     item(key = "upcoming") {
                         UpcomingSection(rows = safeRows, api = provider, onOpenDetail = onOpenDetail)
                     }
@@ -623,6 +653,7 @@ fun HomeScreen(
                         }
 
                         itemsIndexed(visibleRows) { index, row ->
+                          Column {
                             Column(Modifier.revealOnAppear("row|${row.name}", reveal, cascade = true)) {
                                 SectionHeader(
                                     if (index == top10Index) "Top 10 • ${com.primebox.data.UiNames.clean(row.name)}" else com.primebox.data.UiNames.clean(row.name),
@@ -662,6 +693,11 @@ fun HomeScreen(
                                     }
                                 }
                             }
+                            // the admin can put Upcoming further down: right after the Nth row
+                            if (upcomingPlan.position > 0 && index == minOf(upcomingPlan.position, visibleRows.size) - 1) {
+                                UpcomingSection(rows = safeRows, api = provider, onOpenDetail = onOpenDetail)
+                            }
+                          }
                         }
                     }
                 }

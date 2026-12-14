@@ -171,7 +171,8 @@ GlassPage(Modifier.fillMaxSize()) {
                 )
             } else {
                 LazyColumn(state = listState, contentPadding = PaddingValues(top = headerDp, bottom = 16.dp + LocalBarInset.current)) {
-                    // a plain list of what was downloaded: one row per file
+                    // downloading episodes are rows; finished episodes of one series are one card
+                    // sorol list: je je download kora hoyeche, protita alada row
                     itemsIndexed(downloads) { _, item ->
                         Column(Modifier.animateItem()) {
                         DownloadRow(
