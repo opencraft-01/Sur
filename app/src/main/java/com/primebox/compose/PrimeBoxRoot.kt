@@ -293,9 +293,11 @@ fun PrimeBoxRoot(
     }
 
     // the sign-in page is offered once, a little after the first run has finished (it can always be skipped)
-    LaunchedEffect(Unit) {
+    // Keyed on onboarded: the effect used to run only once at launch, while onboarding was
+    // still on screen, so finishing onboarding never brought the sign-in page up.
+    LaunchedEffect(Store.onboarded) {
         if (Store.onboarded && !Store.accountPrompted) {
-            kotlinx.coroutines.delay(4000)
+            kotlinx.coroutines.delay(600)
             if (!Store.accountPrompted && com.primebox.remote.AccountManager.user.value == null) {
                 Store.accountPrompted = true
                 push(Route.Account)
