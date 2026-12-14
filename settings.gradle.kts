@@ -1,3 +1,4 @@
+// https://developer.android.com/build#settings-file
 pluginManagement {
     repositories {
         gradlePluginPortal()
@@ -11,9 +12,10 @@ dependencyResolutionManagement {
     repositories {
         google()
         mavenCentral()
+        mavenLocal()
+        maven("https://jitpack.io")
     }
 }
 
-rootProject.name = "PrimeBox"
-include(":app", ":library", ":nicehttp")
-include(":sample-extension")
+rootProject.name = "CloudStream"
+include(":app", ":shared", ":library", ":docs", ":desktopApp")

@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="prime_nav_style_title">Navigation bar</string>
+    <string-array name="prime_nav_style_names">
+        <item>Docked</item>
+        <item>Floating</item>
+    </string-array>
+    <string-array name="prime_nav_style_values" translatable="false">
+        <item>docked</item>
+        <item>floating</item>
+    </string-array>
+</resources>
