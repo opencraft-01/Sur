@@ -20,6 +20,22 @@ object UpcomingRemoteController {
         )
     }
 
+    /**
+     * "YYYY-MM-DD" -> midnight that day in the device's own timezone.
+     * A malformed or impossible date returns null: it is dropped, the config is kept.
+     */
+    fun parseDate(raw: String?): Long? {
+        if (raw.isNullOrBlank()) return null
+        val text = raw.trim()
+        if (!Regex("\\d{4}-\\d{2}-\\d{2}").matches(text)) return null
+        return runCatching {
+            val fmt = java.text.SimpleDateFormat("yyyy-MM-dd", java.util.Locale.US)
+            fmt.isLenient = false
+            fmt.timeZone = java.util.TimeZone.getDefault()
+            fmt.parse(text)?.time
+        }.getOrNull()
+    }
+
     fun apply(entries: List<Upcoming.Entry>, cfg: RemoteConfig?): List<Upcoming.Entry> {
         val u = cfg?.upcoming ?: return entries
         var list = if (u.sourceMode == "METADATA" || !u.extensionEnabled) emptyList() else entries
@@ -28,7 +44,24 @@ object UpcomingRemoteController {
         if (u.sourceMode == "ADMIN") {
             // only what the admin picked from the discovered titles, in the admin's order
             val picked = u.selected.filter { it.enabled }.sortedBy { it.order }
-            list = picked.mapNotNull { p -> list.firstOrNull { it.card.url == p.url || RemoteIds.contentId(it.card.url) == p.contentId } }
+            list = picked.mapNotNull { p ->
+                list.firstOrNull { it.card.url == p.url || RemoteIds.contentId(it.card.url) == p.contentId }
+            }
+        }
+        // The admin's date wins over the extension's, and it must land before the
+        // "unknown date" filter and the sorting so both use the same value.
+        if (u.sourceMode == "ADMIN") {
+            val byId = u.selected.associateBy { it.contentId }
+            list = list.map { entry ->
+                val admin = byId[RemoteIds.contentId(entry.card.url)]
+                    ?: u.selected.firstOrNull { it.url == entry.card.url }
+                val millis = parseDate(admin?.releaseDate) ?: entry.releaseMillis
+                entry.copy(releaseMillis = millis)
+            }
+        }
+        // the released check has to use the admin's date too, so it runs after the override
+        if (u.sourceMode == "ADMIN") {
+            list = list.filterNot { Upcoming.isOut(it.releaseMillis) }
         }
         if (u.hideUnknownDate) list = list.filter { it.releaseMillis != null }
         if (u.preferredExtensions.isNotEmpty() || cfg.extensions.isNotEmpty()) {

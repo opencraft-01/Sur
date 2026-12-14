@@ -16,7 +16,16 @@ data class RemoteRow(
     val preferredExtension: String?, val layout: String?, val hideDuplicate: Boolean, val kind: String
 )
 
-data class RemoteUpcomingItem(val contentId: String, val url: String, val order: Int, val enabled: Boolean)
+data class RemoteUpcomingItem(
+    val contentId: String,
+    val url: String,
+    val order: Int,
+    val enabled: Boolean,
+    /** admin's release day, YYYY-MM-DD; null when the admin left it empty */
+    val releaseDate: String? = null,
+    /** admin asked for a reminder on that day */
+    val notify: Boolean = false
+)
 
 data class RemoteUpcoming(
     val enabled: Boolean,
@@ -91,7 +100,14 @@ object RemoteConfigParser {
                 hideUnknownDate = u.b("hideUnknownDate", false), showWhenEmpty = u.b("showWhenEmpty", false),
                 selected = u.l("selected").mapNotNull { it as? Map<*, *> }.mapIndexedNotNull { n, e ->
                     val url = e.s("url") ?: return@mapIndexedNotNull null
-                    RemoteUpcomingItem(e.s("contentId") ?: url, url, e.i("order") ?: n, e.b("enabled", true))
+                    RemoteUpcomingItem(
+                        contentId = e.s("contentId") ?: url,
+                        url = url,
+                        order = e.i("order") ?: n,
+                        enabled = e.b("enabled", true),
+                        releaseDate = e.s("releaseDate")?.takeIf { it.isNotBlank() },
+                        notify = e.b("notify", false)
+                    )
                 }
             )
         }

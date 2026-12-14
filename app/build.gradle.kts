@@ -14,8 +14,8 @@ android {
         applicationId = "com.primebox.app"
         minSdk = 24
         targetSdk = 36
-        versionCode = 217
-        versionName = "6.9.116"
+        versionCode = 218
+        versionName = "6.9.117"
         resourceConfigurations += listOf("en")
 
         // GitHub "owner/repo" whose latest release carries the update APK.
@@ -113,6 +113,7 @@ dependencies {
     implementation("androidx.fragment:fragment-ktx:1.8.3")
     implementation("androidx.activity:activity-ktx:1.9.2")
     implementation("androidx.lifecycle:lifecycle-runtime-ktx:2.8.5")
+    implementation("androidx.work:work-runtime-ktx:2.11.2")
     implementation("androidx.constraintlayout:constraintlayout:2.1.4")
 
     // ---- Jetpack Compose + Material 3 (1.4: expressive wavy progress, carousel, search bar) ----

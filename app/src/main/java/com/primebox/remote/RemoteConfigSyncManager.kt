@@ -140,6 +140,8 @@ object RemoteConfigSyncManager {
             }
             RemoteConfigCache.save(ctx, normal)
             _config.value = parsed
+            // release-day reminders follow the admin's list: set, replaced or cancelled here
+            runCatching { UpcomingNotifier.sync(ctx, parsed) }
             _state.value = "ok"
             DevLog.log("REMOTE", "published config v${parsed.version} (${parsed.publishId}) accepted: ${parsed.homeRows.size} rows, ${parsed.heroItems.size} hero")
             AppVerificationReporter.mark("configValidated", "ok")
