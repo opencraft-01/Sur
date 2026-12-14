@@ -79,6 +79,15 @@ class MainActivity : androidx.appcompat.app.AppCompatActivity() {
             intent.removeExtra(DownloadService.EXTRA_OPEN_DOWNLOADS)
             com.primebox.compose.DownloadToast.openRequest = true
         }
+        // a reminder notification carries the link as an extra, not as the intent data
+        val fromExtra = intent?.getStringExtra("primebox_deeplink")
+        if (!fromExtra.isNullOrBlank()) {
+            com.primebox.data.DeepLink.idFrom(fromExtra)?.let {
+                com.primebox.data.DevLog.log("LINK", "opened from a reminder -> id=$it")
+                com.primebox.data.DeepLink.pendingId = it
+            }
+            return
+        }
         val url = intent?.dataString ?: return
         val id = com.primebox.data.DeepLink.idFrom(url) ?: return
         com.primebox.data.DevLog.log("LINK", "opened from " + url.take(80) + " -> id=" + id)
