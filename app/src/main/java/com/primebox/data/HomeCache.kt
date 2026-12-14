@@ -11,7 +11,10 @@ import java.io.File
  */
 object HomeCache {
 
-    data class Row(val name: String, val items: List<Card>, val horizontal: Boolean = false)
+    /** Where the next page of a row comes from: the extension, which of its home entries, the page last loaded, and whether more exists. */
+    data class More(val api: String, val entry: Int, val page: Int, val hasNext: Boolean)
+
+    data class Row(val name: String, val items: List<Card>, val horizontal: Boolean = false, val more: List<More> = emptyList())
     data class Home(val provider: String, val time: Long, val rows: List<Row>)
 
     private const val FILE = "home_cache.json"
@@ -41,6 +44,11 @@ object HomeCache {
                     JSONObject()
                         .put("name", row.name)
                         .put("horizontal", row.horizontal)
+                        .put("more", JSONArray().also { arr ->
+                            row.more.forEach { m ->
+                                arr.put(JSONObject().put("api", m.api).put("entry", m.entry).put("page", m.page).put("hasNext", m.hasNext))
+                            }
+                        })
                         .put("items", items)
                 )
             }
@@ -86,7 +94,13 @@ object HomeCache {
                         )
                     )
                 }
-                rows.add(Row(rowObj.optString("name"), items, rowObj.optBoolean("horizontal", false)))
+                val moreArray = rowObj.optJSONArray("more")
+                val more = ArrayList<More>()
+                if (moreArray != null) for (k in 0 until moreArray.length()) {
+                    val m = moreArray.optJSONObject(k) ?: continue
+                    more.add(More(m.optString("api"), m.optInt("entry", 0), m.optInt("page", 1), m.optBoolean("hasNext", false)))
+                }
+                rows.add(Row(rowObj.optString("name"), items, rowObj.optBoolean("horizontal", false), more))
             }
             Home(provider, entry.optLong("time"), rows)
         }.getOrNull()

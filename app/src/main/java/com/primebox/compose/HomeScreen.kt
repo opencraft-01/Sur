@@ -144,6 +144,7 @@ import com.primebox.ext.Providers
 import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.async
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -214,6 +215,28 @@ fun HomeScreen(
 
     var lastProvider by remember { mutableStateOf<String?>(null) }
 
+    // a row scrolled to its end asks its extension for the next page (CloudStream's expandable lists)
+    val homeScope = androidx.compose.runtime.rememberCoroutineScope()
+    val expanding = remember { HashSet<String>() }
+    fun loadMore(shown: HomeCache.Row) {
+        val from = shown.more.joinToString("|") { it.api + ":" + it.entry }
+        val key = shown.name + "#" + from
+        if (from.isEmpty() || !expanding.add(key)) return
+        homeScope.launch {
+            try {
+                val same = rows.filter { r -> r.more.isNotEmpty() && r.more.joinToString("|") { it.api + ":" + it.entry } == from }
+                val raw = same.firstOrNull { it.name == shown.name } ?: same.firstOrNull()
+                if (raw != null && com.primebox.data.HomeEngine.canLoadMore(raw)) {
+                    val grown = withContext(Dispatchers.IO) { com.primebox.data.HomeEngine.loadMore(raw, providers) }
+                    rows = rows.map { if (it === raw) grown else it }
+                    HomeSession.rows[providerName] = rows
+                }
+            } finally {
+                expanding.remove(key)
+            }
+        }
+    }
+
     LaunchedEffect(providerName, reload) {
         if (providers.isEmpty()) {
             loading = false
@@ -251,49 +274,10 @@ fun HomeScreen(
         error = null
         val fetched = withContext(Dispatchers.IO) {
             if (!Net.isOnline(context)) return@withContext emptyList<Pair<String, List<HomeCache.Row>>>()
-            val gate = Semaphore(6)
-            // pages per section: FlixFox pages its home, so each section is asked for its next pages too
-            val PAGES = 3
+            // CloudStream's own way: every extension at once, each asked for page 1 of every home entry at once
             providers.map { api ->
-                // every section of the extension's own home page is fetched in parallel
-                val entries = api.mainPage.ifEmpty { listOf(MainPageData("", "", false)) }
-                val perEntry = entries.map { page ->
-                    async(Dispatchers.IO) {
-                        gate.withPermit {
-                            val byName = LinkedHashMap<String, HomeCache.Row>()
-                            for (number in 1..PAGES) {
-                                val response = runCatching {
-                                    withTimeout(15_000) {
-                                        api.getMainPage(number, MainPageRequest(page.name, page.data, page.horizontalImages))
-                                    }
-                                }.getOrNull() ?: break
-                                var got = 0
-                                response.items.forEach { list ->
-                                    val cards = list.list.map { Card.from(it) }
-                                    if (cards.isEmpty()) return@forEach
-                                    got += cards.size
-                                    val existing = byName[list.name]
-                                    byName[list.name] = if (existing == null) {
-                                        HomeCache.Row(list.name, cards.distinctBy { it.url }, list.isHorizontalImages)
-                                    } else {
-                                        existing.copy(items = (existing.items + cards).distinctBy { it.url })
-                                    }
-                                }
-                                if (got == 0 || !response.hasNext) break
-                            }
-                            byName.values.toList()
-                        }
-                    }
-                }
-                // keep the extension's own section order, merging sections that share a name
-                val rowsByName = LinkedHashMap<String, HomeCache.Row>()
-                perEntry.awaitAll().flatten().forEach { row ->
-                    val existing = rowsByName[row.name]
-                    rowsByName[row.name] = if (existing == null) row
-                    else existing.copy(items = (existing.items + row.items).distinctBy { it.url })
-                }
-                api.name to rowsByName.values.toList()
-            }
+                async(Dispatchers.IO) { api.name to com.primebox.data.HomeEngine.load(api) }
+            }.awaitAll()
         }
         loading = false
         refreshing = false
@@ -301,9 +285,7 @@ fun HomeScreen(
             "HOME",
             "providers: " + (fetched.joinToString(", ") { it.first + "=" + it.second.size } )
         )
-        val seenRows = HashSet<String>()
-        val merged = fetched.flatMap { it.second }
-            .filter { it.items.isNotEmpty() && seenRows.add(it.name.trim().lowercase()) }
+        val merged = com.primebox.data.HomeEngine.merge(fetched.map { it.second })
         if (merged.isEmpty()) {
             if (rows.isEmpty()) error = "No extension returned content — check your connection or the sources"
             else snackbar.showSnackbar("Couldn't refresh — showing saved content")
@@ -447,9 +429,7 @@ fun HomeScreen(
         // the sharpest picture the source offers
         mixed.map { it.copy(poster = com.primebox.data.HeroPoster.sharp(it.poster)) }
     }
-    // The whole home page of the selected extension: every row it returns, in its own order, with
-    // nothing filtered by language and nothing removed because it is also in the hero.
-    // Home e shudhu Hindi ar Bengali title thake
+    // Home e shudhu Hindi ar Bengali title thake, jemon bolechilo
     val languageRows = remember(typeRows) {
         typeRows.mapNotNull { row ->
             val kept = row.items.filter { com.primebox.ext.Languages.isHindiOrBengali(it.name) }
@@ -659,8 +639,15 @@ fun HomeScreen(
                                     if (index == top10Index) "Top 10 • ${com.primebox.data.UiNames.clean(row.name)}" else com.primebox.data.UiNames.clean(row.name),
                                     onSeeAll = { onOpenSeeAll(row) }
                                 )
+                                val rowListState = HomeSession.rowState(row.name)
+                                if (index != top10Index && com.primebox.data.HomeEngine.canLoadMore(row)) {
+                                    LaunchedEffect(row.more, row.items.size) {
+                                        snapshotFlow { rowListState.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: 0 }
+                                            .collect { last -> if (last >= row.items.size - 4) loadMore(row) }
+                                    }
+                                }
                                 LazyRow(
-                                    state = HomeSession.rowState(row.name),
+                                    state = rowListState,
                                     contentPadding = PaddingValues(horizontal = 16.dp),
                                     horizontalArrangement = Arrangement.spacedBy(if (index == top10Index) 8.dp else 12.dp)
                                 ) {

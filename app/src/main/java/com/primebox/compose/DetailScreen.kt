@@ -83,6 +83,7 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -360,21 +361,12 @@ fun DetailScreen(
 
     // MovieBox and friends publish one entry per season with no season numbers on the
     // episodes: pull the siblings in so the page can offer a season selector.
-    LaunchedEffect(loaded, url) {
-        mergedEpisodes = emptyList()
-        val api = provider ?: return@LaunchedEffect
-        val tv = loaded as? TvSeriesLoadResponse ?: return@LaunchedEffect
-        val hasSeasons = tv.episodes.any { it.season != null }
-        mergedEpisodes = withContext(Dispatchers.IO) {
-            runCatching { com.primebox.data.SeriesMerge.merged(api, tv.name, hasSeasons) }
-                .getOrDefault(emptyList())
-        }
-    }
+    // (CloudStream shows the extension's own episode list as it is; the season merge through search is switched off)
+    LaunchedEffect(loaded, url) { mergedEpisodes = emptyList() }
 
     // ---- derived data ----
     val dubOptions: List<DubStatus> = (loaded as? AnimeLoadResponse)?.episodes?.keys?.toList().orEmpty()
-    val episodes: List<Episode> = when {
-        mergedEpisodes.mapNotNull { it.season }.distinct().size > 1 -> mergedEpisodes
+    val episodes: List<Episode> = com.primebox.data.EpisodeOrder.csList(when {
         else -> when (loaded) {
         is TvSeriesLoadResponse -> loaded.episodes
         is AnimeLoadResponse -> {
@@ -383,11 +375,13 @@ fun DetailScreen(
         }
         else -> emptyList()
         }
-    }
+    })
     val seasons = episodes.mapNotNull { it.season }.distinct().sorted()
     val activeSeason = if (seasons.size > 1) (season?.takeIf { it in seasons } ?: seasons.first()) else null
-    val shownEpisodes = if (activeSeason == null) episodes else episodes.filter { it.season == activeSeason }
-    queueRef[0] = shownEpisodes
+    val ascEpisodes = if (activeSeason == null) episodes else episodes.filter { it.season == activeSeason }
+    var epDescending by rememberSaveable { mutableStateOf(false) }
+    val shownEpisodes = if (epDescending) ascEpisodes.asReversed() else ascEpisodes
+    queueRef[0] = ascEpisodes // next / previous always follow the episode numbers
     queueMulti[0] = seasons.size > 1
 
     // ---- what of this title is already on the phone ----
@@ -935,6 +929,14 @@ GlassPage(Modifier.fillMaxSize()) {
                     item {
                         Column {
                             DetailSection("Episodes", Icons.Filled.VideoLibrary, BadgeShape.Cookie6, Tone.Secondary, Modifier.padding(horizontal = 24.dp, vertical = 8.dp), count = shownEpisodes.size)
+                            // CloudStream's "Ep ↑ / Ep ↓" sort button
+                            Row(Modifier.padding(horizontal = 24.dp), verticalAlignment = Alignment.CenterVertically) {
+                                FilterChip(
+                                    selected = epDescending,
+                                    onClick = { epDescending = !epDescending },
+                                    label = { Text(if (epDescending) "Ep \u2193" else "Ep \u2191", fontWeight = FontWeight.SemiBold) }
+                                )
+                            }
                             if (dubOptions.size > 1 || seasons.size > 1) {
                                 LazyRow(
                                     contentPadding = PaddingValues(horizontal = 24.dp),
@@ -965,16 +967,10 @@ GlassPage(Modifier.fillMaxSize()) {
                     }
                     itemsIndexed(shownEpisodes, key = { index, ep -> "ep|$index|${ep.season}|${ep.episode}" }) { index, episode ->
                         val number = episode.episode ?: (index + 1)
-                        // Providers often name an episode just "E1" / "S5E1": that is a number, not a title
-                        val rawName = episode.name?.trim().orEmpty()
-                        val isPlaceholder = rawName.isBlank() ||
-                            Regex("^(S\\d+\\s*)?E(p(isode)?)?\\s*\\d+$", RegexOption.IGNORE_CASE).matches(rawName) ||
-                            Regex("^Episode\\s*\\d+$", RegexOption.IGNORE_CASE).matches(rawName)
-                        val seasonPart = episode.season?.takeIf { seasons.size > 1 }?.let { "S$it " }.orEmpty()
-                        val label = if (isPlaceholder) "${seasonPart}Episode $number" else "$number. $rawName"
-                        // a landscape still: the episode's own when the provider has one, else the title's backdrop
+                        // CloudStream: no name (or just "Episode N") -> "Episode N", otherwise "N. name"
+                        val label = com.primebox.data.EpisodeOrder.label(episode.name, number)
+                        // the episode's own picture only; with none the tile stays plain (CloudStream shows no poster then)
                         val thumbUrl = episode.posterUrl?.takeIf { it.isNotBlank() }
-                            ?: loaded?.backgroundPosterUrl ?: loaded?.posterUrl ?: poster
                         val epDl = downloadOf(episode, index)
                         val epDone = epDl?.state == Downloader.State.DONE
                         val epBusy = epDl != null && (epDl.state == Downloader.State.RUNNING ||
@@ -999,22 +995,15 @@ GlassPage(Modifier.fillMaxSize()) {
                             },
                             leadingContent = {
                                 Box(Modifier.size(width = 120.dp, height = 68.dp).clip(MaterialTheme.shapes.medium)) {
-                                    PosterArt(thumbUrl, label, Modifier.fillMaxSize(), showTitleFallback = false)
-                                    if (episode.posterUrl.isNullOrBlank()) {
-                                        // not the episode's own picture: shade it and stamp the number so rows stay distinct
-                                        Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.35f)))
+                                    if (thumbUrl != null) PosterArt(thumbUrl, label, Modifier.fillMaxSize(), showTitleFallback = false)
+                                    else Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.surfaceContainerHighest))
+                                    // the round play button over the picture, as in CloudStream
+                                    Box(
+                                        Modifier.align(Alignment.Center).size(36.dp).background(Color.Black.copy(alpha = 0.6f), CircleShape),
+                                        contentAlignment = Alignment.Center
+                                    ) {
+                                        Icon(Icons.Filled.PlayArrow, null, tint = Color.White, modifier = Modifier.size(22.dp))
                                     }
-                                    Text(
-                                        number.toString(),
-                                        style = MaterialTheme.typography.labelLarge,
-                                        fontWeight = FontWeight.Bold,
-                                        color = Color.White,
-                                        modifier = Modifier
-                                            .align(Alignment.BottomStart)
-                                            .padding(6.dp)
-                                            .background(Color.Black.copy(alpha = 0.55f), CircleShape)
-                                            .padding(horizontal = 8.dp, vertical = 2.dp)
-                                    )
                                 }
                             },
                             trailingContent = {
