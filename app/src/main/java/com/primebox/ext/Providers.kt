@@ -61,8 +61,16 @@ object Providers {
      * The one provider the app runs: the saved selection (stable key first, then name), otherwise
      * FlixFox, otherwise whatever is loaded. Every other loaded provider is simply not contacted.
      */
+    /** FlixFox is installed but parked: it must not become the app's source by accident. */
+    private fun parked(api: MainAPI?): Boolean = api?.name?.contains("FlixFox", true) == true
+
     private fun chosen(list: List<MainAPI>): MainAPI? {
         if (list.isEmpty()) return null
+        val movieBox = list.firstOrNull { it.name.contains("MovieBox", true) }
+        // a saved FlixFox from an older build must not win: MovieBox is the main source now
+        if (movieBox != null && parked(list.firstOrNull { keyOf(it) == (Store.activeProviderKey ?: Store.providerMode) })) {
+            return movieBox
+        }
         val key = Store.activeProviderKey?.takeIf { it.isNotBlank() }
             ?: Store.providerMode.takeIf { it.isNotBlank() }
         if (key != null) list.firstOrNull { keyOf(it) == key }?.let { return it }
@@ -88,8 +96,10 @@ object Providers {
      * When neither is installed the one chosen provider is used, as before.
      */
     fun enabled(): List<MainAPI> {
-        val both = all().filter { rank(it) <= 1 }.sortedBy { rank(it) }
-        return both.ifEmpty { listOfNotNull(chosen(all())) }
+        // MovieBox is the app's main source. FlixFox is installed but stays out of the
+        // active set for now, so home, details and source tests never touch it.
+        val main = all().filter { rank(it) == 0 }.sortedBy { rank(it) }
+        return main.ifEmpty { listOfNotNull(chosen(all())) }
     }
 
     /**

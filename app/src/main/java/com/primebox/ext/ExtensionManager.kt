@@ -130,7 +130,7 @@ object ExtensionManager {
     // ------------------------------------------------------------------ loading
 
     /** The source the app opens on until the user picks another one. */
-    const val DEFAULT_SOURCE = "FlixFox"
+    const val DEFAULT_SOURCE = "MovieBox"
 
     /**
      * Bundle plugins that register several providers in one file (AllProviders = UHDMovies, MovieBox,
