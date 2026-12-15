@@ -61,7 +61,10 @@ jobs:
       - name: Name and check the APK
         id: apk
         run: |
-          SRC=$(find app/build/outputs/apk/release -name "*.apk" | head -1)
+          # the variant folder name differs per flavour: search the whole outputs tree
+          SRC=$(find app/build/outputs/apk -name "*.apk" ! -name "*-unsigned*" | head -1)
+          echo "found: $SRC"
+          find app/build/outputs/apk -name "*.apk" | head -5
           OUT="Primebox_Nightly_v.${{ steps.ver.outputs.name }}.apk"
           cp "$SRC" "$OUT"
           ls -lh "$OUT"
