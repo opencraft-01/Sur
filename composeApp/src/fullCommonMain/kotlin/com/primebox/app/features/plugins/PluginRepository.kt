@@ -10,6 +10,7 @@ import com.primebox.app.features.tmdb.TmdbService
 import com.primebox.app.features.plugins.cloudstream.CloudStreamScrapers
 import com.primebox.app.features.plugins.cloudstream.isCloudStreamScraperId
 import com.primebox.app.features.plugins.cloudstream.withoutCloudStreamScrapers
+import com.primebox.app.features.plugins.cloudstream.withCloudStreamScrapers
 import com.primebox.app.features.plugins.runtime.PluginRuntime
 import io.github.jan.supabase.postgrest.postgrest
 import io.github.jan.supabase.postgrest.query.Order
