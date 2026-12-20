@@ -19,6 +19,18 @@ jobs:
       - name: Accept Android SDK licences
         run: yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses > /dev/null || true
 
+      - name: Create local.properties
+        run: |
+          cat > local.properties <<'PROPS'
+          sdk.dir=${{ env.ANDROID_HOME }}
+          NUVIO_SUPABASE_URL=
+          NUVIO_SUPABASE_ANON_KEY=
+          NUVIO_SUPABASE_FALLBACK_URL=
+          SENTRY_DSN=
+          PROPS
+          sed -i "s|sdk.dir=.*|sdk.dir=${ANDROID_HOME}|" local.properties
+          cat local.properties
+
       - name: Build debug APK (arm64-v8a)
         run: ./gradlew :androidApp:assembleFullDebug --stacktrace
 
