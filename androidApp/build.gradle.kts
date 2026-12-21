@@ -73,10 +73,6 @@ android {
         versionCode = releaseAppVersionCode
         versionName = releaseAppVersionName
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
-        ndk {
-            // Android-only build, 64-bit ARM only.
-            abiFilters += "arm64-v8a"
-        }
     }
 
     flavorDimensions += "distribution"
@@ -130,7 +126,7 @@ android {
 
     splits {
         abi {
-            isEnable = buildsReleaseApks
+            isEnable = true
             reset()
             include("arm64-v8a")
             isUniversalApk = false
