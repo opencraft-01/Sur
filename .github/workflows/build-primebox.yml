@@ -19,24 +19,40 @@ jobs:
       - name: Accept Android SDK licences
         run: yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses > /dev/null || true
 
+      - name: Create keystore
+        run: |
+          keytool -genkeypair -v \
+            -keystore "$RUNNER_TEMP/primebox.jks" \
+            -storetype JKS \
+            -keyalg RSA -keysize 2048 -validity 10950 \
+            -alias primebox \
+            -storepass primebox123 -keypass primebox123 \
+            -dname "CN=PrimeBox, OU=PrimeBox, O=PrimeBox, L=Kolkata, S=WB, C=IN"
+          cp "$RUNNER_TEMP/primebox.jks" primebox-release.jks
+
       - name: Create local.properties
         run: |
           cat > local.properties <<'PROPS'
-          sdk.dir=${{ env.ANDROID_HOME }}
           NUVIO_SUPABASE_URL=
           NUVIO_SUPABASE_ANON_KEY=
           NUVIO_SUPABASE_FALLBACK_URL=
           SENTRY_DSN=
+          NUVIO_RELEASE_STORE_FILE=primebox-release.jks
+          NUVIO_RELEASE_STORE_PASSWORD=primebox123
+          NUVIO_RELEASE_KEY_ALIAS=primebox
+          NUVIO_RELEASE_KEY_PASSWORD=primebox123
           PROPS
-          sed -i "s|sdk.dir=.*|sdk.dir=${ANDROID_HOME}|" local.properties
+          echo "sdk.dir=$ANDROID_HOME" >> local.properties
           cat local.properties
 
-      - name: Build debug APK (arm64-v8a)
-        run: ./gradlew :androidApp:assembleFullDebug --stacktrace
+      - name: Build signed release APK (arm64-v8a)
+        run: ./gradlew :androidApp:assembleFullRelease --stacktrace
 
       - uses: actions/upload-artifact@v4
         if: always()
         with:
           name: PrimeBox-APK
-          path: '**/*.apk'
+          path: |
+            **/*.apk
+            primebox-release.jks
           if-no-files-found: warn
